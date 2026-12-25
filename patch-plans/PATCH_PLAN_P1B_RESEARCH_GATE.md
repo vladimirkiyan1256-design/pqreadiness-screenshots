@@ -1,6 +1,6 @@
 # Patch plan P1-B — research approval bound to candidate content
 
-Status: revised plan (review resolutions of 2026-12-25 applied). Not implemented; no source, test or artifact changed. Base commit `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`.
+Status: revised plan (review resolutions of 2026-12-25 and follow-up review clarifications of 2026-12-25 applied). Not implemented; no source, test or artifact changed. Base commit `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`.
 
 ## 1. What is broken today (read from source at `4e6d37f`)
 
@@ -25,24 +25,26 @@ Status: revised plan (review resolutions of 2026-12-25 applied). Not implemented
   - every entry in `db["sources"]` is a Mapping with a non-empty string `source_id`; duplicate `source_id` → `ValueError` naming the id;
   - every candidate has `"sources"` as a list of non-empty strings, no duplicates inside the list, and every id exists in the validated source index (unknown source → `ValueError` naming candidate and source);
   - `_candidate_digest` builds `src_index` from the already-unique index and raises on unknown/duplicate instead of overwriting.
-- **R4 — exported rule pack carries the external anchor.** After `_audit(db, "rule_pack_exported", ...)`, `export_rule_pack` adds top-level `"approval_anchor": external_anchor(db)` = `{"audit_count": str, "audit_head": str}` for the post-export audit state. Rule pack schema becomes `pqreadiness-rulepack-approved/2` (a pack without a valid anchor is no longer the current contract). New `verify_rule_pack(rule_pack, *, audit_count=None, audit_head=None)`: recomputes each approved record's `candidate_sha256` from its embedded content + `source_provenance` provenance keys, checks every record has a valid digest, and when `audit_count`/`audit_head` are supplied (the values published outside the pack by the operator/release note) requires `approval_anchor` to equal them. `cli research export` prints the anchor values so they can be recorded out of band.
+- **R4 — exported rule pack carries the external anchor.** After `_audit(db, "rule_pack_exported", ...)`, `export_rule_pack` adds top-level `"approval_anchor": external_anchor(db)` = `{"audit_count": str, "audit_head": str}` for the post-export audit state. Rule pack schema becomes `pqreadiness-rulepack-approved/2` (a pack without a valid anchor is no longer the current contract). New `verify_rule_pack(rule_pack, *, audit_count, audit_head)`: both anchor values are required (R7; the values are published outside the pack by the operator/release note), recomputes each approved record's `candidate_sha256` from its embedded content + `source_provenance` provenance keys with `_content_payload` (R8), checks every record has a valid digest, and requires `approval_anchor` to equal the supplied `audit_count`/`audit_head`. `cli research export` prints the anchor values so they can be recorded out of band.
 - **R5 — `trust_status` / `trust_rank` excluded from the digest, kept in export.** They are a current trust assessment, not an approved fact: re-evaluating trust never invalidates an approval, and the exported `source_provenance` carries the values present at export time. Documented in the module docstring and `verify_rule_pack` docstring.
 - **R6 — O2 accepted: one combined digest.** `candidate_sha256` covers candidate content and referenced-source provenance; no separate digest fields in the history record (optional diagnostics later).
+- **R7 — `verify_rule_pack` requires an external anchor; an internal digest alone is never an approval.** Signature: `verify_rule_pack(rule_pack, *, audit_count, audit_head)`. Both arguments are keyword-only and required; omitting either raises `TypeError`, and `None`/empty/non-string values raise `ValueError`. It raises `ValueError` unless the pack's `approval_anchor` matches the supplied `audit_count` and `audit_head` exactly and every approved record's `candidate_sha256` matches its embedded `candidate` and `source_provenance`. There is no mode that returns success on the self-digest alone.
+- **R8 — The digest is computed over exactly the structure the export carries.** One helper `_content_payload(candidate, sources)` builds the digest input; the export embeds `_candidate_clean(candidate)` (all candidate fields except `review_stage`/`review_status`, no field whitelist) under `"candidate"`, and `verify_rule_pack` recomputes the digest from that embedded object and `source_provenance` with the same helper. Dropping or adding any candidate field in the pack changes the digest, and there is no second field list that can drift from the exported shape.
 
 ## 4. Decisions
 
-- **D1 Digest scope.** `candidate_sha256 = _candidate_digest(db, candidate)` = SHA-256 over canonical JSON (`sort_keys=True`, `separators=(",", ":")`, `ensure_ascii=False`, `allow_nan=False`) of `{"candidate": candidate without review_stage/review_status, "sources": [provenance for each referenced source sorted by source_id]}` where provenance keys are `source_id, title, url, publisher, source_type, version, published_at, updated_at, retrieved_at, checksum`.
+- **D1 Digest scope.** `candidate_sha256 = _candidate_digest(db, candidate)` = SHA-256 over canonical JSON (`sort_keys=True`, `separators=(",", ":")`, `ensure_ascii=False`, `allow_nan=False`) of `{"candidate": candidate without review_stage/review_status, "sources": [provenance for each referenced source sorted by source_id]}` where provenance keys are `source_id, title, url, publisher, source_type, version, published_at, updated_at, retrieved_at, checksum`. `_candidate_clean` drops only `review_stage`/`review_status` (no field whitelist); `_content_payload(candidate, sources)` is the single digest-input helper shared by `_candidate_digest`, `export_rule_pack` and `verify_rule_pack`, and its `"candidate"` member is the exact object the export stores under `"candidate"` (R8).
 - **D2 Where the digest is stored.** `candidate_sha256` in every history record (`add_candidate` `:244`, `advance` `:308`) covered by `_entry_hash`, and in the `candidate_added` / `stage_advanced` audit details. No mutable field on the candidate.
 - **D3 Schema `/2`.** `SCHEMA = "pqreadiness-research-db/2"`. `verify_db` requires `/2` and every history record to have a well-formed 64-hex `candidate_sha256` equal to the digest recomputed from current content. Legacy read only via R2.
 - **D4 Duplicate / orphan records.** `verify_db` rejects duplicate `candidate_id` and candidates without a gate entry or gate entries without a candidate (as before, plus R3).
 - **D5 Correction workflow.** Editing an approved candidate is refused; a correction is a new candidate through the full gate.
-- **D6 Export contract.** Each approved record keeps the existing fields plus `"candidate_sha256"`; `source_provenance` is built from the validated unique index (no silent drop); pack schema `/2` with `approval_anchor` (R4). `verify_db` is called again at the start of `export_rule_pack`; digest is re-checked per record before appending.
+- **D6 Export contract.** Each approved record is `{"candidate": _candidate_clean(candidate), "candidate_sha256": ..., "source_provenance": [...], "approved_review": ...}`: `"candidate"` carries every candidate field except `review_stage`/`review_status` (no whitelist) and is the exact object the digest was computed over; `source_provenance` is built from the validated unique index, sorted by `source_id` (no silent drop); pack schema `/2` with `approval_anchor` (R4). `verify_db` is called again at the start of `export_rule_pack`; digest is re-checked per record before appending. `verify_rule_pack(rule_pack, *, audit_count, audit_head)` requires the external anchor (R7) and recomputes each digest from the embedded `"candidate"` and `"source_provenance"` with `_content_payload` (R8); it rejects a record whose candidate is not a mapping or carries `review_stage`/`review_status`, a malformed digest, or an unknown/duplicate `source_id`.
 
 ## 5. Files and functions
 
 | File | Change |
 |---|---|
-| `pqreadiness/research/gate.py` | `SCHEMA` (`:31`) → `/2`; `_check_schema`; `verify_db` (`:137-166`) schema check first, then source validation (R3), then existing audit/history loops, then candidate/gate symmetry, duplicate checks, digest loop; `_candidate_digest(db, candidate)`; `add_candidate` (`:244`) records digest; `advance` (`:270`) recomputes and compares with `history[0]["candidate_sha256"]` **before** appending; `export_rule_pack` (`:322`) adds `approval_anchor` and `candidate_sha256`, returns schema `/2`; new `verify_rule_pack(rule_pack, *, audit_count=None, audit_head=None)`; `load` (`:228-236`) with `allow_legacy_read`; module docstring TM-1 paragraph. |
+| `pqreadiness/research/gate.py` | `SCHEMA` (`:31`) → `/2`; `_check_schema`; `verify_db` (`:137-166`) schema check first, then source validation (R3), then existing audit/history loops, then candidate/gate symmetry, duplicate checks, digest loop; `_candidate_digest(db, candidate)`; `add_candidate` (`:244`) records digest; `advance` (`:270`) recomputes and compares with `history[0]["candidate_sha256"]` **before** appending; `_candidate_clean` and `_content_payload` (single digest input); `export_rule_pack` (`:322`) writes records `{"candidate": _candidate_clean(candidate), "candidate_sha256", "source_provenance", "approved_review"}` and adds `approval_anchor`, returns schema `/2`; new `verify_rule_pack(rule_pack, *, audit_count, audit_head)` (both required, R7); `load` (`:228-236`) with `allow_legacy_read`; module docstring TM-1 paragraph. |
 | `pqreadiness/cli.py` | No new commands/flags. `research review` (`:848-858`) and `research export` (`:742, :854-857`) catch `ValueError` and exit 2; `research export` prints `approval_anchor` (`audit_count`, `audit_head`) to stdout for out-of-band recording. `scan --research-db` (`:1585-1588`) refuses `/1` via `load`. |
 | `docs/` / README research section | Schema `/2`, digest binding, TM-1 boundary, legacy read rule, external anchor publication, "new candidate for corrections". |
 | `tests/test_remediation_phase7_8.py`, new `tests/test_research_gate.py` | See section 7. |
@@ -63,6 +65,10 @@ def source_index(db):                     # raises on duplicate or malformed
         index[sid] = s
     return index
 
+def _content_payload(candidate, sources):
+    return {"candidate": _candidate_clean(candidate),     # drops only review_stage/review_status
+            "sources": [{k: s.get(k) for k in PROVENANCE_KEYS} for s in sorted(sources, key=lambda s: s["source_id"])]}
+
 def _candidate_digest(db, candidate):
     index = source_index(db)
     sids = candidate.get("sources")
@@ -74,9 +80,8 @@ def _candidate_digest(db, candidate):
     for sid in sorted(sids):
         if sid not in index:
             raise ValueError(f"candidate {candidate.get('candidate_id')!r} cites unknown source {sid!r}")
-        sources.append({k: index[sid].get(k) for k in PROVENANCE_KEYS})
-    payload = {"candidate": _candidate_clean(candidate), "sources": sources}
-    return sha256(canonical_json(payload)).hexdigest()
+        sources.append(index[sid])
+    return sha256(canonical_json(_content_payload(candidate, sources))).hexdigest()
 
 def verify_db(db):
     if not isinstance(db, Mapping) or db.get("schema") != SCHEMA:
@@ -99,7 +104,12 @@ def verify_db(db):
 `export_rule_pack`:
 ```
 verify_db(db)                          # includes schema == /2 and digests
-... build approved records with "candidate_sha256": _candidate_digest(db, candidate) ...
+index = source_index(db)
+... for each approved candidate:
+    approved.append({"candidate": _candidate_clean(candidate),          # exact digest input member
+                     "candidate_sha256": _candidate_digest(db, candidate),
+                     "source_provenance": [index[sid] for sid in sorted(candidate["sources"])],
+                     "approved_review": entry["history"][-1]})
 _audit(db, "rule_pack_exported", approved=len(approved), withheld=withheld,
        blocking_conflicts=len(blocking))
 return {"schema": "pqreadiness-rulepack-approved/2",
@@ -108,19 +118,26 @@ return {"schema": "pqreadiness-rulepack-approved/2",
         "blocked_by_conflicts": len(blocking), "note": "..."
         }
 ```
-`verify_rule_pack(pack, *, audit_count=None, audit_head=None)`:
+`verify_rule_pack(pack, *, audit_count, audit_head)` (both anchor arguments are required, R7):
 ```
+if not isinstance(audit_count, str) or not audit_count or not isinstance(audit_head, str) or not audit_head:
+    raise ValueError("verify_rule_pack requires the published audit_count and audit_head")
 if pack.get("schema") != "pqreadiness-rulepack-approved/2": raise ValueError(...)
 anchor = pack.get("approval_anchor")
 if not (isinstance(anchor, dict) and set(anchor) == {"audit_count", "audit_head"}): raise ValueError(...)
-if audit_count is not None or audit_head is not None:
-    if str(anchor["audit_count"]) != str(audit_count) or anchor["audit_head"] != audit_head:
-        raise ValueError("rule pack does not match the externally anchored state ...")
+if anchor["audit_count"] != audit_count or anchor["audit_head"] != audit_head:
+    raise ValueError("rule pack does not match the externally anchored state ...")
 for rec in pack.get("approved") or ():
-    payload = {"candidate": {k: rec[k] for k in APPROVED_FIELDS},   # all exported candidate fields
-               "sources": [{k: s.get(k) for k in PROVENANCE_KEYS} for s in sorted(rec["source_provenance"], key=...)]}
+    candidate = rec.get("candidate")
+    if not isinstance(candidate, Mapping): raise ValueError(...)
+    if "review_stage" in candidate or "review_status" in candidate: raise ValueError(...)
+    prov = rec.get("source_provenance")
+    if not isinstance(prov, list) or any(not isinstance(s, Mapping) for s in prov): raise ValueError(...)
+    if len({s.get("source_id") for s in prov}) != len(prov): raise ValueError(...)
+    payload = _content_payload(candidate, prov)            # same helper as _candidate_digest (R8)
     if sha256(canonical_json(payload)).hexdigest() != rec.get("candidate_sha256"): raise ValueError(...)
 ```
+There is no branch that accepts the internal digest without the matching external anchor: omitting either keyword raises `TypeError` at call time.
 `load` (R2): default calls `verify_db` (rejects `/1`); `allow_legacy_read=True` on `/1` verifies the legacy audit/history chains only and returns the raw dict.
 
 ## 7. Tests
@@ -129,9 +146,10 @@ for rec in pack.get("approved") or ():
 - `test_verify_db_detects_candidate_edit_after_approval` (already planned; keep): edit field / `sources` list / a referenced source's `title` or `checksum` after approval → `verify_db`, `load`, `save`, `export_rule_pack` raise; editing only `trust_status`/`trust_rank` on a source passes `verify_db`.
 - `test_duplicate_source_id_rejected`: two sources with the same `source_id` → `verify_db`, `_candidate_digest`, `export_rule_pack` raise naming the id; unknown source cited by a candidate → raises naming candidate and source; duplicate source in a candidate's list → raises.
 - `test_history_entry_without_or_bad_digest_rejected`: missing / wrong-length / non-hex `candidate_sha256` → raises; a `/2` history entry with a digest recorded at `add_candidate` survives `advance` through the full gate; tampering a candidate after `add_candidate` makes `advance` raise before appending anything.
-- `test_export_rule_pack_contains_anchor_and_digests`: pack schema `/2`; `approval_anchor` equals `external_anchor(db)` after export; each approved record has matching `candidate_sha256`; `source_provenance` contains `trust_status`/`trust_rank` and `verify_rule_pack(pack)` passes; `verify_rule_pack(pack, audit_count=..., audit_head=...)` fails for a different anchor; a record with a changed `title` fails `verify_rule_pack`.
-- `test_consistent_rewrite_with_recomputed_digest_fails_external_anchor` (TM-1 boundary): attacker rewrites candidate, re-chains history with recomputed digests; `verify_db` passes, but exported `approval_anchor` differs from the published `audit_count`/`audit_head` and `verify_external_anchor(db, **published)` raises.
-- Existing tests unchanged in intent: `test_external_anchor_detects_full_consistent_rewrite`, audit/history tamper tests, CLI exit-2 tests keep all their assertions; rule-pack tests asserting schema `/1` or an exact dict are updated to `/2` plus the two new keys (`approval_anchor`, `candidate_sha256`).
+- `test_export_rule_pack_contains_anchor_and_digests`: pack schema `/2`; `approval_anchor` equals `external_anchor(db)` after export; each approved record is `{"candidate", "candidate_sha256", "source_provenance", "approved_review"}`, `candidate` equals `_candidate_clean(candidate)` (no `review_stage`/`review_status`, every approved field present), and `candidate_sha256` matches; `source_provenance` contains `trust_status`/`trust_rank` (outside the digest: changing them in the pack still passes `verify_rule_pack`); `verify_rule_pack(pack, audit_count=..., audit_head=...)` passes; a different anchor fails; `verify_rule_pack(pack)` without anchor arguments raises `TypeError`; `verify_rule_pack(pack, audit_count=None, audit_head=...)` raises `ValueError`; a record with a changed `title` or a dropped/added candidate field fails `verify_rule_pack`.
+- `test_verify_rule_pack_requires_external_anchor` (new): the same pack returns success only with the published `(audit_count, audit_head)`; anchor mismatch, wrong types, empty strings, missing `approval_anchor`, malformed candidate (not a mapping, or carrying `review_stage`/`review_status`), duplicate/unknown `source_id` in `source_provenance`, and wrong-length or non-hex digests all raise `ValueError`; no call path returns success from the internal digest alone.
+- `test_consistent_rewrite_with_recomputed_digest_fails_external_anchor` (TM-1 boundary): attacker rewrites candidate, re-chains history with recomputed digests; `verify_db` passes, but exported `approval_anchor` differs from the published `audit_count`/`audit_head` and `verify_external_anchor(db, **published)` and `verify_rule_pack(pack, audit_count=published_count, audit_head=published_head)` raise.
+- Existing tests unchanged in intent: `test_external_anchor_detects_full_consistent_rewrite`, audit/history tamper tests, CLI exit-2 tests keep all their assertions; rule-pack tests asserting schema `/1` or an exact dict are updated to `/2`, the new keys (`approval_anchor`, nested `candidate`, `source_provenance`, `approved_review`) and the required anchor arguments.
 
 ## 8. Architecture impact
 

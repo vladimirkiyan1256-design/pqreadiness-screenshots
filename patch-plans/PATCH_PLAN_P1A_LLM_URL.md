@@ -1,6 +1,6 @@
 # Patch plan P1-A — LLM endpoint classification vs. actual key transmission
 
-Status: revised plan (review resolutions of 2026-12-25 applied). Not implemented; no source, test or artifact changed. Base commit `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`.
+Status: revised plan (review resolutions of 2026-12-25 and follow-up review clarifications of 2026-12-25 applied). Not implemented; no source, test or artifact changed. Base commit `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`.
 
 ## 1. What is broken today (read from source at `4e6d37f`)
 
@@ -16,10 +16,11 @@ Status: revised plan (review resolutions of 2026-12-25 applied). Not implemented
 - **R3 — Proxy bypass and its negative test.** Loopback requests use `build_opener(ProxyHandler({}), _NoRedirect())`. The negative test (external endpoint, no consent, proxy env set) asserts zero requests reach the origin **and** zero requests reach the proxy.
 - **R4 — Redirects are refused.** `_NoRedirect` returns `None` from `redirect_request`, so any 3xx becomes an `HTTPError` and then `LLMError(retryable=False)`; the `Authorization` header is never replayed to another origin (an HTTP loopback stub can otherwise redirect to an external host).
 - **R5 — Every transmission path goes through one consent helper.** `require_consent(client, allow_external, action)` is called by `run_mode`, `run_llm_discovery`, `run_eval` (per case, before any call), and `explain()` / `ExplainerAgent`; `agent --explain` gains `--llm-allow-external` and exits 2 without it for an external client.
+- **R6 — A query string in `base_url` is rejected.** `parse_endpoint` rejects `parts.query` (non-empty, including a bare trailing `?`) for every scheme and consent value, at construction (`LLMError(retryable=False)`). The request URL is still built only from scheme, host, port and path, so a query can never be silently dropped or sent; rejecting it is the single rule (no merging or forwarding of query parameters).
 
 ## 3. Decisions
 
-- **D1 Endpoint grammar.** `parse_endpoint(base_url)` → `Endpoint(scheme, host, port, path)`. Only `http`/`https`; lowercase scheme and host; reject empty input, whitespace, control characters, backslashes, fragments, missing host, invalid ports (`parts.port` raises). Loopback = `host in {"localhost", "127.0.0.1", "::1"}`; `0.0.0.0` is external; `[::1]` works via `parts.hostname` and is formatted back as `[::1]:port` in `format_netloc`.
+- **D1 Endpoint grammar.** `parse_endpoint(base_url)` → `Endpoint(scheme, host, port, path)`. Only `http`/`https`; lowercase scheme and host; reject empty input, whitespace, control characters, backslashes, fragments, query strings (non-empty `parts.query`, including a bare trailing `?`, R6), missing host, invalid ports (`parts.port` raises). Loopback = `host in {"localhost", "127.0.0.1", "::1"}`; `0.0.0.0` is external; `[::1]` works via `parts.hostname` and is formatted back as `[::1]:port` in `format_netloc`.
 - **D2 Userinfo**: any `username`/`password` or `@` in netloc is rejected for every scheme and every consent value (`LLMError(retryable=False)` at construction and in `parse_endpoint`).
 - **D3 Schemes**: only `http` and `https`; anything else is rejected.
 - **D4 Local classification (revised).**
@@ -46,7 +47,7 @@ Status: revised plan (review resolutions of 2026-12-25 applied). Not implemented
 | `pqreadiness/agents/stages.py`, `pqreadiness/agents/orchestrator.py`, `pqreadiness/cli.py` | Thread `allow_external` from the new `agent --explain --llm-allow-external` flag into `Orchestrator` (`:31,101`) and `ExplainerAgent` (`:176-184`); on refusal print `error: ...` and return 2 before building or calling the client with external denies. |
 | `pqreadiness/llm/__init__.py` | Export `parse_endpoint`, `is_loopback_base_url`, `LocalLLMClient`, `require_consent`. |
 | `pqreadiness/llm/pipeline.py` | No logic change beyond using the shared helper; `external = client is not None and not is_local_client(client)` (`:101`). |
-| `README.md`, `docs/AUDIT_BACKLOG.md:384` | Document userinfo rejection, exact loopback set, `0.0.0.0` external, loopback proxy bypass, no redirects, `agent --explain` consent flag. |
+| `README.md`, `docs/AUDIT_BACKLOG.md:384` | Document userinfo rejection, query-string rejection (R6), exact loopback set, `0.0.0.0` external, loopback proxy bypass, no redirects, `agent --explain` consent flag. |
 
 ## 5. Algorithm
 
@@ -58,6 +59,7 @@ def parse_endpoint(base_url):
     if parts.scheme.lower() not in {"http", "https"}: reject
     if "@" in parts.netloc or parts.username is not None or parts.password is not None: reject
     if parts.fragment: reject
+    if parts.query: reject                           # any query, incl. a bare trailing "?" (R6)
     host = parts.hostname                            # lowercased, brackets stripped
     if not host: reject
     port = parts.port                                # ValueError -> reject
@@ -73,7 +75,7 @@ Request URL: `urlunsplit((ep.scheme, format_netloc(ep), ep.path.rstrip("/") + "/
 
 `tests/test_llm.py` / `tests/test_llm_discovery.py`:
 - Classification matrix: `localhost`, `127.0.0.1`, `[::1]` → local; `0.0.0.0`, `127.0.0.2`, external host → external; malformed URL → external; `is_local=True` object **without** `base_url` and not a `LocalLLMClient` → **external**; `LocalLLMClient` subclass without `base_url` → local; `ReplayClient` → local; any client with a loopback `base_url` → local (loopback wins over class).
-- Construction rejects userinfo (`http://user:pass@127.0.0.1:11434/v1`, `http://localhost:11434@127.0.0.1:9/v1`), non-http schemes, whitespace/controls, backslashes, fragments, bad ports with `LLMError(retryable=False)`; `client_from_env()` propagates; missing-key message unchanged.
+- Construction rejects userinfo (`http://user:pass@127.0.0.1:11434/v1`, `http://localhost:11434@127.0.0.1:9/v1`), non-http schemes, whitespace/controls, backslashes, fragments, query strings (`http://127.0.0.1:11434/v1?x=1` and `http://127.0.0.1:11434/v1?`, R6), bad ports with `LLMError(retryable=False)`; `client_from_env()` propagates; missing-key message unchanged.
 - e2e loopback-stub tests (one stub origin on 127.0.0.1, one attacker stub and one proxy stub on 127.0.0.1, all on ephemeral ports):
   1. local loopback endpoint, key set: key arrives at the origin; proxy stub receives nothing (`HTTP_PROXY=http://127.0.0.1:<proxy>`); stub proxy request count == 0.
   2. external endpoint (a non-loopback name in `base_url`, requests intercepted) without consent: `run_mode` raises before transport; origin stub and proxy stub receive **zero** requests while `PQREADINESS_LLM_API_KEY` is set.
