@@ -1,35 +1,70 @@
-# P1-C second-execve security analysis — updated 2026-12-25 (revision 4)
+# P1-C second-execve security analysis — updated 2026-12-25 (revision 5)
 
-Status: **P1-C PARTIALLY VERIFIED**. Do not merge B1–B6 to `main`; P1A and P1B remain
-separate open security gates. Option 1 (seccomp `USER_NOTIF`) is approved as the architectural
-direction only; implementation is **not** approved yet. This revision changes no production
-code, tests, assertions, skips/xfails, reports, artifacts or Git state. Every diff below is a
-proposal, not applied. Hidden-check changes are analysed separately in
-`examples/branch-audit-2026-12-24/P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md` (table in §G).
+Status: **P1-C PARTIALLY VERIFIED — design revision 5, not implemented**. Do not merge B1–B6
+to `main`; P1A and P1B remain separate open security gates. Option 1 (seccomp `USER_NOTIF`)
+is approved as the architectural direction only; production implementation is **not**
+approved until an independent review accepts this revision. This revision changes no
+production code, tests, assertions, skips/xfails, reports, artifacts or Git state. Every
+code snippet below is design text marked NOT APPLIED. Hidden-check changes are analysed
+separately in `examples/branch-audit-2026-12-24/P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md`
+(table in §G).
 
-Revision 4 changes, compared with revision 3 (only this report was edited; no code, tests,
-pqreadiness-out artifacts or Git state were changed):
+Revision 5 changes, compared with revision 4 (only this untracked report was edited; no code,
+tests, `pqreadiness-out` artifacts or Git state were changed):
 
-- §B.3 is replaced by an explicit three-state machine (`INITIAL_EXEC_PENDING` → `DENY_ALL`,
-  `ABORTED`) with a full transition table, and by the proof that only the first notification
-  from the expected worker can receive `CONTINUE`. It distinguishes `seccomp_notif.pid`
-  (kernel TID, `task_pid_vnr`) from `SCM_CREDENTIALS.pid` (kernel TGID, `task_tgid_vnr`),
-  states the single-thread equality invariant (`TID == TGID == process.pid`), and shows why a
-  second `execve` from the same main-thread TID after exec is denied only by the consumed state.
-- §B.3 and §B.4 confirm that after the initial exec every notification from any TID, including
-  threads created with `clone(CLONE_THREAD)` (pthreads), is always refused with `-EPERM`, and
-  that an unexpected notification in `INITIAL_EXEC_PENDING` moves to `ABORTED` (it can no
-  longer leave the single allowance waiting for a later notification).
-- §B.2 step 6 and §B.6 require an absolute executable path validated before filter install and
-  handshake, `os.execv` with the validated path, and forbid `execvp`/PATH search; the current
-  `os.execvp` at `harness.py:1208-1211` must be replaced when implemented.
-- §B.4 marks the PID-namespace identity check as a **mandatory real-bwrap CI gate** (§E, §F,
-  §G): relay and worker must be in the same PID namespace, and the real-bwrap test must assert
-  `SCM_CREDENTIALS.pid == Popen.pid`, `req.pid == expected_tid`, single-thread `TID == TGID`,
-  absolute-path `execv`, same-TID second-execve denial and pthread-execve denial.
-- §H records the investigation of the deleted scratch path
-  `/tmp/pqreadiness-screenshots-sync` (command, time, git facts, recoverability and a
-  read-only recovery plan); nothing was restored or deleted by this revision.
+- **Blocker 1 — handshake `dup2(hs, 4)` when `hs == 4`.** Revision 4 called
+  `os.dup2(hs, 4, inheritable=False)` unconditionally (`§B.6` in revision 4). On Python 3.11.2
+  a fresh `socketpair()` gets parent fds 3 and 4 and `os.pipe()` then gets 5 and 6, so the
+  worker end is normally fd 4; Python's `dup2(4, 4, inheritable=False)` uses `dup3(2)`, which
+  returns `EINVAL` for equal old and new fd. Revision 5 specifies: if `hs == 4` call
+  `os.set_inheritable(4, False)` (or `fcntl(F_SETFD, FD_CLOEXEC)`), verify `FD_CLOEXEC` with
+  `F_GETFD`, and do not close fd 4; otherwise `os.dup2(hs, 4, inheritable=False)` then
+  `os.close(hs)`. Pinned by a unit test and a real-bwrap handshake test (§B.2, §B.6, §F).
+- **Blocker 2 — `os.gettid()` is absent in Python 3.11.2.** `hasattr(os, "gettid")` is
+  `False` on this interpreter. Revision 5 uses `threading.get_native_id()` everywhere in the
+  worker (payload `tid`, single-thread proofs before filter install, before listener transfer
+  and immediately before `execv`) and requires it to equal `os.getpid()` plus
+  `/proc/self/status` `Threads: 1`. `os.gettid` must not appear in the confined path.
+  Acceptance covers x86_64 and aarch64 (or an explicit platform feature gate) (§B.1, §B.6,
+  §B.7, §D, §F).
+- **Blocker 3 — absolute-path rejection breaks current generated run commands.** Revision 4
+  rejected every relative or bare `argv[0]` (`confined exec requires an absolute executable
+  path`). The current run phase executes `./probe`, `node probe.js`, `node out/probe.js`,
+  `java -Xmx256m ...`, `mono probe.exe` and other commands from `pqreadiness/xmodule/
+  languages.py`; the bare names `java`, `node`, `mono` cannot be replaced by fixed absolute
+  paths because toolchains live on a trusted manifest PATH. Revision 5 replaces the rule with
+  a **trusted relay resolution policy** (§B.2 step 6, §B.8): the relay, inside bwrap and
+  before any filter/listener/worker start, resolves `argv[0]` once against a parent-built
+  read-only manifest (`PQR_CONFINED_RESOLVE`), validates absolute, relative and bare names
+  under explicit root rules, preserves the original `argv[0]`, hands the validated absolute
+  path to the worker, and the worker executes it with a single `os.execv` (no PATH search).
+  `/usr/bin/env` shebangs and shell wrappers (`sh -c`, `env`, …) are explicitly rejected in
+  confined run mode. Compatibility with existing generated commands is listed and tested
+  (§B.8, §F).
+- **Blocker 4 — incomplete relay state machine and pseudocode.** Revision 5 defines every
+  variable, helper, state, transition, cleanup, error outcome and error mapping; removes
+  undefined names (`selector`, `remaining`, `machine`, `pending_notifications`,
+  `last_error`, `_kill_child()` without `process`) and adds the missing worker `/dev/null`
+  stdin redirect. It defines four states (`INITIAL_EXEC_PENDING`, `CONTINUE_IN_FLIGHT`,
+  `DENY_ALL`, `ABORTED`), sets `CONTINUE_IN_FLIGHT` before the single `CONTINUE` send, and
+  gives exact outcomes for `0`, `ENOENT`, `EINPROGRESS`, `EINVAL`, `ENOSYS` and `EINTR` for
+  every `RECV`, `ID_VALID`, `SEND CONTINUE` and `SEND DENY` call, plus a complete
+  worker/relay pseudocode listing (§B.3, §B.4, §B.6).
+- **Blocker 5 — real-bwrap CI preflight.** Revision 5 adds a separate mandatory
+  `real-bwrap-isolation` job that explicitly preflights unprivileged user namespaces
+  (`unshare -Ur true`), bwrap with a PID namespace, `harness.available()`, and a real
+  `NEW_LISTENER` + `CONTINUE` feature probe. Unavailability fails the job; there is no skip
+  or `continue-on-error`. A JUnit verifier rejects parse errors, zero tests, missing mandatory
+  test names, any skip/xfail and any failure/error (§E).
+- §F now separates **unit/adversarial**, **real-bwrap**, and **static** mandatory tests;
+  §G adds per-blocker acceptance criteria, platform coverage, open questions and risks.
+
+Revision 4 changes, retained for traceability, compared with revision 3 (only this report
+was edited): three-state machine `INITIAL_EXEC_PENDING` → `DENY_ALL`, `ABORTED`; proof that
+only the first notification from the expected worker can receive `CONTINUE`; TID
+(`seccomp_notif.pid`) vs TGID (`SCM_CREDENTIALS.pid`) distinction; pthread/PID-namespace
+identity gate; absolute-path `execv` requirement (superseded in revision 5 by §B.8 resolution);
+§H incident record.
 
 Revision 3 changes, compared with revision 2 (only that report was edited):
 
@@ -102,15 +137,20 @@ projects' own issues):
 inspection plus a runtime fail-closed check:
 
 1. The worker is launched by the trusted relay (`harness.py:1213-1225`) as a fresh interpreter
-   `python -s -B _pqr_launch.py --pqr-exec --pqr-confine <argv>`. It runs `_exec_worker`
-   (`harness.py:1186-1211`): `_apply_limits()`, fd redirection (`dup2`), `closerange(4, 65536)`,
-   filter install, then `os.execvp` (current HEAD; the revision 4 design replaces the last
-   step with an absolute-path check before filter install and `os.execv`, §B.2 step 6, §B.6).
+   `python -s -B _pqr_launch.py --pqr-exec --pqr-confine --pqr-resolved <abs> <argv>`. It runs
+   `_exec_worker` (`harness.py:1186-1211`): `_apply_limits()`, fd redirection (`dup2`),
+   handshake fd setup, `closerange`, `_harden()`, single-thread check, filter install,
+   listener transfer/`READY`, single-thread re-check, then `os.execv(resolved, argv)` (current
+   HEAD uses `os.execvp`; revision 5 replaces it per §B.6/§B.8).
    No user/target code runs before the filter install, the Python startup does not spawn
    threads, and `_apply_limits`/`dup2`/`closerange`/ctypes do not create threads.
-2. Immediately before `seccomp(…)`, the worker must read `/proc/self/status` (`Threads: 1`) or
-   count `/proc/self/task` entries and require exactly one. If the count is not 1, or `/proc` is
-   unreadable, fail closed (exit, do not exec). This turns the assumption into a runtime check.
+2. Immediately before `seccomp(…)`, the worker reads `/proc/self/status` (`Threads: 1`) and
+   requires exactly one thread, and calls `threading.get_native_id()` requiring it to equal
+   `os.getpid()`. `os.gettid()` does not exist on the pinned interpreter Python 3.11.2
+   (`hasattr(os, "gettid") == False`), so the design does not reference it. If the count is
+   not 1, `get_native_id() != getpid()`, or `/proc` is unreadable, fail closed (exit, do not
+   exec). The same check runs again after filter install before sending the listener and
+   again after `READY` before `os.execv` (§B.6).
 3. Call `PR_SET_DUMPABLE=0` in the worker before install as well (today `_harden()` is only
    called in `_relay`, `harness.py:1214`), so another same-UID process cannot ptrace it and
    rewrite syscall arguments while it is blocked. Other host processes with the same UID are
@@ -143,35 +183,59 @@ the relay's own pid, not the worker's. Measured (repro below): relay pid 11915, 
 and the design would never run), and comparing it with the relay's pid would validate nothing
 about who sent the message.
 
-1. `_relay` creates an `AF_UNIX` `SOCK_SEQPACKET | SOCK_CLOEXEC` socketpair before `Popen`, and
-   immediately sets `SO_PASSCRED = 1` on its own end (`setsockopt`), before any child exists.
+1. `_relay` creates an `AF_UNIX` `SOCK_SEQPACKET | SOCK_CLOEXEC` socketpair **first** (before
+   the payload pipe) and `Popen`, and immediately sets `SO_PASSCRED = 1` on its own end
+   (`setsockopt`), before any child exists.
    It passes the worker end in `pass_fds` and its fd number in `PQR_HANDSHAKE_FD`, then closes
    its copy of the worker end right after `Popen`. The flag must be set before `Popen` (here:
    before any message can be sent): a plain message sent before the receiver has `SO_PASSCRED`
    is still delivered after the flag is set, with a placeholder `SCM_CREDENTIALS`
    `(0, overflowuid, overflowgid)` — measured `(0, 65534, 65534)` on Linux 4.19 — never a
    valid credential.
-2. `_exec_worker` keeps only fds 0, 1, 2, 3 (existing protocol channel) and the handshake
-   socket: it dups the inherited handshake fd to a fixed slot (fd 4) and closes everything
-   else. It validates fd 4 before installing the filter — `fstat` says socket, `SO_TYPE ==
-   SOCK_SEQPACKET`, and `SO_PEERCRED.pid == os.getppid()` (the socketpair creator is the relay,
-   which is the worker's parent; this checks the inherited socket, not any message). It applies
-   limits, performs the single-thread/dumpable checks of B.1, builds the filter with
-   `execve → SECCOMP_RET_USER_NOTIF`, keeps `execveat → EPERM`, keeps fork/vfork/non-thread
-   `clone` denied and `clone3 → ENOSYS`, and calls
-   `seccomp(SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_NEW_LISTENER, &program)`.
-3. The call must return a non-negative listener fd. The worker verifies `FD_CLOEXEC` is set on
-   it, then sends it to the relay with `sendmsg`/`SCM_RIGHTS` over the handshake socket together
-   with a short payload `{v: 1, pid: os.getpid(), tid: os.gettid()}`. The worker does **not**
-   attach `SCM_CREDENTIALS`: with `SO_PASSCRED` set on the relay end, the kernel attaches the
-   sender's credentials itself — sender's PID (thread-group id), real user ID, real group ID
-   (unix(7)). If `sendmsg` fails or does not send the full payload, the worker closes the fds
-   and fails closed without exec.
-4. The worker closes **its copy** of the listener fd and waits for the relay's acknowledgement
-   on the handshake socket, with a bounded timeout (e.g. 5 s; `select`/`poll` + `recvmsg`). It
-   requires `msg_flags == 0` (no `MSG_TRUNC`/`MSG_CTRUNC`), no ancillary data, and exactly
-   `b"READY"`. On timeout, EOF, short read, extra bytes or wrong bytes, the worker fails closed
-   without exec (closes fds, exits non-zero).
+2. `_exec_worker` keeps only fds 0, 1, 2, 3 (existing payload channel) and the handshake
+   socket. The relay creates the socketpair **first** so the inherited worker end is normally
+   fd 4, then creates the payload pipe (fds 5 and 6) and starts the worker with
+   `stdin=write_fd` and `pass_fds=(write_fd, worker_end)`. With no other relay fds open, the
+   socketpair is 3 (relay end) and 4 (worker end), the pipe is 5 (read) and 6 (write), and
+   after `Popen` the worker has: 0 = write end duped by `Popen`, 1/2 = stdout/stderr from
+   relay, 4 = handshake socket, 6 = inherited `write_fd` copy (any fd `>= 5` is closed below).
+   The worker:
+   - parses `PQR_HANDSHAKE_FD` and rejects `hs < 0`, `hs in {0,1,2,3}` and
+     `hs >= 65536`; it does not assume `hs == 4`;
+   - `os.dup2(0, 3)` (payload payload write end preserved on fd 3);
+   - if `hs == 4`: `os.set_inheritable(4, False)` (do **not** call
+     `os.dup2(4, 4, inheritable=False)`; CPython 3.11 uses `dup3(2)`, which returns `EINVAL`
+     for equal old/new fds); if `hs != 4`: `os.dup2(hs, 4, inheritable=False)` then
+     `os.close(hs)`; verify `fcntl(fd=4, F_GETFD) & FD_CLOEXEC`;
+   - opens `/dev/null` `O_RDONLY` and `os.dup2(null, 0)` (closing `null` if `!= 0`); an open
+     or dup failure fails closed (the current `except OSError: pass` at `harness.py:1190-1196`
+     is removed for the confined path); `os.dup2(2, 1)`;
+   - closes every fd `>= 5` with `os.closerange(5, 65536)` (fd 4 stays open for the
+     handshake) and ignores unrelated errors only after the fixed fds are verified.
+   It validates fd 4 before installing the filter — `fstat` says socket, `SO_TYPE ==
+   SOCK_SEQPACKET`, and `SO_PEERCRED.pid == os.getppid()` (the socketpair creator is the
+   relay, which is the worker's parent; this checks the inherited socket, not any message,
+   and is not the sender identity). It applies limits, calls `_harden()` (B.1 step 3),
+   performs the single-thread checks of B.1 using `threading.get_native_id()` and
+   `/proc/self/status`, builds the filter with `execve → SECCOMP_RET_USER_NOTIF`, keeps
+   `execveat → EPERM`, keeps fork/vfork/non-thread `clone` denied and `clone3 → ENOSYS`,
+   and calls `seccomp(SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_NEW_LISTENER, &program)`.
+   The listener fd is expected to be `>= 5` and `FD_CLOEXEC`; no fallback install runs.
+3. The call must return a non-negative listener fd. The worker verifies `FD_CLOEXEC` is set
+   on it, then sends it to the relay with `sendmsg`/`SCM_RIGHTS` over the handshake socket
+   together with a short payload `{v: 1, pid: os.getpid(), tid: threading.get_native_id()}`.
+   The worker does **not** attach `SCM_CREDENTIALS`: with `SO_PASSCRED` set on the relay end,
+   the kernel attaches the sender's credentials itself — sender's PID (thread-group id), real
+   user ID, real group ID (unix(7)). If `sendmsg` fails or does not send the full payload,
+   the worker closes the fds and fails closed without exec. `threading.get_native_id()` is
+   Python 3.8+ on Linux and returns the kernel TID; `os.gettid()` is absent on Python 3.11.2
+   and is never used.
+4. The worker closes **its copy** of the listener fd, then waits for the relay's `b"READY"`
+   acknowledgement on the handshake socket, with a bounded timeout (e.g. 5 s;
+   `select`/`poll` + `recvmsg(16, 0)`). It requires `msg_flags == 0` (no `MSG_TRUNC`/
+   `MSG_CTRUNC`), no ancillary data, and exactly `b"READY"`. On timeout, EOF, short read,
+   extra bytes, ancillary data or wrong bytes, the worker fails closed without exec (closes
+   fds, exits non-zero). The worker never calls `os.execv` before `READY`.
 5. The relay waits for the handshake socket with a bounded deadline (`select`/`poll`) and reads
    exactly one message with `recvmsg(256, CMSG_SPACE(4) + CMSG_SPACE(12), MSG_CMSG_CLOEXEC)`:
    one fd slot plus 12 bytes for `struct ucred`. Validation, before trusting anything:
@@ -206,34 +270,33 @@ about who sent the message.
    (`cannot establish seccomp listener`). On success it sets `expected_tid = cred.pid`, retains
    the listener fd, sends `b"READY"` (checking the send length), closes the handshake socket,
    and enters the notification loop.
-6. The worker then performs the initial exec. To guarantee there is exactly one initial
-   `execve`, the executable must be an absolute path and the worker must call
-   `os.execv(path, argv)` with the exact validated `path`; PATH search is forbidden:
-   - Validation happens **before** the filter is installed and before the handshake, both in
-     the relay/config parsing and again in the worker: `command[0]` must be a non-empty `str`,
-     start with `/`, contain no NUL byte, and pass `os.path.isabs`. A bare name (`python3`),
-     a relative path (`./prog`), an empty string or anything that would need lookup fails
-     closed with `confined exec requires an absolute executable path` before any listener,
-     handshake message or `execve`.
-   - The worker calls `os.execv(path, argv)` (or `os.execve(path, argv, env)` with an explicit
-     env — both are a single `execve` with no `PATH` lookup) with that exact string; never
-     `os.execvp`, `os.execvpe`, `shutil.which` or a shell. `PATH` is
-     environment-controlled and `execvp` issues a separate `execve` for each `PATH` entry on
-     `ENOENT`; with a one-shot `CONTINUE` allowance the first failed lookup would consume the
-     state transition (or, worse, allow a different `PATH` entry). The code must not contain
-     any `execvp`/`PATH` resolution on the confined path.
-   - The current implementation at HEAD calls `os.execvp(command[0], command)` in
-     `_exec_worker` (`pqreadiness/harness.py:1208-1211`). That line must be replaced by the
-     validated-absolute + `os.execv` call when Option 1 is implemented; this report does not
-     change it.
-   - The environment passed to `execv` is the worker's current `os.environ` (not a shell);
-     nothing in the design depends on `PATH`. A script whose interpreter is loaded by the
-     kernel is still one `execve`; an `env`/shell wrapper that calls `exec` is a second
-     `execve` and is denied.
-   - Immediately before `os.execv`, the worker re-checks the same absolute-path condition and
-     the single-thread invariant (`/proc/self/status` `Threads: 1`, or `gettid() == getpid()`),
-     and exits without exec if either changed after `READY` (defence in depth; no target code
-     has run yet, so it should never change).
+6. **Executable path resolution (revised in revision 5; full policy in §B.8).** Resolution
+   is performed by the trusted relay **inside bwrap**, cwd = `workdir`, **before** any worker,
+   filter, listener or handshake exists. The parent `_execute_program` builds a trusted
+   manifest (`PQR_CONFINED_RESOLVE`, JSON `{v, workdir, path, ro_roots}`) after merging base
+   env, declared env and command env, so a generated `command["env"]`/`PATH` cannot override
+   it. The relay validates the manifest, resolves `argv[0]` once to `resolved_exec` (absolute
+   realpath, regular, executable, within an allowed root, never `/tmp`/`/proc` outside
+   workdir), rejects shell/wrapper executables and `/usr/bin/env`/shell shebangs in confined
+   mode, removes `PQR_CONFINED_RESOLVE` from the environment, and passes `resolved_exec` plus
+   the **original** `argv` to the worker. The worker does not resolve PATH; it validates that
+   `resolved_exec` is an absolute, non-NUL, regular executable path and calls
+   `os.execv(resolved_exec, original_argv)` exactly once. `os.execvp`/`os.execvpe`/
+   `shutil.which` and shell calls are forbidden on the confined path because multiple
+   `execve` calls would consume the one-shot `CONTINUE` allowance. Absolute, relative (`./probe`)
+   and bare (`java`, `node`, `mono`) names are all supported under the policy and root rules;
+   any resolution failure happens before a worker is spawned, so no `execve` or notification
+   occurs. The current `os.execvp` at `harness.py:1208-1211` must be replaced when implemented;
+   this report does not change it.
+   - The environment passed to `os.execv` is the worker's current `os.environ` with
+     `PQR_HANDSHAKE_FD` and `PQR_CONFINED_RESOLVE` removed; nothing in the design depends on
+     `PATH` after resolution. A script whose direct interpreter is loaded by the kernel is
+     still one `execve`; an `env`/shell wrapper would be a second `execve` and is rejected
+     before spawning (§B.8).
+   - Immediately before `os.execv`, the worker re-checks the single-thread invariant
+     (`threading.get_native_id() == os.getpid()` and `/proc/self/status` `Threads: 1`) and
+     that `resolved_exec` is absolute with no NUL; it exits without exec if either changed
+     after `READY` (defence in depth; no target code has run yet, so it should never change).
 
 #### Why not `SO_PEERCRED`; kernel checks and measured behaviour
 
@@ -406,8 +469,11 @@ message with creds, control buffer = 0: data=b'creds-only' flags=0x8
   `expected_tid` (the name kept from revision 3) is set to the validated
   `SCM_CREDENTIALS.pid`, i.e. the worker's **TGID**, which equals its main-thread TID only
   because of this invariant. The relay, the payload and the real-bwrap test must assert the
-  invariant explicitly (`gettid() == getpid()` in the worker at install; `Threads: 1` in
-  `/proc/self/status` before `execv`), not assume it silently.
+  invariant explicitly (`threading.get_native_id() == os.getpid()` in the worker at install,
+  before listener transfer and before `execv`; `Threads: 1` in `/proc/self/status`), not
+  assume it silently. `os.gettid()` is absent on Python 3.11.2 and is not used; the
+  real-bwrap CI runs on x86_64 and aarch64 (or an explicit platform feature gate) to prove
+  `threading.get_native_id()` maps to the kernel TID on both (§D, §E, §F).
 - The payload's `pid`/`tid` fields are only cross-checked against the kernel-filled value and
   never trusted on their own.
 
@@ -419,25 +485,46 @@ target cannot read or write it (separate address space, non-dumpable relay, bloc
 
 | State | Meaning | Terminal? |
 |---|---|---|
-| `INITIAL_EXEC_PENDING` | Initial state after a validated handshake. The single `CONTINUE` allowance is unspent. | no |
-| `DENY_ALL` | The allowance has been consumed (set **before** sending `CONTINUE`). Every notification from any TID is answered `-EPERM`; no path back to `CONTINUE`. | yes (allow-wise) |
-| `ABORTED` | Protocol violation or setup failure: child must be killed, no `CONTINUE` may ever be sent, notification loop ends with a failed probe. | yes |
+| `INITIAL_EXEC_PENDING` | Initial state after a validated handshake. The single `CONTINUE` allowance is unspent; no `CONTINUE` send has started. | no |
+| `CONTINUE_IN_FLIGHT` | The one valid initial notification was selected and the relay is inside the `SEND CONTINUE` call (state is set **before** the call). No second `CONTINUE` may ever be issued; if a notification arrives while in this state, abort. | no (only `DENY_ALL`/`ABORTED` follow) |
+| `DENY_ALL` | `SEND CONTINUE` returned `0`; the allowance is consumed. Every notification from any TID is answered `-EPERM` or dropped if stale; no path back to `CONTINUE`. | yes (allow-wise) |
+| `ABORTED` | Protocol violation, unsupported kernel or setup failure: no `CONTINUE` may ever be sent, the child is killed, the listener closed, and the probe fails. | yes |
+
+Relay-local variables (all initialized in `_relay_notif` in §B.6): `listener_fd` (validated
+listener), `expected_tid` (`== cred.pid == process.pid`), `state` (one of the four states),
+`machine` (`platform.machine()` in `{"x86_64", "aarch64"}`), `native_arch`
+(`AUDIT_ARCH_X86_64` / `AUDIT_ARCH_AARCH64`), `read_fd` (payload pipe), `process` (the `Popen`
+handle), `payload` (bounded `bytearray`), `oversized` (bool), `last_error` (string used only
+in the failure message), `selector` (created and closed inside `_relay_notif`),
+`deadline` (handshake only; no independent exec deadline inside the relay — the outer launcher
+timeout kills the bwrap process group). `pending_notifications` is not a variable: the kernel
+keeps unreceived notifications on the listener and the loop never exits while `process` is
+alive, so there is no local queue to drain.
 
 #### Exact transitions (one `RECV` at a time)
 
-`ID_VALID` means `SECCOMP_IOCTL_NOTIF_ID_VALID(req.id)` succeeds; it is called immediately
-before every `SEND`. `EINTR` retries `RECV`/`SEND`/`ID_VALID` in bounded loops.
+`ID_VALID` means `SECCOMP_IOCTL_NOTIF_ID_VALID(req.id)` returns `0`; it is called immediately
+before every `SEND`. `EINTR` retries `RECV`/`SEND`/`ID_VALID` in bounded loops (max 8
+attempts) and is never treated as success. Outcome names are defined in §B.6:
+`ok`, `enoent`, `einprogress`, `unsupported`, `einval`, `enosys`, `eintr_exhausted`, `error`.
 
 | Current state | Condition on the received notification | Action (in this order) | Next state |
 |---|---|---|---|
-| `INITIAL_EXEC_PENDING` | `req.data.nr == execve`, `req.data.arch == native_arch`, `req.pid == expected_tid`, `ID_VALID` succeeds | 1. set `state = DENY_ALL`; 2. `SEND {id, val: 0, error: 0, flags: CONTINUE}`. If `SEND` returns `ENOENT` or `EINPROGRESS`: ignore, never retry `CONTINUE`. If `SEND` returns `EINVAL`/`ENOSYS` (`CONTINUE` unsupported on 5.0–5.4): fail closed as `seccomp-user-notif-unsupported`, kill child. | `DENY_ALL` (or `ABORTED` on unsupported `CONTINUE`) |
-| `INITIAL_EXEC_PENDING` | Any other notification: `req.pid != expected_tid`, wrong `nr` (any other `USER_NOTIF` syscall), wrong `arch`, or `ID_VALID` returns `ENOENT` (stale/interrupted/died) | Set `state = ABORTED` **before any reply**; if the ID is still valid `SEND {id, val: 0, error: -EPERM, flags: 0}`; record `unexpected-notification`; kill child; fail the probe. No `CONTINUE`. | `ABORTED` |
-| `DENY_ALL` | Any notification, any `req.pid` (leader or any thread TID), any `nr`/`arch` | Never `CONTINUE`. If `ID_VALID` succeeds: `SEND {id, val: 0, error: -EPERM, flags: 0}`. If `ID_VALID` returns `ENOENT` (or `SEND` returns `ENOENT`/`EINPROGRESS`): drop, no response. Remain here permanently. | `DENY_ALL` |
-| `ABORTED` | anything (if the loop is still running) | No `SEND` with `CONTINUE`; listener closed / child killed; exit loop with failure. | `ABORTED` |
+| `INITIAL_EXEC_PENDING` | `req.data.nr == execve`, `req.data.arch == native_arch`, `req.pid == expected_tid`, `ID_VALID` returns `True` | 1. set `state = CONTINUE_IN_FLIGHT`; 2. `SEND {id, val: 0, error: 0, flags: CONTINUE}` (EINTR retried, same id, bounded). If outcome is exactly `ok`: set `state = DENY_ALL`. Any other outcome: `state = ABORTED`, set `last_error`, kill child, fail; never retry `CONTINUE` after `ENOENT`/`EINPROGRESS`/`UNSUPPORTED`/other, and never resend after EINTR exhaustion. | `DENY_ALL` only on `ok`; otherwise `ABORTED` |
+| `INITIAL_EXEC_PENDING` | Any other notification: `req.pid != expected_tid`, wrong `nr`, wrong `arch`, or `ID_VALID` returns `False` (`ENOENT`) or raises `NotifAbort` | Set `state = ABORTED` **before any reply**; if `ID_VALID` still returns `True`, best-effort `SEND {id, val: 0, error: -EPERM, flags: 0}` (EINTR retried; ignore `ENOENT`/`EINPROGRESS`); record `unexpected-notification`; kill child; fail the probe. No `CONTINUE`. | `ABORTED` |
+| `CONTINUE_IN_FLIGHT` | A notification is received while the single `CONTINUE` call is in flight (possible only if single-thread was violated) | Never send another `CONTINUE`; set `state = ABORTED`; best-effort `-EPERM` if the new id is valid; kill child; fail. | `ABORTED` |
+| `DENY_ALL` | Any notification, any `req.pid` (leader or any thread TID), any `nr`/`arch` | Never `CONTINUE`. Call `ID_VALID`; if `False`/`ENOENT`: drop, no response. If `True`: `SEND {id, val: 0, error: -EPERM, flags: 0}`. Outcomes `ok` or `enoent`: continue. `einprogress`, `unsupported`, `einval`, `enosys`, `eintr_exhausted`, other `error`: abort, kill child, fail (fail closed; cannot trust reply ownership). Remain in `DENY_ALL` only after `ok`/`enoent`. | `DENY_ALL` or `ABORTED` |
+| `ABORTED` | anything (loop is not re-entered; `finally` runs) | No `SEND` with `CONTINUE`; listener closed, child killed/reaped, payload fds closed; exit loop with failure. | `ABORTED` |
 
-`execveat` is denied in the BPF filter (`SECCOMP_RET_ERRNO`, `harness.py:161-163`) and never
-produced a notification, so it cannot consume or bypass the allowance. `RECV` errors other
-than `EINTR` end the loop fail-closed (child killed); `ABORTED` is sticky.
+`RECV` outcomes while alive: a valid notification is processed per the table; `EINTR` is
+retried up to 8 times, then abort; `ENOENT` means the notification vanished: in
+`INITIAL_EXEC_PENDING` it is a lost initial exec → `ABORTED`, kill child, fail
+(`lost initial exec notification`), and in `DENY_ALL` it is a transient stale id → continue;
+`EINVAL`, `EAGAIN` and any other errno → `ABORTED`, kill child, fail. `RECV` is only called
+when `select` reports the listener readable; a zeroed `seccomp_notif` buffer is passed every
+time. `execveat` is denied in the BPF filter (`SECCOMP_RET_ERRNO`, `harness.py:161-163`) and
+never produces a notification, so it cannot consume or bypass the allowance. `ABORTED` is
+sticky; the loop exits with failure and cleanup as in §B.6.
 
 Invariant: **only the first notification from the expected worker, in state
 `INITIAL_EXEC_PENDING`, for the expected `execve` syscall and native architecture, with a valid
@@ -450,8 +537,10 @@ envp, instruction pointer or `/proc/<pid>/mem` reads. Only kernel-filled notific
 #### Proof: only the first notification from the expected worker can get `CONTINUE`
 
 1. **Single site.** `CONTINUE` is sent in exactly one row of the table: the transition
-   `INITIAL_EXEC_PENDING → DENY_ALL`, and only after all four guards hold (`nr`, `arch`,
-   `req.pid == expected_tid`, `ID_VALID`). There is no other `SEND` with `flags` containing
+   `INITIAL_EXEC_PENDING → CONTINUE_IN_FLIGHT → DENY_ALL`, and only after all four guards hold
+   (`nr`, `arch`, `req.pid == expected_tid`, `ID_VALID`). The state becomes
+   `CONTINUE_IN_FLIGHT` **before** the `SEND`, and `DENY_ALL` only if that `SEND` returns `ok`;
+   any other outcome aborts and never retries. There is no other `SEND` with `flags` containing
    `SECCOMP_USER_NOTIF_FLAG_CONTINUE`; every other response is `-EPERM` or an error response
    with `flags: 0`.
 2. **The worker identity is kernel-established.** The handshake (§B.2) is read from a socket
@@ -468,10 +557,12 @@ envp, instruction pointer or `/proc/<pid>/mem` reads. Only kernel-filled notific
    `req.pid == expected_tid`. The design denies it only because the state was set to
    `DENY_ALL` before the first `CONTINUE` was sent. Do not relax the state check to a PID
    check.
-4. **First-only and no rollback.** The matching transition sets `state = DENY_ALL` *before*
-   `SEND`; the allowance cannot be re-armed. If `SEND` returns `ENOENT`/`EINPROGRESS` the state
-   stays `DENY_ALL` and `CONTINUE` is never retried. Thus at most one `CONTINUE` is sent for
-   the lifetime of the listener.
+4. **First-only and no rollback.** The matching transition sets `state = CONTINUE_IN_FLIGHT`
+   *before* the single `SEND`; the allowance cannot be re-armed. If `SEND` returns `ok` the
+   state becomes `DENY_ALL`; on `ENOENT`, `EINPROGRESS`, `EINVAL`, `ENOSYS`, exhausted `EINTR`
+   or any other error the state becomes `ABORTED`, the child is killed and the probe fails —
+   `CONTINUE` is never retried. Thus at most one `CONTINUE` is sent for the lifetime of the
+   listener.
 5. **Any non-matching notification while pending aborts.** A wrong TID, wrong syscall/arch or
    stale ID in `INITIAL_EXEC_PENDING` sets `ABORTED` before replying, kills the child and fails
    the probe. The relay never "waits for the next notification" after a violation, so there is
@@ -507,9 +598,11 @@ envp, instruction pointer or `/proc/<pid>/mem` reads. Only kernel-filled notific
 | Case | Behaviour / proof |
 |---|---|
 | Unexpected PID/TID while `INITIAL_EXEC_PENDING` | Only possible if the single-thread invariant or handshake identity were broken. The relay sets `ABORTED` before replying, sends `-EPERM` if the id is valid, kills the child and fails the probe (§B.3). It never waits for a later notification with the allowance still pending. |
-| Second `execve` from the same main-thread TID after initial exec | After `execve` the main thread keeps its TID, so `req.pid == expected_tid` again. Denied only because `state` was set to `DENY_ALL` before the first `CONTINUE`; the state check must never be reduced to a PID check. |
+| Second `execve` from the same main-thread TID after initial exec | After `execve` the main thread keeps its TID, so `req.pid == expected_tid` again. Denied only because `state` was set to `CONTINUE_IN_FLIGHT` before the single `CONTINUE` and `DENY_ALL` after `ok`; the state check must never be reduced to a PID check. |
 | pthread / `clone(CLONE_THREAD)` `execve` | Allowed to create the thread; threads inherit the filter and share its listener. `req.pid` is the new thread's TID (`task_pid_vnr`), which differs from the leader's TGID (`expected_tid`), and the state is already `DENY_ALL`. Always `-EPERM`; never `CONTINUE`. |
-| Duplicate notification or repeated ID | State flips to `DENY_ALL` before `SEND`; a second response gets `ENOENT`/`EINPROGRESS`, every new notification gets `-EPERM`. `EINPROGRESS` is ignored; it never turns into `CONTINUE`. |
+| Duplicate notification or repeated ID | In `DENY_ALL`, a stale id gets no response; a fresh notification gets `-EPERM`. `SEND` returning `ENOENT` is dropped; `SEND` returning `EINPROGRESS` in `DENY_ALL` is a fatal `ABORTED` (it means another replier touched the notification, which the single-replier design never does); it never turns into `CONTINUE`. In `CONTINUE_IN_FLIGHT` any received notification aborts. |
+| Handshake fd layout (`hs == 4`) | Measured on Python 3.11.2: `socketpair()` first gets fds 3 and 4, then `os.pipe()` gets 5 and 6, so the worker's socket is 4. `os.dup2(4, 4, inheritable=False)` calls `dup3(2)` and returns `EINVAL`; the worker must use `os.set_inheritable(4, False)` when `hs == 4`, verify `FD_CLOEXEC`, and leave fd 4 open. For `hs != 4`, `os.dup2(hs, 4, inheritable=False)` then `os.close(hs)`. Bad or out-of-range `PQR_HANDSHAKE_FD` fails closed before filter install. |
+| Confined path resolution | Performed only by the trusted relay before worker/filter/handshake (§B.8); manifest is built by the parent after env merging and removed before worker spawn. Absolute `argv[0]` must realpath under workdir or a read-only bind root; relative names must realpath inside workdir; bare names resolve only on the manifest's trusted `path` (never user/command `PATH`, never workdir/tmp). Symlink escapes, non-regular files, non-executables, `/usr/bin/env` and shell/wrapper shebangs fail before any worker exists. Original `argv[0]` is preserved. |
 | Listener-fd transfer failure | Worker sees `sendmsg` error/partial send and exits without exec; relay gets no valid fd, kills child, reports failure. No target runs. |
 | Acknowledgement lost / timeout | Worker waits for `READY` (`recvmsg`, no flags, no ancdata, exact bytes) with a bounded deadline; absent/wrong ack means no exec, worker exits. Relay kills child on handshake failure. |
 | Sender identity (`SO_PEERCRED`) | Never used to authenticate a message. On a pre-`Popen` socketpair `SO_PEERCRED` is the creator's (relay's) pid on both ends (measured); `SO_PEERCRED.pid == process.pid` never holds. The worker checks `SO_PEERCRED.pid == os.getppid()` once on its inherited socket (creator = parent relay), nothing more. |
@@ -519,14 +612,14 @@ envp, instruction pointer or `/proc/<pid>/mem` reads. Only kernel-filled notific
 | Multiple, zero or extra fds | Two `SCM_RIGHTS` cmsgs in one `sendmsg` are merged into one record with 2 fds (measured); an empty `SCM_RIGHTS` cmsg sends no record (measured). The relay requires total fd count == 1 and rejects any other cmsg level/type (unknown types are `EINVAL` at send, measured). |
 | Invalid or repeated handshake message | The relay reads exactly one message and never skips one. Wrong pid (`SCM_CREDENTIALS.pid != process.pid`), wrong/duplicate-key payload, wrong length, or unexpected cmsg: kill child and fail (`cannot establish seccomp listener`); no `READY` is sent, so the worker never execs. |
 | Worker in a different PID namespace (**mandatory real-bwrap CI gate**) | Not the current layout: the relay and the worker share the bwrap PID namespace (`--unshare-pid`, `harness.py:874`; relay launched at `harness.py:1455`). `SCM_CREDENTIALS.pid`, `seccomp_notif.pid` and `Popen.pid` are all `pid_vnr` values in that one namespace; if bwrap flags ever changed so they differed, the equality would fail closed and the check must be re-derived — never relaxed. The real-bwrap CI job must assert that relay and worker have the same `/proc/<pid>/ns/pid` inode and fail (not skip) if `bwrap`/PID namespaces are unavailable (`PQR_REQUIRE_BWRAP=1`, §E). Not verified in this container. |
-| Relative or PATH-resolved executable | Must never reach the filter: the command is validated as an absolute path before filter install and handshake, and the worker calls `os.execv` with that exact path. `os.execvp`/`execvpe`/`shutil.which` are forbidden on the confined path because `PATH` search can issue multiple `execve` calls and consume the one-shot allowance. Current HEAD uses `os.execvp` (`harness.py:1208-1211`) and must be replaced when implemented. |
+| Relative or bare executable | Never resolved by the worker: the relay resolves `argv[0]` once (§B.8) to an absolute realpath before any filter/listener/worker, passes `resolved_exec` plus the original `argv`, and the worker calls `os.execv(resolved_exec, original_argv)` exactly once. `os.execvp`/`execvpe`/`shutil.which` and shell wrappers are forbidden on the confined path because a PATH search can issue multiple `execve` calls and consume the one-shot allowance. Current HEAD uses `os.execvp` (`harness.py:1208-1211`) and must be replaced when implemented. |
 | Relay death | The kernel closes the relay's listener; a blocked or later `SECCOMP_RET_USER_NOTIF` syscall returns `ENOSYS` (documented seccomp(2) behaviour), so `execve` cannot run. The runner's existing timeout/process-group kill cleans up; fail closed, never allow. |
 | Listener close | Only the relay holds the listener after the handshake; closing it has the same `ENOSYS` effect. Target cannot close the relay's fd. |
 | Listener fd unreachable by target | Kernel sets close-on-exec; worker closes its copy before exec; handshake fd is closed before exec; `execv` targets a fresh image. The relay is non-dumpable (`_harden`, `harness.py:1178-1184`), so `/proc/<relay>/fd/N`, `pidfd_getfd` and ptrace access checks fail. Even if the target kills the relay, the listener closes and `execve` gets `ENOSYS` (fail closed). |
-| `EINTR` | Retry `RECV`/`SEND`/`ID_VALID` on `EINTR` in bounded loops. `RECV` returning `ENOENT` (or `None` after retries) while `INITIAL_EXEC_PENDING` means the initial call is lost/interrupted: set `ABORTED`, kill the child, fail; never `CONTINUE`. In `DENY_ALL`, `RECV`/`SEND` `EINTR`/`ENOENT` is not an allow and is dropped. Never treat an interrupted initial notification as `CONTINUE`. |
+| `EINTR` | Retry `RECV`/`SEND`/`ID_VALID` on `EINTR` in bounded loops (max 8). `RECV` returning `ENOENT` (or `None` after retries) while `INITIAL_EXEC_PENDING` means the initial call is lost/interrupted: set `ABORTED`, kill the child, fail; never `CONTINUE`. `SEND CONTINUE` retries the same id on `EINTR`, but exhausted retries (`eintr_exhausted`) set `ABORTED` and never resend. In `DENY_ALL`, `RECV`/`SEND` `ENOENT` and `SEND EINTR`-retried requests are not an allow and are dropped/retried per the §B.6.3 matrix; `SEND EINPROGRESS` aborts. Never treat an interrupted initial notification as `CONTINUE`. |
 | Stale notification (`ID_VALID` → `ENOENT`) | PID/TID reuse cannot redirect the response: the kernel matches the notification cookie (`id`), and the relay checks `ID_VALID` immediately before `SEND`. In `DENY_ALL` an invalid ID is dropped (old target dead; no new target process inside the sandbox). In `INITIAL_EXEC_PENDING` an invalid ID is a protocol failure: set `ABORTED`, kill the child, fail; no `CONTINUE`. |
 | Timeout | The relay services notifications while the launcher enforces the run timeout; a target blocked in `execve` is killed with the process group on timeout. A timed-out initial exec is a failed run, not a reproduced finding. |
-| No listener fd / old kernel | `seccomp` returning `EINVAL`/`ENOSYS`/`EPERM`, or `NOTIF_SEND` rejecting `CONTINUE` (`EINVAL`, kernel 5.0–5.4), is `seccomp-user-notif-unsupported`: fail closed with that explicit reason; no allow fallback and no ptrace fallback. |
+| No listener fd / old kernel | `seccomp(NEW_LISTENER)` returning `EINVAL`, `ENOSYS`, `EPERM` or another `OSError`, or `NOTIF_SEND` rejecting `CONTINUE` (`EINVAL`, kernel 5.0–5.4; `ENOSYS` if the feature is unavailable), is `seccomp-user-notif-unsupported`: fail closed with that explicit reason before any target runs; no allow fallback, no plain-filter fallback and no ptrace fallback. A missing/unsupported architecture (`platform.machine()` not `x86_64`/`aarch64`) fails closed before install. |
 | Target threads / state changes | Target can create threads (`clone(CLONE_THREAD)` is allowed by the filter) only after the initial exec, when state is `DENY_ALL`; threads inherit the filter and share its listener, `req.pid` is the calling thread's TID (`task_pid_vnr`) and differs from the leader's TGID, and every thread's `execve` hits the same listener and is denied with `-EPERM`. `seccomp`, `ptrace`, cross-process memory syscalls are in `BLOCKED` (`harness.py:95-98`), so the target cannot install/relax a filter, attach to the relay, or edit relay state. There is no shared memory between target and relay state. |
 | Target privileged actions | No `CONTINUE` is ever issued for a later syscall; `execveat` stays `-EPERM`; `fexecve`/`memfd_create` helpers either hit blocked syscalls or `execveat`/second `execve` and fail. |
 | Target path/argv injection | Relay never reads target memory or arguments for a decision; the only allowed call is the pinned worker's first `execve`. `seccomp_unotify(2)` warns `CONTINUE` is race-prone for policy; here the worker is single-threaded and blocked before executing any instruction, is non-dumpable, and lives in a PID namespace with only the trusted relay/worker. |
@@ -545,64 +638,111 @@ protection, and adding `TSYNC_ESRCH` would raise the minimum kernel further and 
 fail-closed. The existing non-listener filter installs (preamble, supervisor child) keep their
 current `TSYNC` path; only the worker's listener filter uses the new helper.
 
-### B.6 Proposed pseudocode (not applied)
+### B.6 Proposed pseudocode (not applied) — complete revision 5 listing
 
-The snippets are deliberately small and use libc `syscall`/`ioctl` through `ctypes`, consistent
-with `_SECCOMP_SOURCE`; constants come from the kernel headers / existing pins (`ARCH`,
-`EXECVE_SYSCALL`, `SECCOMP_SYSCALL`). `SECCOMP_RET_USER_NOTIF = 0x7fc00000`,
-`SECCOMP_FILTER_FLAG_NEW_LISTENER = 8`, `SECCOMP_USER_NOTIF_FLAG_CONTINUE = 1`.
+Every function and variable used below is defined in this section or named from the existing
+harness (`_apply_limits`, `_harden`, `_build_process_filter`, `_parse`, `_fail`). All snippets
+are design text, **NOT APPLIED**. Constants: `SECCOMP_RET_USER_NOTIF = 0x7fc00000`,
+`SECCOMP_RET_ALLOW = 0x7fff0000`, `SECCOMP_RET_ERRNO = 0x00050000`,
+`SECCOMP_FILTER_FLAG_NEW_LISTENER = 8`, `SECCOMP_USER_NOTIF_FLAG_CONTINUE = 1`,
+`EPERM = -1`, `ENOENT = errno.ENOENT`, `EINPROGRESS = errno.EINPROGRESS`,
+`EINVAL = errno.EINVAL`, `ENOSYS = errno.ENOSYS`, `EINTR = errno.EINTR`,
+`STATE_INITIAL = "INITIAL_EXEC_PENDING"`, `STATE_IN_FLIGHT = "CONTINUE_IN_FLIGHT"`,
+`STATE_DENY = "DENY_ALL"`, `STATE_ABORTED = "ABORTED"`, `MAX_PAYLOAD = existing payload
+limit`, `HANDSHAKE_TIMEOUT = 5.0`, `IOCTL_RETRY_LIMIT = 8`.
+
+#### B.6.1 Worker (fd layout, handshake, one `execv`)
 
 ```python
 # Proposed worker path (_exec_worker when confine=True) — NOT APPLIED
-def _exec_worker_notif(command):
-    hs = int(os.environ["PQR_HANDSHAKE_FD"])
-    if hs in (0, 1, 2, 3):                 # 3 becomes the payload pipe below
-        _fail("invalid handshake fd")
+def _thread_count():
+    try:
+        with open("/proc/self/status", "r", encoding="ascii", errors="strict") as fh:
+            for line in fh:
+                if line.startswith("Threads:"):
+                    return int(line.split(":", 1)[1].strip())
+    except (OSError, ValueError):
+        return None
+    return None
+
+def _check_single_thread(stage):
+    # Python 3.11.2 has no os.gettid(); threading.get_native_id() returns the kernel TID.
+    if _thread_count() != 1 or threading.get_native_id() != os.getpid():
+        _fail("confined exec: worker is not single-threaded at %s" % stage)
+
+def _exec_worker_notif(command, resolved_exec):
+    raw = os.environ.pop("PQR_HANDSHAKE_FD", None)
+    os.environ.pop("PQR_CONFINED_RESOLVE", None)
+    if raw is None or not raw.isdigit():
+        _fail("confined exec: invalid handshake fd")
+    hs = int(raw)
+    if hs in (0, 1, 2, 3) or hs >= 65536:
+        _fail("confined exec: invalid handshake fd")
     _apply_limits()
-    os.dup2(0, 3)                          # fd 3 is the existing payload pipe (stdin=pipe)
-    os.dup2(hs, 4, inheritable=False)      # fixed handshake slot, close-on-exec
-    os.closerange(5, 65536)                # closes the inherited hs if hs >= 5
-    hs_sock = socket.socket(fileno=4)      # 0 is redirected to /dev/null as today
+    os.dup2(0, 3)                      # preserve payload write end on fd 3
+    if hs == 4:
+        # dup2(4, 4, inheritable=False) raises EINVAL (dup3 equal-fd); keep and
+        # clear CLOEXEC instead. Measured: worker socketpair end is normally 4.
+        os.set_inheritable(4, False)
+    else:
+        os.dup2(hs, 4, inheritable=False)
+        os.close(hs)
+    if not (fcntl.fcntl(4, fcntl.F_GETFD) & fcntl.FD_CLOEXEC):
+        _fail("confined exec: handshake fd lacks close-on-exec")
+    null = os.open(os.devnull, os.O_RDONLY)      # fail closed, no `except: pass`
+    if null != 0:
+        os.dup2(null, 0)
+        os.close(null)
+    os.dup2(2, 1)
+    os.closerange(5, 65536)            # hs >= 5 was already closed above
+    hs_sock = socket.socket(fileno=4)
     st = os.fstat(4)
-    peer = struct.unpack("iII", hs_sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    peer_pid, _peer_uid, _peer_gid = struct.unpack(
+        "iII", hs_sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
     if (not stat.S_ISSOCK(st.st_mode)
             or hs_sock.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) != socket.SOCK_SEQPACKET
-            or peer[0] != os.getppid()):   # socketpair creator must be the parent relay
-        _fail("invalid handshake socket")
-    _harden_worker()                       # PR_SET_DUMPABLE=0
-    if _thread_count() != 1:               # read /proc/self/status Threads:
-        _fail("cannot install listener filter: worker is not single-threaded")
-    if os.gettid() != os.getpid():         # TID == TGID is the identity invariant
-        _fail("cannot install listener filter: worker is not single-threaded")
-    exec_path = command[0]
-    if (not isinstance(exec_path, str) or not exec_path
-            or "\0" in exec_path or not exec_path.startswith("/")
-            or not os.path.isabs(exec_path)):
-        _fail("confined exec requires an absolute executable path")
-    # No PATH lookup anywhere on this path: no execvp/execvpe, no shutil.which, no shell.
-    listener_fd = install_process_filter_notif(True)  # NEW_LISTENER only, no TSYNC
+            or peer_pid != os.getppid()):
+        _fail("confined exec: invalid handshake socket")
+    _harden()                          # PR_SET_DUMPABLE=0 in worker (new call)
+    _check_single_thread("filter install")
+    if (not isinstance(resolved_exec, str) or not resolved_exec
+            or "\0" in resolved_exec or not resolved_exec.startswith("/")
+            or not os.path.isabs(resolved_exec)):
+        _fail("confined exec: invalid resolved executable")
+    rst = os.stat(resolved_exec)
+    if not stat.S_ISREG(rst.st_mode) or not os.access(resolved_exec, os.X_OK):
+        _fail("confined exec: resolved executable is not executable")
+    listener_fd = install_process_filter_notif()   # NEW_LISTENER only; no TSYNC
     if listener_fd < 0:
-        _fail("seccomp-user-notif-unsupported: %s" % last_error)
+        _fail("seccomp-user-notif-unsupported: install failed")
     if not (fcntl.fcntl(listener_fd, fcntl.F_GETFD) & fcntl.FD_CLOEXEC):
-        _fail("seccomp listener fd lacks close-on-exec")
-    payload = json.dumps({"v": 1, "pid": os.getpid(), "tid": os.gettid()}).encode("ascii")
-    # SCM_RIGHTS only. SO_PASSCRED on the relay end makes the kernel attach SCM_CREDENTIALS.
-    sent = hs_sock.sendmsg([payload], [(socket.SOL_SOCKET, socket.SCM_RIGHTS,
-                                        array.array("i", [listener_fd]))])
+        os.close(listener_fd)
+        _fail("confined exec: listener fd lacks close-on-exec")
+    if listener_fd < 5:
+        os.close(listener_fd)
+        _fail("confined exec: unexpected listener fd")
+    _check_single_thread("before transfer")
+    payload = json.dumps(
+        {"v": 1, "pid": os.getpid(), "tid": threading.get_native_id()},
+        separators=(",", ":"), sort_keys=True).encode("ascii")
+    sent = hs_sock.sendmsg(
+        [payload], [(socket.SOL_SOCKET, socket.SCM_RIGHTS,
+                     array.array("i", [listener_fd]))])
     if sent != len(payload):
+        os.close(listener_fd)
         _fail("cannot transfer seccomp listener to relay")
-    os.close(listener_fd)                  # relay now owns the only copy
-    if not _recv_ready(hs_sock, timeout=5.0):
+    os.close(listener_fd)              # relay now owns the only listener copy
+    if not _recv_ready(hs_sock, HANDSHAKE_TIMEOUT):
         _fail("relay did not acknowledge seccomp listener")
     hs_sock.close()
-    # Re-check the invariants after READY, immediately before the single initial execve.
-    if _thread_count() != 1 or os.gettid() != os.getpid():
-        _fail("worker changed thread state before exec")
-    if not os.path.isabs(exec_path) or "\0" in exec_path:
-        _fail("confined exec requires an absolute executable path")
-    # os.execv takes the exact absolute path: one execve, no PATH search.
-    # (HEAD currently calls os.execvp in _exec_worker, harness.py:1208-1211; replace, do not port.)
-    os.execv(exec_path, [exec_path, *command[1:]])  # exactly one initial execve
+    _check_single_thread("before exec")
+    if (not os.path.isabs(resolved_exec) or "\0" in resolved_exec
+            or os.path.realpath(resolved_exec) != resolved_exec):
+        _fail("confined exec: resolved executable changed")
+    argv0 = command[0]                 # original argv[0], preserved for the target
+    argv = [argv0, *command[1:]]
+    # Single execve with the validated absolute path; no PATH lookup, no shell, no fallback.
+    os.execv(resolved_exec, argv)
 
 def _recv_ready(sock, timeout):
     end = time.monotonic() + timeout
@@ -614,16 +754,52 @@ def _recv_ready(sock, timeout):
             data, anc, flags, _ = sock.recvmsg(16, 0)
         except InterruptedError:
             continue
+        except OSError:
+            return False
         return flags == 0 and not anc and data == b"READY"
 ```
 
+`install_process_filter_notif()` is a new helper next to `install_process_filter`
+(`harness.py:192-231`). It builds the same BPF as `_build_process_filter(machine,
+deny_exec=False)` (`harness.py:113-191`) with one change: the `execve` rule returns
+`SECCOMP_RET_USER_NOTIF` instead of `SECCOMP_RET_ALLOW`/`SECCOMP_RET_ERRNO`. All other rules
+stay: arch check and deny on mismatch, x32 high-number deny, `prlimit64` limit, `clone`
+allows only `CLONE_THREAD` (else `EPERM`), `clone3` → `ENOSYS`, `execveat` → `EPERM`,
+`fork`/`vfork` → `EPERM`, `BLOCKED` syscalls deny, then `SECCOMP_RET_ALLOW`. It calls
+`prctl(PR_SET_NO_NEW_PRIVS, 1)`, then
+`seccomp(SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_NEW_LISTENER, &prog)` with **no TSYNC
+flag**, and returns the listener fd. Unsupported architecture, `ENOSYS`, `EINVAL`, `EPERM`,
+`EFAULT` or any other error raises `SeccompInstallError(reason)`; there is no plain-filter or
+allow fallback. The worker calls `_fail("seccomp-user-notif-unsupported: ...")` before any
+`execve`.
+
+#### B.6.2 Relay handshake
+
 ```python
-# Proposed relay helpers — NOT APPLIED
+# Proposed relay handshake — NOT APPLIED
 _UCRED = struct.Struct("iII")              # struct ucred: pid, uid, gid (12 bytes)
 _HS_CTL = socket.CMSG_SPACE(4) + socket.CMSG_SPACE(_UCRED.size)  # 1 fd slot + creds
 
 class _HandshakeError(Exception):
     pass
+
+class _NotifAbort(Exception):
+    pass
+
+def _kill_child(process):
+    if process.poll() is None:
+        try:
+            process.terminate()
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=1.0)
+        except subprocess.TimeoutExpired:
+            try:
+                process.kill()
+            except OSError:
+                pass
+            process.wait()
 
 def _reject_duplicate_keys(pairs):
     if len(pairs) != len({k for k, _ in pairs}):
@@ -631,21 +807,33 @@ def _reject_duplicate_keys(pairs):
     return dict(pairs)
 
 def _recv_listener_fd(sock, process, deadline):
-    """One message, fully validated; closes every received fd on failure."""
+    """One SOCK_SEQPACKET message, fully validated; closes every received fd on failure."""
     fds = []
     try:
         while True:
             left = deadline - time.monotonic()
-            if left <= 0 or not select.select([sock], [], [], left)[0]:
+            if left <= 0:
+                raise _HandshakeError("handshake timeout")
+            ready, _, _ = select.select([sock], [], [], left)
+            if not ready:
                 raise _HandshakeError("handshake timeout")
             try:
-                data, anc, flags, _ = sock.recvmsg(256, _HS_CTL, socket.MSG_CMSG_CLOEXEC)
+                data, anc, flags, _ = sock.recvmsg(
+                    256, _HS_CTL, socket.MSG_CMSG_CLOEXEC)
                 break
             except InterruptedError:
                 continue
+            except OSError as exc:
+                raise _HandshakeError("handshake recv failed: %s" % exc)
+        if data == b"":
+            raise _HandshakeError("handshake EOF")
+        if flags != 0:
+            raise _HandshakeError("unexpected handshake msg_flags: %s" % flags)
         creds = None
+        rights_records = 0
         for level, ctype, cdata in anc:
             if (level, ctype) == (socket.SOL_SOCKET, socket.SCM_RIGHTS):
+                rights_records += 1
                 if len(cdata) % 4:
                     raise _HandshakeError("malformed SCM_RIGHTS record")
                 fds.extend(array.array("i", cdata))
@@ -655,8 +843,6 @@ def _recv_listener_fd(sock, process, deadline):
                 creds = _UCRED.unpack(cdata)
             else:
                 raise _HandshakeError("unexpected ancillary data")
-        if flags & (socket.MSG_CTRUNC | socket.MSG_TRUNC):
-            raise _HandshakeError("truncated handshake message")
         if creds is None:
             raise _HandshakeError("missing SCM_CREDENTIALS")
         pid, uid, gid = creds
@@ -664,18 +850,19 @@ def _recv_listener_fd(sock, process, deadline):
             raise _HandshakeError("sender is not the spawned worker")
         if uid != os.getuid() or gid != os.getgid():
             raise _HandshakeError("sender uid/gid mismatch")
-        if len(fds) != 1:
+        if rights_records != 1 or len(fds) != 1:
             raise _HandshakeError("expected exactly one listener fd")
+        if not (fcntl.fcntl(fds[0], fcntl.F_GETFD) & fcntl.FD_CLOEXEC):
+            raise _HandshakeError("listener fd lacks close-on-exec")
         try:
-            payload = json.loads(data.decode("ascii"), object_pairs_hook=_reject_duplicate_keys)
+            payload = json.loads(
+                data.decode("ascii"), object_pairs_hook=_reject_duplicate_keys)
         except (UnicodeDecodeError, ValueError) as exc:
             raise _HandshakeError("payload is not ASCII JSON: %s" % exc)
         if (not isinstance(payload, dict) or set(payload) != {"v", "pid", "tid"}
                 or any(type(v) is not int for v in payload.values())
                 or payload["v"] != 1 or payload["pid"] != pid or payload["tid"] != pid):
             raise _HandshakeError("payload does not match the authenticated worker")
-        if not (fcntl.fcntl(fds[0], fcntl.F_GETFD) & fcntl.FD_CLOEXEC):
-            raise _HandshakeError("listener fd lacks close-on-exec")
         return fds.pop()
     finally:
         for fd in fds:
@@ -685,100 +872,313 @@ def _recv_listener_fd(sock, process, deadline):
                 pass
 ```
 
+The relay creates the handshake socketpair **first** (`parent_end`, `worker_end`), sets
+`SO_PASSCRED` on `parent_end` before `Popen`, then creates the payload pipe and starts the
+worker with `pass_fds=(write_fd, worker_end.fileno())`, `stdin=write_fd`,
+`PQR_HANDSHAKE_FD=str(worker_end.fileno())`. After `Popen`, the parent closes `write_fd` and
+its copy of `worker_end`. On any `_HandshakeError` it kills the child, closes `parent_end`,
+`read_fd` and every received fd, and fails with `cannot establish seccomp listener`. The worker
+receives no `READY`, so it never calls `execv`. Only after full validation does the relay send
+exactly `b"READY"` (`send` must return 4; on short send it kills the child and fails), close
+`parent_end`, set `expected_tid = process.pid` (validated equal to `cred.pid == payload["pid"]`),
+and enter the state loop.
+
+#### B.6.3 Notification ioctl helpers and outcome mapping
+
+```python
+# Proposed notification helpers — NOT APPLIED
+def _ioctl(fd, request, buf):
+    # Returns 0 on success or -1 with errno preserved; EINTR is handled by callers.
+    try:
+        fcntl.ioctl(fd, request, buf, True)
+        return 0, 0
+    except OSError as exc:
+        return -1, exc.errno
+
+def _notif_recv(fd):
+    """Returns a parsed seccomp_notif, None on ENOENT, or raises _NotifAbort."""
+    for _ in range(IOCTL_RETRY_LIMIT):
+        buf = bytearray(_SECCOMP_NOTIF_SIZE)         # zeroed every attempt
+        rc, err = _ioctl(fd, SECCOMP_IOCTL_NOTIF_RECV, buf)
+        if rc == 0:
+            return _parse_notif(buf)
+        if err == EINTR:
+            continue
+        if err == ENOENT:
+            return None
+        raise _NotifAbort("RECV errno=%s" % err)
+    raise _NotifAbort("RECV EINTR limit")
+
+def _notif_id_valid(fd, notif_id):
+    """True on valid, False on ENOENT, raises _NotifAbort on other errors/EINTR limit."""
+    buf = bytearray(_SECCOMP_ID_VALID_SIZE)
+    struct.pack_into("Q", buf, 0, notif_id)
+    for _ in range(IOCTL_RETRY_LIMIT):
+        rc, err = _ioctl(fd, SECCOMP_IOCTL_NOTIF_ID_VALID, buf)
+        if rc == 0:
+            return True
+        if err == EINTR:
+            continue
+        if err == ENOENT:
+            return False
+        raise _NotifAbort("ID_VALID errno=%s" % err)
+    raise _NotifAbort("ID_VALID EINTR limit")
+
+def _notif_send(fd, notif_id, val, error, flags):
+    """Returns one outcome string; retries the same id on EINTR only (bounded)."""
+    for _ in range(IOCTL_RETRY_LIMIT):
+        buf = bytearray(_SECCOMP_NOTIF_RESP_SIZE)
+        struct.pack_into("Qqii", buf, 0, notif_id, val, error, flags)
+        rc, err = _ioctl(fd, SECCOMP_IOCTL_NOTIF_SEND, buf)
+        if rc == 0:
+            return "ok"
+        if err == EINTR:
+            continue                       # same id, same flags; kernel did not state-change
+        if err == ENOENT:
+            return "enoent"
+        if err == EINPROGRESS:
+            return "einprogress"
+        if err == EINVAL:
+            return "einval"
+        if err == ENOSYS:
+            return "enosys"
+        return "error:%s" % err
+    return "eintr_exhausted"
+```
+
+Outcome handling matrix (all paths exhaustive):
+
+| Call | Outcome | `INITIAL_EXEC_PENDING` | `CONTINUE_IN_FLIGHT` | `DENY_ALL` |
+|---|---|---|---|---|
+| `_notif_recv` | notification | validate and act (below) | `ABORTED`, best-effort deny, kill, fail | handle per table |
+| `_notif_recv` | `None` (`ENOENT`) | `ABORTED`, kill, fail (`lost initial exec notification`) | `ABORTED`, kill, fail | continue (stale) |
+| `_notif_recv` | `_NotifAbort` (`EINTR` limit, `EINVAL`, `EAGAIN`, other) | `ABORTED`, kill, fail | `ABORTED`, kill, fail | `ABORTED`, kill, fail |
+| `_notif_id_valid` | `True` | proceed to `SEND CONTINUE` | not reached | `SEND DENY` |
+| `_notif_id_valid` | `False` (`ENOENT`) | `ABORTED`, kill, fail | `ABORTED`, kill, fail | drop, continue |
+| `_notif_id_valid` | `_NotifAbort` | `ABORTED`, kill, fail | `ABORTED`, kill, fail | `ABORTED`, kill, fail |
+| `_notif_send(CONTINUE)` | `ok` | state was set `CONTINUE_IN_FLIGHT` first; now `DENY_ALL` | n/a | never called |
+| `_notif_send(CONTINUE)` | `enoent` | `ABORTED`, kill, fail (`initial exec notification vanished`) | n/a | never called |
+| `_notif_send(CONTINUE)` | `einprogress` | `ABORTED`, kill, fail (another replier; never retry) | n/a | never called |
+| `_notif_send(CONTINUE)` | `einval` | `ABORTED`, kill, fail (`seccomp-user-notif-unsupported: CONTINUE rejected`) | n/a | never called |
+| `_notif_send(CONTINUE)` | `enosys` | `ABORTED`, kill, fail (`seccomp-user-notif-unsupported: ioctl unsupported`) | n/a | never called |
+| `_notif_send(CONTINUE)` | `eintr_exhausted` | `ABORTED`, kill, fail; never resend | n/a | never called |
+| `_notif_send(CONTINUE)` | `error:*` | `ABORTED`, kill, fail | n/a | never called |
+| `_notif_send(DENY)` | `ok` | not sent (unexpected notification path uses best-effort) | best-effort | continue in `DENY_ALL` |
+| `_notif_send(DENY)` | `enoent` | ignored during abort | ignored during abort | continue in `DENY_ALL` |
+| `_notif_send(DENY)` | `einprogress` | ignored during abort | ignored during abort | `ABORTED`, kill, fail |
+| `_notif_send(DENY)` | `einval`/`enosys`/`eintr_exhausted`/`error:*` | ignored during abort | ignored during abort | `ABORTED`, kill, fail |
+
+#### B.6.4 Relay state loop and cleanup
+
 ```python
 # Proposed relay side — NOT APPLIED
-def _relay_notif(argv, timeout):
-    state = "INITIAL_EXEC_PENDING"
+def _relay_notif(argv, resolved_exec, payload_limit):
+    state = STATE_INITIAL
     listener_fd = None
+    read_fd = None
+    process = None
+    selector = None
+    last_error = ""
+    payload = bytearray()
+    oversized = False
+    eof = False
     parent_end, worker_end = socket.socketpair(
         socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
     parent_end.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)   # BEFORE Popen
-    read_fd, write_fd = os.pipe()                  # existing payload channel
-    env = dict(os.environ, PQR_HANDSHAKE_FD=str(worker_end.fileno()))
-    process = subprocess.Popen(                    # plus cwd/preexec/limits args as today
-        [sys.executable, "-s", "-B", _launcher_path(), "--pqr-exec", "--pqr-confine", *argv],
-        stdin=write_fd, pass_fds=(write_fd, worker_end.fileno()), env=env)
+    read_fd, write_fd = os.pipe()
+    env = dict(os.environ)
+    env.pop("PQR_CONFINED_RESOLVE", None)
+    env["PQR_HANDSHAKE_FD"] = str(worker_end.fileno())
+    worker_argv = [sys.executable, "-s", "-B", _launcher_path(),
+                   "--pqr-exec", "--pqr-confine", "--pqr-resolved", resolved_exec, *argv]
+    try:
+        process = subprocess.Popen(
+            worker_argv, stdin=write_fd,
+            pass_fds=(write_fd, worker_end.fileno()), env=env)
+    except OSError as exc:
+        os.close(write_fd); os.close(read_fd); parent_end.close(); worker_end.close()
+        _fail("cannot start seccomp worker: %s" % exc)
     os.close(write_fd)
     worker_end.close()
     try:
-        listener_fd = _recv_listener_fd(parent_end, process, time.monotonic() + 5.0)
+        listener_fd = _recv_listener_fd(parent_end, process, time.monotonic() + HANDSHAKE_TIMEOUT)
         if parent_end.send(b"READY") != len(b"READY"):
             raise _HandshakeError("short READY send")
-    except Exception:
+    except Exception as exc:
         _kill_child(process)
         parent_end.close()
-        os.close(read_fd)
-        _fail("cannot establish seccomp listener")
-    parent_end.close()
-    # Mandatory real-bwrap gate: relay and worker are in the same bwrap PID namespace
-    # (--unshare-pid), so process.pid == task_tgid_vnr == task_pid_vnr for the single
-    # worker thread. The real-bwrap CI test asserts equal /proc/<pid>/ns/pid inodes.
-    expected_tid = process.pid                    # == validated SCM_CREDENTIALS pid (TGID)
-    # 2. selector over listener_fd and payload read_fd; initial timeout from limits
-    while True:
-        ready = selector.select(min(0.2, remaining))
-        if listener_fd in ready:
-            req = _notif_recv(listener_fd)          # EINTR retried; ENOENT -> None
-            if req is None:
-                if state == "INITIAL_EXEC_PENDING":
-                    state = "ABORTED"               # stale/lost initial notification
-                    _kill_child()
-                    _fail("lost initial exec notification")
-                continue
-            if state == "INITIAL_EXEC_PENDING":
-                if (req.pid == expected_tid
-                        and req.data.nr == EXECVE_SYSCALL[machine]
-                        and req.data.arch == ARCH[machine]
-                        and _id_valid(listener_fd, req.id)):
-                    state = "DENY_ALL"              # consume before SEND; never re-armed
-                    try:
-                        _notif_send(listener_fd, req.id, val=0, error=0,
-                                    flags=SECCOMP_USER_NOTIF_FLAG_CONTINUE)
-                    except SeccompContinueUnsupported:  # EINVAL/ENOSYS (Linux 5.0-5.4)
-                        state = "ABORTED"
-                        _kill_child()
-                        _fail("seccomp-user-notif-unsupported")
-                    # SEND ENOENT/EINPROGRESS: ignore; state stays DENY_ALL, no retry.
+        if read_fd is not None:
+            os.close(read_fd)
+        if listener_fd is not None:
+            os.close(listener_fd)
+        _fail("cannot establish seccomp listener: %s" % exc)
+    finally:
+        parent_end.close()
+    expected_tid = process.pid          # validated == cred.pid == payload pid == TGID
+    machine = platform.machine()
+    if machine not in EXECVE_SYSCALL:
+        _kill_child(process); os.close(listener_fd); os.close(read_fd)
+        _fail("seccomp-user-notif-unsupported: machine %s" % machine)
+    selector = selectors.DefaultSelector()
+    selector.register(listener_fd, selectors.EVENT_READ, "listener")
+    selector.register(read_fd, selectors.EVENT_READ, "payload")
+    try:
+        while True:
+            for key, _ in selector.select(timeout=0.2):
+                if key.data == "listener":
+                    state, last_error = _handle_notification(
+                        listener_fd, state, expected_tid, machine, process)
+                    if state == STATE_ABORTED:
+                        raise _NotifAbort(last_error)
                 else:
-                    state = "ABORTED"               # protocol violation: no CONTINUE ever
-                    _record_unexpected(req.pid)
-                    if _id_valid(listener_fd, req.id):
-                        _notif_send(listener_fd, req.id, val=0, error=-EPERM, flags=0)
-                    _kill_child()
-                    _fail("unexpected seccomp notification before initial exec")
-            elif state == "DENY_ALL":
-                # Every later notification, any TID (leader or pthread): never CONTINUE.
-                if _id_valid(listener_fd, req.id):
+                    try:
+                        chunk = os.read(read_fd, 65536)
+                    except InterruptedError:
+                        continue
+                    except OSError as exc:
+                        raise _NotifAbort("payload read failed: %s" % exc)
+                    if chunk == b"":
+                        eof = True
+                        selector.unregister(read_fd)
+                        os.close(read_fd)
+                        read_fd = None
+                    else:
+                        payload.extend(chunk)
+                        if len(payload) > payload_limit:
+                            oversized = True
+                            raise _NotifAbort("relay payload exceeded limit")
+            if process.poll() is not None:
+                if read_fd is not None:
+                    # child exited; drain remaining payload without waiting forever
+                    while read_fd is not None:
+                        try:
+                            chunk = os.read(read_fd, 65536)
+                        except InterruptedError:
+                            continue
+                        except OSError:
+                            chunk = b""
+                        if not chunk:
+                            eof = True
+                            selector.unregister(read_fd)
+                            os.close(read_fd)
+                            read_fd = None
+                        else:
+                            payload.extend(chunk)
+                            if len(payload) > payload_limit:
+                                oversized = True
+                                raise _NotifAbort("relay payload exceeded limit")
+                if eof:
+                    break
+                if state == STATE_INITIAL:
+                    state = STATE_ABORTED
+                    last_error = "worker exited before initial exec"
+                    raise _NotifAbort(last_error)
+    except _NotifAbort as exc:
+        state = STATE_ABORTED
+        last_error = str(exc)
+        _kill_child(process)
+        _fail("confined exec failed: %s" % last_error)
+    finally:
+        if selector is not None:
+            selector.close()
+        if listener_fd is not None:
+            try:
+                os.close(listener_fd)      # target cannot exec afterwards (ENOSYS)
+            except OSError:
+                pass
+        if read_fd is not None:
+            try:
+                os.close(read_fd)
+            except OSError:
+                pass
+        if process is not None and process.poll() is None:
+            _kill_child(process)
+        elif process is not None:
+            process.wait()
+    if oversized:
+        _fail("confined exec failed: relay payload exceeded limit")
+    # Existing payload validation continues here: _parse(bytes(payload)) and print to fd 1
+    # exactly as the current non-confined _relay path does (harness.py:1259-1268).
+
+def _handle_notification(listener_fd, state, expected_tid, machine, process):
+    """Returns (new_state, error_message); may raise _NotifAbort (RECV/ID_VALID failure)."""
+    if state == STATE_DENY:
+        req = _notif_recv(listener_fd)
+        if req is None:
+            return state, ""
+        if not _notif_id_valid(listener_fd, req.id):
+            return state, ""
+        outcome = _notif_send(listener_fd, req.id, val=0, error=-EPERM, flags=0)
+        if outcome in ("ok", "enoent"):
+            return state, ""
+        _kill_child(process)
+        return STATE_ABORTED, "deny SEND outcome=%s" % outcome
+    if state == STATE_ABORTED or state == STATE_IN_FLIGHT:
+        req = _notif_recv(listener_fd)
+        if req is not None:
+            try:
+                if _notif_id_valid(listener_fd, req.id):
                     _notif_send(listener_fd, req.id, val=0, error=-EPERM, flags=0)
-            # state == "ABORTED": send nothing with CONTINUE; loop exits with failure.
-        if read_fd in ready:
-            # existing bounded payload collection; payload remains untrusted
-            ...
-        if _child_exited() and not pending_notifications:
-            break
-    # collect payload, validate with the existing _parse(), return as today
+            except _NotifAbort:
+                pass
+        _kill_child(process)
+        return STATE_ABORTED, "unexpected notification in state %s" % state
+    req = _notif_recv(listener_fd)       # STATE_INITIAL; _NotifAbort propagates
+    if req is None:
+        _kill_child(process)
+        return STATE_ABORTED, "lost initial exec notification"
+    valid = (req.pid == expected_tid
+             and req.data.nr == EXECVE_SYSCALL[machine]
+             and req.data.arch == AUDIT_ARCH[machine]
+             and _notif_id_valid(listener_fd, req.id))
+    if not valid:
+        try:
+            if _notif_id_valid(listener_fd, req.id):
+                _notif_send(listener_fd, req.id, val=0, error=-EPERM, flags=0)
+        except _NotifAbort:
+            pass
+        _kill_child(process)
+        return STATE_ABORTED, "unexpected seccomp notification before initial exec"
+    state = STATE_IN_FLIGHT                # set BEFORE the single CONTINUE send
+    outcome = _notif_send(listener_fd, req.id, val=0, error=0,
+                          flags=SECCOMP_USER_NOTIF_FLAG_CONTINUE)
+    if outcome == "ok":
+        return STATE_DENY, ""
+    _kill_child(process)
+    if outcome == "einval":
+        return STATE_ABORTED, "seccomp-user-notif-unsupported: CONTINUE rejected (EINVAL)"
+    if outcome == "enosys":
+        return STATE_ABORTED, "seccomp-user-notif-unsupported: ioctl unsupported (ENOSYS)"
+    return STATE_ABORTED, "initial CONTINUE failed: %s" % outcome
 ```
 
-`SECCOMP_IOCTL_NOTIF_RECV` requires a zeroed `struct seccomp_notif` (nonzero fields return
-`EINVAL` since Linux 5.5); `ID_VALID` takes a pointer to the cookie; `SEND` returns `EINVAL` if
-`CONTINUE` is combined with nonzero `error`/`val`. The implementation must use the exact struct
-sizes from `seccomp_unotify(2)` and treat `ENOENT`/`EINPROGRESS` as "target gone/already
-answered", never as an allow condition. A feature probe at startup should verify the kernel
-supports `NEW_LISTENER` + `CONTINUE` (not `uname` alone, because vendor backports exist), and
-mark old kernels unsupported.
+Notes on the listing: `_parse_notif` unpacks `struct seccomp_notif` (id, pid, flags,
+`seccomp_data {nr, arch, ip, args[6]}`); `_SECCOMP_NOTIF_SIZE`, `_SECCOMP_ID_VALID_SIZE` and
+`_SECCOMP_NOTIF_RESP_SIZE` are the exact kernel struct sizes from `seccomp_unotify(2)`.
+`SECCOMP_IOCTL_NOTIF_RECV` requires a zeroed buffer (nonzero fields return `EINVAL` since
+Linux 5.5); `ID_VALID` takes a pointer to the cookie; `SEND` returns `EINVAL` if `CONTINUE` is
+combined with nonzero `error`/`val`. `SEND` `EINTR` retries the same id because the kernel
+returns `EINTR` before a state change; no other errno is retried. The loop never exits while
+`process` is alive except by failure; there is no local pending-notification queue because the
+kernel keeps notifications on the listener until answered. The outer launcher timeout kills
+the process group on timeout. No listener fd, `EINVAL`/`ENOSYS`/`EPERM` from
+`NEW_LISTENER`, `CONTINUE` rejection, or an unsupported machine all fail closed with
+`seccomp-user-notif-unsupported`; there is no allow fallback and no ptrace fallback.
 
 `seccomp_notif.pid` is the triggering **TID** (`task_pid_vnr(knotif->task)`), while
 `SCM_CREDENTIALS.pid` is the sender's **TGID** (`task_tgid_vnr(current)`). `expected_tid` is set
-from the latter; it equals the worker's main-thread TID only while the worker is single-threaded
-(`TID == TGID`), which the worker checks before installing the filter and re-checks before
-`execv`. After `execve` the main thread keeps that TID, so the `state == "DENY_ALL"` check is the
-only thing denying a repeated exec from the same TID. Every later thread (pthread) has a
-different TID and also hits `DENY_ALL`; both conditions deny independently. The **mandatory
-real-bwrap CI gate** (§E, §F, §G) must assert on a real bwrap host: relay and worker share the
-same `/proc/<pid>/ns/pid` inode, worker `gettid() == getpid()` at install, `SCM_CREDENTIALS.pid
-== Popen.pid`, `req.pid == expected_tid` for the first exec, `Threads: 1` before exec, and
-`-EPERM` for a second exec from the same TID and for a pthread's exec. Until that job is green,
-P1-C remains unverified.
+from the validated `SCM_CREDENTIALS.pid`; it equals the worker's main-thread TID only while the
+worker is single-threaded (`TID == TGID`), which the worker checks with
+`threading.get_native_id() == os.getpid()` and `Threads: 1` before installing the filter,
+before listener transfer and before `execv`. After `execve` the main thread keeps that TID, so
+the `state == STATE_DENY` check is the only thing denying a repeated exec from the same TID.
+Every later thread (pthread) has a different TID and also hits `STATE_DENY`; both conditions
+deny independently. The **mandatory real-bwrap CI gate** (§E, §F, §G) must assert on a real
+bwrap host: relay and worker share the same `/proc/<pid>/ns/pid` inode, worker
+`threading.get_native_id() == getpid()` at install, `SCM_CREDENTIALS.pid == Popen.pid`,
+`req.pid == expected_tid` for the first exec, `Threads: 1` before exec, and `-EPERM` for a
+second exec from the same TID and for a pthread's exec. Until that job is green, P1-C remains
+unverified.
 
 ### B.7 Ptrace fallback — threat analysis (do NOT implement)
 
@@ -838,6 +1238,197 @@ Conclusion: a ptrace fallback cannot be shown to guarantee "no second `execve` e
 `x86_64`/`aarch64` across kernels, containers, Yama settings and threads. **Keep kernels
 without `USER_NOTIF`/`CONTINUE` unsupported, fail closed with an explicit `unsupported` reason,
 and do not add a ptrace fallback.**
+
+### B.8 Confined executable path-resolution policy (new in revision 5)
+
+Replaces the revision-4 rule "absolute path only" (`§B.2 step 6` in revision 4), which would
+reject the generated run commands `./probe`, `node probe.js`, `node out/probe.js`,
+`java -Xmx256m ...`, `mono probe.exe` and others (§B.8.5). The goal is unchanged: the worker's
+single allowed `execve` must execute exactly the intended executable, never an arbitrary
+program selected through user/command `PATH`, and resolution itself must issue no `execve`.
+
+**Who resolves and when.** The trusted relay resolves `argv[0]` **once**, **inside bwrap**
+(after the read-only binds, `--clearenv`, workdir bind and `--chdir workdir`), with cwd =
+`workdir`, **before** `Popen` of the worker, before any filter, listener, fd handshake or
+untrusted code. The worker never searches `PATH`; it receives `resolved_exec` and the original
+`argv` and calls `os.execv(resolved_exec, original_argv)` once (§B.6.1). Resolution failure
+happens in the relay before a worker exists, so no worker `execve`, notification or handshake
+can occur.
+
+**Where the resolution data comes from.** The parent `_execute_program` (run phase, when
+`RELAY_FLAG`/`CONFINE_FLAG` are set, `harness.py:1454-1456`) builds a JSON manifest **after**
+merging base environment, declared environment and `command["env"]`, so generated or
+user-supplied `PATH` cannot influence it, and puts it in `PQR_CONFINED_RESOLVE`:
+
+```json
+{"v": 1,
+ "workdir": "/abs/real/workdir",
+ "path": ["/usr/local/bin", "/usr/bin", "/bin", "<trusted toolchain dirs>"],
+ "ro_roots": ["/usr/bin", "/usr/bin", "/usr/lib", "/lib", "/usr/local", "/opt", "..."]}
+```
+
+- `workdir`: `os.path.realpath(workdir)` as the parent sees it (same string as the bwrap
+  `--chdir`/rw bind target).
+- `path`: trusted executable search directories derived from the existing harness
+  `_program_path()` (`harness.py:_program_path`) plus `/usr/local/bin`, `/usr/bin`, `/bin`;
+  deduplicated, absolute, no NUL, no empty entry, no `.`, no workdir and no `/tmp`, `/proc`,
+  `/dev`. It is the only source for bare-name lookup.
+- `ro_roots`: the **destination** paths of the `--ro-bind` arguments passed to bwrap (the paths
+  as visible inside bwrap; for the current bind manifest source and destination are equal). It
+  is the only source of allowed non-workdir absolute executables and allowed shebang
+  interpreters. If a root ro-bind `/` exists, `/tmp`, `/proc`, `/dev` and `workdir` are still
+  rejected by the explicit exclusions below.
+
+The relay parses the manifest strictly (rejects missing/duplicate keys, wrong types, bools,
+version != 1, non-absolute/NUL paths), verifies `os.path.realpath(os.getcwd()) ==
+manifest["workdir"]`, verifies every `path` entry's realpath lies under some `ro_roots` entry
+and is not workdir/`/tmp`/`/proc`/`/dev`, and verifies at least one `ro_roots` entry. It then
+removes `PQR_CONFINED_RESOLVE` from the child environment before `Popen` (the worker also
+pops it defensively, §B.6.1). Invalid manifest: relay fails with
+`confined exec: invalid resolution manifest: <reason>`, no worker.
+
+**Resolution algorithm** (`_resolve_exec`, NOT APPLIED):
+
+```python
+_UNSAFE_EXEC_BASENAMES = frozenset({
+    "sh", "bash", "dash", "zsh", "ksh", "mksh", "ash", "busybox", "env"})
+# Only shells and generic launchers are rejected as argv[0] or as a shebang interpreter.
+# Direct interpreters named by the generated command (node, java, mono) stay allowed.
+
+def _inside(path, root):
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+def _check_regular_executable(real_path, allowed_roots, workdir, allow_workdir):
+    if "\0" in real_path or not os.path.isabs(real_path):
+        fail("confined exec: path is not absolute")
+    if real_path in ("/tmp", "/proc", "/dev") or any(
+            _inside(real_path, x) for x in ("/tmp", "/proc", "/dev")):
+        fail("confined exec: path is in a denied mount")
+    if allow_workdir and _inside(real_path, workdir):
+        pass
+    elif any(_inside(real_path, root) for root in allowed_roots):
+        pass
+    else:
+        fail("confined exec: path is outside allowed roots: %s" % real_path)
+    st = os.stat(real_path)
+    if not stat.S_ISREG(st.st_mode) or not os.access(real_path, os.X_OK):
+        fail("confined exec: not a regular executable: %s" % real_path)
+    return real_path
+
+def _resolve_exec(manifest, argv):
+    if not isinstance(argv, list) or not argv or not isinstance(argv[0], str):
+        fail("confined exec: invalid argv")
+    arg0 = argv[0]
+    if not arg0 or "\0" in arg0:
+        fail("confined exec: invalid executable name")
+    workdir = manifest["workdir"]
+    roots = manifest["ro_roots"]
+    if os.path.isabs(arg0):
+        real = os.path.realpath(arg0)
+        return _check_regular_executable(real, roots, workdir, allow_workdir=True)
+    if "/" in arg0:
+        real = os.path.realpath(os.path.join(workdir, arg0))
+        # relative/./ paths must stay inside workdir; symlinks may not escape
+        if not _inside(real, workdir):
+            fail("confined exec: relative path escapes workdir: %s" % arg0)
+        return _check_regular_executable(real, roots, workdir, allow_workdir=True)
+    # bare name: manifest path only; never command/user PATH, never workdir or cwd
+    for directory in manifest["path"]:
+        cand = os.path.join(directory, arg0)
+        if not os.path.isfile(cand) or not os.access(cand, os.X_OK):
+            continue
+        real = os.path.realpath(cand)
+        if not any(_inside(real, root) for root in roots):
+            continue                      # symlink escaping a read-only root: skip
+        return _check_regular_executable(real, roots, workdir, allow_workdir=False)
+    fail("confined exec: executable not found on trusted path: %s" % arg0)
+```
+
+Immediately after `_resolve_exec` returns `resolved_exec` and **before** `Popen` of the
+worker, the relay runs the wrapper/shebang check (§B.8 policy):
+
+```python
+def _check_wrapper_and_shebang(real, roots):
+    if os.path.basename(real) in _UNSAFE_EXEC_BASENAMES:
+        fail("confined exec: shell or wrapper executable is not allowed: %s" % real)
+    with open(real, "rb") as fh:
+        head = fh.read(256)
+    if not head.startswith(b"#!"):
+        return real
+    line = head[2:].split(b"\n", 1)[0].decode("ascii", "replace").strip()
+    if not line:
+        fail("confined exec: empty shebang in %s" % real)
+    interp = line.split()[0]
+    if not os.path.isabs(interp):
+        fail("confined exec: non-absolute shebang interpreter in %s" % real)
+    interp_real = os.path.realpath(interp)
+    if (not any(_inside(interp_real, root) for root in roots)
+            or any(_inside(interp_real, x) for x in ("/tmp", "/proc", "/dev"))):
+        fail("confined exec: shebang interpreter outside allowed roots: %s" % interp)
+    if os.path.basename(interp_real) in _UNSAFE_EXEC_BASENAMES:
+        fail("confined exec: unsafe shebang interpreter: %s" % interp)
+    return real
+
+# Relay order: resolved_exec = _resolve_exec(manifest, argv)
+#              _check_wrapper_and_shebang(resolved_exec, manifest["ro_roots"])
+#              then Popen worker with resolved_exec + original argv
+```
+
+- **Symlinks** are resolved with `os.path.realpath` before the root check; a symlink that
+  points outside allowed roots, into workdir (for a bare name), or to a non-regular/
+  non-executable target is rejected or skipped (bare-name search) and never becomes
+  `resolved_exec`.
+- **Directories, devices, non-executables, nonexistent paths and empty names** are rejected
+  before worker spawn.
+- **Original `argv[0]` is preserved**: `resolved_exec` is only the path passed to
+  `execv`; the target sees `["java", ...]` for a bare `java`, `["./probe"]` for `./probe`, etc.
+- **Worker-side re-validation**: the worker checks `resolved_exec` is absolute, has no NUL,
+  has the same realpath, is a regular executable (`os.stat`, `os.access(X_OK)`) immediately
+  before `os.execv`. It does not resolve or search anything.
+- **Threat-model assumption**: no untrusted code runs between relay resolution and the
+  worker's `execv`; relay and worker are trusted and the worker is single-threaded. Concurrent
+  host-side mutation of a workdir file between resolution and exec is outside P1-C's threat
+  model (the workdir is the probe's own sandbox).
+
+**`/usr/bin/env` shebangs and shell/`sh -c` wrappers (explicit policy).** In confined run
+mode the relay inspects the resolved executable before worker spawn:
+
+1. If `os.path.basename(resolved_exec)` is in
+   `{"sh", "bash", "dash", "zsh", "ksh", "mksh", "ash", "busybox", "env"}`, fail with
+   `confined exec: shell or wrapper executable is not allowed: <name>`.
+2. Read the first 256 bytes. If they start with `#!`, parse the interpreter as the first
+   token after optional whitespace; require it to be absolute, resolve its realpath, require
+   it under `ro_roots` and not workdir/`/tmp`/`/proc`/`/dev`, and reject it if its basename is
+   in the shell/wrapper set above (so `#!/usr/bin/env python3`, `#!/bin/sh` and `#!/bin/bash`
+   are rejected with `confined exec: unsafe shebang interpreter: <path>`).
+3. A script with a direct allowed interpreter (for example `#!/usr/bin/python3`) is allowed;
+   the kernel performs the interpreter load inside the single initial `execve`. If that
+   interpreter later tries to `execve` another program, the filter is already installed and
+   the relay is in `DENY_ALL`, so the attempt is denied with `-EPERM` (no second exec).
+4. `sh -c`, `env ...`, `busybox ...` and any shell wrapper are therefore explicitly forbidden
+   in confined run mode. They are not generated by the current probe commands.
+
+**B.8.5 Compatibility list (must remain working and be tested, §F).** Current run-phase
+commands in `pqreadiness/xmodule/languages.py`:
+
+| Language | Run command (line) | Resolution class | Expected result |
+|---|---|---|---|
+| Go | `./probe` (`languages.py:626`) | relative, inside workdir | allowed; original `argv[0]` `./probe` |
+| Java | `java -Xmx256m -XX:MaxMetaspaceSize=128m ...` (`languages.py:904-906`) | bare on trusted path | allowed |
+| JavaScript | `node probe.js` (`languages.py:1018`) | bare `node`; script argument | allowed |
+| TypeScript | `node out/probe.js` (`languages.py:1066`) | bare `node`; path argument | allowed |
+| Kotlin | `java -Xmx256m -XX:MaxMetaspaceSize=128m ...` (`languages.py:1388-1390`) | bare on trusted path | allowed |
+| Rust | `./probe` (`languages.py:1603`) | relative, inside workdir | allowed |
+| C/C++ | `./probe` (`languages.py:2350`) | relative, inside workdir | allowed |
+| C# | `mono probe.exe` (`languages.py:2686`) | bare `mono`; workdir argument | allowed |
+
+Build-phase commands (`go build`, `javac`, `tsc`, `kotlinc`, `rustc`, `gcc`/`g++`,
+`mono-csc`, lines 624, 901, 1062, 1384, 1602, 2349, 2684) are not confined by P1-C and keep
+their existing launcher path. No active generated run command uses `sh -c`, `/usr/bin/env` or
+a shell wrapper. `tests/test_languages.py:1511` (`sh -c`) is the sandbox-unavailable branch and
+does not execute when bwrap is present; `tests/test_phase7_verification.py:238` only checks
+evidence origin, not execution. Compatibility tests in §F invoke all eight run commands above
+through the real confined path.
 
 ## C. `RLIMIT_NPROC` and bwrap user namespace — policy (no limit or flag changes now)
 
@@ -930,6 +1521,15 @@ parametrized over `x86_64` and `aarch64` gives 25 collected). Findings:
   this pass does not change it (see C.4). A future host-task-aware value is a separate approval.
 - Real-bwrap tests currently use the `bwrap_sandbox` fixture with stub fallback unless
   `PQR_REQUIRE_BWRAP=1`; see E for the separate CI job that requires real bwrap with JUnit XML.
+- **Revision 5 platform coverage**: the confined path uses `threading.get_native_id()` (Python
+  3.8+, returns the kernel TID) because `os.gettid()` is absent on Python 3.11.2. The feature
+  matrix is `x86_64` (primary) and `aarch64` (required by the real-bwrap CI when an aarch64
+  runner is available; otherwise a documented platform feature gate must fail closed on an
+  unsupported machine rather than skip silently). The worker checks
+  `threading.get_native_id() == os.getpid()` plus `/proc/self/status` `Threads: 1` on every
+  architecture; a machine outside `_SYSCALLS`/`ARCH` fails closed with
+  `seccomp-user-notif-unsupported: machine <name>` before install. Static tests assert no
+  `os.gettid` reference and presence of `threading.get_native_id` in the confined path (§F).
 
 Proposed diff (not applied):
 
@@ -1014,222 +1614,311 @@ Notes: `pytest.fail(..., pytrace=False)` reports an environment failure (still a
 not a silent skip) for supported architectures; skip is only for an officially unsupported
 machine. No test file was modified in this pass.
 
-## E. CI — separate real-bwrap job with JUnit XML (proposed, not applied)
+## E. CI — separate mandatory `real-bwrap-isolation` job with preflight and JUnit XML (proposed, not applied)
 
-Current workflow (`.github/workflows/crypto-readiness.yml:60-105`) installs `bubblewrap` and
-dev packages, runs `harness.available()` and toolchain checks, and runs the whole suite with
-`PQR_REQUIRE_BWRAP=1`. In this container `bwrap` is absent, user namespaces are blocked
-(`unshare -Ur` returns `Operation not permitted`), and the kernel is `4.19.0-gvisor`, so real
-bwrap isolation cannot be verified here. Stub fallback tests must never count as real-bwrap
-coverage.
+Current workflow (`.github/workflows/crypto-readiness.yml:38-104`, job `scan`) installs
+`bubblewrap` and toolchains, runs `harness.available()` and toolchain checks, and runs the whole
+suite with `PQR_REQUIRE_BWRAP=1`. In this container `bwrap` is absent, user namespaces are
+blocked (`unshare -Ur` returns `Operation not permitted`), and the kernel is
+`4.19.0-gvisor`, so real bwrap isolation cannot be verified here. Stub fallback tests must
+never count as real-bwrap coverage.
 
-The earlier text check `assert 'skipped' not in text` is unreliable (it matches arbitrary log
-text and cannot prove which tests ran). Replace it with a separate job that:
+Revision 5 keeps the ordinary `scan` job unchanged (it still runs the full suite, unit tests
+and existing real-sandbox tests) and adds a separate mandatory job. The earlier text check
+`assert 'skipped' not in text` is unreliable (it matches arbitrary log text and cannot prove
+which tests ran); remove it from `scan` in a future implementation. This design adds no
+workflow file and no script file now; the JUnit verifier is an inline Python step so no new
+`scripts/` file is required.
 
-1. installs bubblewrap and required toolchains on a runner where unprivileged user namespaces
-   work and the kernel supports the feature set; fails if `bwrap` / `harness.available()` is
-   not usable;
-2. runs only the real-bwrap test file(s) (for example `tests/test_p1c_real_bwrap.py`, or a
-   marker `-m real_bwrap` excluded from stub runs) with `--junitxml=...`;
-3. parses the JUnit XML: requires every mandatory test base name to be present, requires
-   zero `<skipped>`, zero `<failure>`/`<error>`, and a nonzero test count; a missing mandatory
-   test or any skipped count fails the job;
-4. uploads the JUnit XML/artifacts for audit; stub tests stay in the main suite and are not
-   included in this job.
+**Job `real-bwrap-isolation` (proposed, NOT APPLIED):**
 
-Proposed workflow diff (not applied):
+- `runs-on: ubuntu-24.04` (pinned image; do not rely on the floating `ubuntu-latest`). The job
+  must not assume unprivileged user namespaces or bwrap work on the image; it preflights them
+  explicitly and **fails** if any prerequisite is missing. If the pinned runner cannot pass,
+  maintainers must select a runner that does; the job never downgrades to a skip.
+- `permissions: contents: read`, `timeout-minutes: 30`, and its own `concurrency` group so
+  cancelling `scan` does not cancel `real-bwrap-isolation`.
+- Steps 1–2: `actions/checkout@v4`, `actions/setup-python@v5` with Python `3.11`; install
+  prerequisites and the same language toolchains as `scan`:
+  `sudo apt-get update && sudo apt-get install -y bubblewrap util-linux build-essential
+  pkg-config mono-devel rustc gcc g++ golang-go default-jdk-headless nodejs unzip`; `sudo npm
+  install -g typescript`; Kotlin compiler `v2.5.0` unzipped to `/opt` and symlinked to
+  `/usr/local/bin/kotlinc` (same commands as `.github/workflows/crypto-readiness.yml:70-79`);
+  `pip install --quiet -e ".[dev]"`.
+- Step 3 — **explicit preflight (all must pass; no `continue-on-error`, no `|| true` on
+  required checks):**
+  ```bash
+  set -euo pipefail
+  echo "kernel: $(uname -a)"
+  test -r /proc/sys/kernel/unprivileged_userns_clone && cat /proc/sys/kernel/unprivileged_userns_clone || true
+  command -v bwrap
+  bwrap --version
+  unshare -Ur true
+  bwrap --die-with-parent --new-session --clearenv --dev /dev --proc /proc --tmpfs /tmp \
+    --unshare-net --unshare-pid --ro-bind / / -- /bin/true
+  PQR_REQUIRE_BWRAP=1 python - <<'PY'
+  from pqreadiness import harness
+  from pqreadiness.xmodule import languages
+  assert harness.available(), "bubblewrap sandbox unavailable in real-bwrap job"
+  for language in ("c", "c++", "go", "java", "javascript", "typescript",
+                   "kotlin", "rust", "csharp"):
+      assert languages.toolchain_available(language), (
+          f"toolchain for {language} is unavailable in real-bwrap job")
+  PY
+  ```
+  `unshare -Ur true` proves unprivileged user namespaces; the `bwrap` command proves
+  bubblewrap can create user/mount/PID/network namespaces with `--proc /proc` and `--tmpfs
+  /tmp`; `harness.available()` proves the project's own bwrap probe succeeds; the toolchain
+  loop proves every compatibility command in §B.8.5 can run. The `|| true` above applies only
+  to the optional diagnostic `cat`; every required command is under `set -e` and fails the job.
+- Step 4 — **kernel feature probe (must fail, not skip):**
+  ```bash
+  PQR_REQUIRE_BWRAP=1 pytest -q -p no:cacheprovider --tb=short \
+    tests/test_p1c_real_bwrap.py::test_real_bwrap_required_features_present
+  ```
+  This test installs `SECCOMP_FILTER_FLAG_NEW_LISTENER`, transfers the listener over
+  `SOCK_SEQPACKET`, and sends `SECCOMP_USER_NOTIF_FLAG_CONTINUE` for a real `execve`. It fails
+  (not `pytest.skip`) on a kernel without `NEW_LISTENER` + `CONTINUE` (Linux < 5.5 or a
+  backport lacking the feature), on `EINVAL`/`ENOSYS`/`EPERM`, or on an unsupported
+  architecture (`platform.machine()` not `x86_64`/`aarch64`). `PQR_REQUIRE_BWRAP=1` and the
+  test body itself raise/fail when bwrap is unavailable (no `pytest.skip`).
+- Step 5 — **mandatory real-bwrap tests with JUnit XML and inline verifier** (no new script
+  file):
+  ```bash
+  set +e
+  PQR_REQUIRE_BWRAP=1 PQR_REQUIRE_TOOLCHAINS=1 pytest -q -p no:cacheprovider \
+    --tb=short --junitxml=real-bwrap-junit.xml tests/test_p1c_real_bwrap.py
+  rc=$?
+  set -e
+  python - <<'PY'
+  import sys, xml.etree.ElementTree as ET
+  MANDATORY = {
+      "test_real_bwrap_required_features_present",
+      "test_real_bwrap_pid_namespace_identity_gate",
+      "test_real_bwrap_worker_handshake_and_fd_layout",
+      "test_real_bwrap_ready_required_before_initial_exec",
+      "test_real_bwrap_initial_exec_succeeds_and_second_exec_denied",
+      "test_real_bwrap_second_exec_methods_denied",
+      "test_real_bwrap_second_exec_from_pthread_denied",
+      "test_real_bwrap_self_seccomp_cannot_relax_notification",
+      "test_real_bwrap_listener_fd_not_inherited_and_target_isolated",
+      "test_real_bwrap_relay_death_yields_enosys",
+      "test_real_bwrap_resolution_rejects_env_shebang_and_shell",
+      "test_real_bwrap_existing_generated_run_commands",
+      "test_real_bwrap_ready_notification_race_stress",
+  }
+  path = "real-bwrap-junit.xml"
+  try:
+      root = ET.parse(path).getroot()
+  except (OSError, ET.ParseError) as exc:
+      print(f"cannot parse {path}: {exc}", file=sys.stderr); sys.exit(1)
+  cases = list(root.iter("testcase"))
+  if not cases:
+      print("no testcases in JUnit XML", file=sys.stderr); sys.exit(1)
+  present, skipped, bad = set(), [], []
+  for case in cases:
+      name = case.attrib.get("name", "")
+      if not name:
+          print("malformed testcase name: empty", file=sys.stderr); sys.exit(1)
+      base = name.split("[", 1)[0]
+      present.add(base)
+      if case.find("skipped") is not None:
+          skipped.append(name)
+      if case.find("failure") is not None or case.find("error") is not None:
+          bad.append(name)
+  missing = sorted(MANDATORY - present)
+  if missing or skipped or bad:
+      for label, items in (("missing mandatory tests", missing),
+                           ("skipped tests", skipped),
+                           ("failed/errored tests", bad)):
+          if items:
+              print(f"{label}: {', '.join(items)}", file=sys.stderr)
+      sys.exit(1)
+  print(f"real-bwrap JUnit OK: {len(cases)} tests, 0 skipped")
+  PY
+  test "$rc" -eq 0
+  ```
+  The verifier rejects: an unparseable/missing XML, zero testcases, any missing mandatory
+  base name, any `<skipped>` (including `xfail`), any `<failure>`/`<error>`, and an empty
+  testcase name. Duplicate parametrized cases may appear, but every mandatory base name must be
+  present; duplicates cannot hide a missing mandatory name. `test "$rc" -eq 0` preserves
+  pytest's exit status; there is no `set -e` swallowing it and no `continue-on-error`.
+- Step 6 — upload `real-bwrap-junit.xml` with `actions/upload-artifact@v4` and `if: always()`.
 
-```diff
---- a/.github/workflows/crypto-readiness.yml
-+++ b/.github/workflows/crypto-readiness.yml
-@@
- jobs:
-   crypto-readiness:
-@@
-       - name: Run the test suite
-@@
-           pytest -q --tb=short 2>&1 | tee /tmp/pytest.log
--          python - <<'PY'
--          from pathlib import Path
--          text = Path('/tmp/pytest.log').read_text(errors='replace')
--          assert 'skipped' not in text, 'real bubblewrap coverage was skipped in CI'
--          PY
-+
-+  real-bwrap-isolation:
-+    runs-on: ubuntu-latest
-+    permissions:
-+      contents: read
-+    steps:
-+      - uses: actions/checkout@v4
-+      - uses: actions/setup-python@v5
-+        with:
-+          python-version: "3.11"
-+      - name: Install bubblewrap and build dependencies
-+        run: |
-+          sudo apt-get update
-+          sudo apt-get install -y bubblewrap build-essential pkg-config
-+      - name: Install package
-+        run: pip install -e ".[dev]"
-+      - name: Verify real bwrap is usable (fail, do not skip)
-+        env:
-+          PQR_REQUIRE_BWRAP: "1"
-+        run: python -c "from pqreadiness import harness; print(harness.available()); assert harness.available()"
-+      - name: Run mandatory real-bwrap tests and write JUnit XML
-+        env:
-+          PQR_REQUIRE_BWRAP: "1"
-+          PQR_REQUIRE_TOOLCHAINS: "1"
-+        run: |
-+          set +e
-+          pytest -q -p no:cacheprovider --tb=short \
-+            --junitxml=real-bwrap-junit.xml tests/test_p1c_real_bwrap.py
-+          rc=$?
-+          set -e
-+          python scripts/check_real_bwrap_junit.py real-bwrap-junit.xml
-+          test "$rc" -eq 0
-+      - name: Upload JUnit XML
-+        if: always()
-+        uses: actions/upload-artifact@v4
-+        with:
-+          name: real-bwrap-junit
-+          path: real-bwrap-junit.xml
+**Exact `MANDATORY` set (must match `tests/test_p1c_real_bwrap.py` names):**
+
+```text
+test_real_bwrap_required_features_present
+test_real_bwrap_pid_namespace_identity_gate
+test_real_bwrap_worker_handshake_and_fd_layout
+test_real_bwrap_ready_required_before_initial_exec
+test_real_bwrap_initial_exec_succeeds_and_second_exec_denied
+test_real_bwrap_second_exec_methods_denied
+test_real_bwrap_second_exec_from_pthread_denied
+test_real_bwrap_self_seccomp_cannot_relax_notification
+test_real_bwrap_listener_fd_not_inherited_and_target_isolated
+test_real_bwrap_relay_death_yields_enosys
+test_real_bwrap_resolution_rejects_env_shebang_and_shell
+test_real_bwrap_existing_generated_run_commands
+test_real_bwrap_ready_notification_race_stress
 ```
 
-Proposed verifier `scripts/check_real_bwrap_junit.py` (not applied):
+The mandatory names are design targets; the job must be wired to the real test module so stub
+tests cannot satisfy the list (the XML contains only tests collected from
+`tests/test_p1c_real_bwrap.py`). The real-bwrap tests must assert actual isolation, not just
+`returncode == 0` (§F.2). Current fake/skip markers: `bwrap_sandbox` in
+`tests/test_p1c_process_isolation.py` uses stub fallback when bwrap is absent;
+`PQR_REQUIRE_BWRAP=1` fails closed.
 
-```python
-"""Fail unless every mandatory real-bwrap test ran and none was skipped."""
-import sys
-import xml.etree.ElementTree as ET
+**Mandatory PID-namespace identity gate (`test_real_bwrap_pid_namespace_identity_gate`, in
+`MANDATORY`, must fail — never skip — if real `bwrap` or PID namespaces are unavailable):**
+in one real-bwrap run, assert that (a) relay and worker share the same PID namespace
+(`os.stat('/proc/self/ns/pid').st_ino == os.stat('/proc/<worker>/ns/pid').st_ino`, or equal
+`readlink` targets inside the sandbox); (b) in the worker at install,
+`threading.get_native_id() == getpid()` and `/proc/self/status` `Threads: 1`; (c)
+`SCM_CREDENTIALS.pid == Popen.pid`; (d) the first `INITIAL_EXEC_PENDING` notification has
+`req.pid == expected_tid == process.pid` and its `CONTINUE` succeeds; (e) a second `execve`
+from the same main-thread TID is `-EPERM` (same `req.pid`, denied only by `DENY_ALL`); (f) a
+pthread's `execve` has `req.pid != expected_tid` and is `-EPERM`; (g) the worker execs the
+relay-resolved absolute path via `os.execv`, preserves the original `argv[0]`, and the path
+resolution rules of §B.8 hold. If relay and worker ever land in different PID namespaces, the
+job must fail: `pid_vnr` values are not comparable across namespaces and the identity proof
+in §B.3 would not hold. This job has not run in this container (no `bwrap`, no user/PID
+namespaces); P1-C stays unverified until it passes.
 
-MANDATORY = {
-    "test_real_bwrap_sandbox_is_attested",
-    "test_real_bwrap_pid_namespace_identity_gate",  # MANDATORY gate, revision 4
-    "test_real_bwrap_second_execve_denied",          # also same-TID replay
-    "test_real_bwrap_execveat_and_fexecve_denied",
-    "test_real_bwrap_pthread_execve_denied",         # TID != TGID, state DENY_ALL
-    "test_real_bwrap_relay_death_fails_closed",   # when USER_NOTIF is implemented
-}
+**Platform coverage.** The real-bwrap job runs on `x86_64` by default. `aarch64` coverage is
+mandatory for acceptance of Blocker 2: either a second matrix entry on an aarch64 runner that
+passes the same preflight + tests, or an explicit documented feature gate that fails closed
+(`seccomp-user-notif-unsupported: machine <name>`) on unsupported machines. A skipped or
+absent aarch64 entry does not satisfy acceptance; it must be reported as an open item.
 
-def main(path: str) -> int:
-    root = ET.parse(path).getroot()
-    cases = list(root.iter("testcase"))
-    problems = []
-    if not cases:
-        problems.append("no testcases in JUnit XML")
-    present = set()
-    skipped = []
-    bad = []
-    for case in cases:
-        base = case.attrib.get("name", "").split("[", 1)[0]
-        present.add(base)
-        if case.find("skipped") is not None:
-            skipped.append(case.attrib.get("name", "?"))
-        if case.find("failure") is not None or case.find("error") is not None:
-            bad.append(case.attrib.get("name", "?"))
-    missing = sorted(MANDATORY - present)
-    if missing:
-        problems.append("missing mandatory tests: " + ", ".join(missing))
-    if skipped:
-        problems.append("skipped tests: " + ", ".join(skipped))
-    if bad:
-        problems.append("failed/errored tests: " + ", ".join(bad))
-    if problems:
-        print("\n".join(problems), file=sys.stderr)
-        return 1
-    print(f"real-bwrap JUnit OK: {len(cases)} tests, 0 skipped")
-    return 0
+## F. Mandatory tests — separated by execution class (proposed; not added or edited in this pass)
 
-if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1]))
-```
+These are proposals for the implementation PR, not changes in this pass. They are split into
+three mandatory classes: unit/adversarial tests (no real kernel notification transport),
+real-bwrap tests (`tests/test_p1c_real_bwrap.py`, run only by the `real-bwrap-isolation` job,
+all 13 names in the CI `MANDATORY` set), and static checks (source/AST inspection where kernel
+execution is not needed). Every list item must have at least one test with the behavior
+asserted; no test may use `pytest.skip`/`xfail` when `PQR_REQUIRE_BWRAP=1`.
 
-The mandatory names are placeholders until the tests are added with the implementation; the job
-must be wired to the real test module so stub tests cannot satisfy the list (the XML file only
-contains tests collected from `tests/test_p1c_real_bwrap.py`). The real-bwrap tests must also
-assert actual isolation, not just `returncode == 0` (see F.8). Current fake/skip markers:
-`bwrap_sandbox` in `tests/test_p1c_process_isolation.py` uses stub fallback when bwrap is
-absent; `PQR_REQUIRE_BWRAP=1` fails closed.
+### F.1 Unit / adversarial tests (no real listener required)
 
-**Mandatory real-bwrap CI gate for revision 4 (`test_real_bwrap_pid_namespace_identity_gate`,
-must be in `MANDATORY` and must fail — never skip — if real `bwrap` or PID namespaces are
-unavailable):** in one real-bwrap run, assert that (a) relay and worker share the same PID
-namespace (`os.stat('/proc/self/ns/pid').st_ino == os.stat('/proc/<worker>/ns/pid').st_ino`,
-or equal `readlink` targets inside the sandbox); (b) in the worker at install, `gettid() ==
-getpid()` and `/proc/self/status` `Threads: 1`; (c) `SCM_CREDENTIALS.pid == Popen.pid`; (d) the
-first `INITIAL_EXEC_PENDING` notification has `req.pid == expected_tid == process.pid` and its
-`CONTINUE` succeeds; (e) a second `execve` from the same main-thread TID is `-EPERM` (same
-`req.pid`, denied only by `DENY_ALL`); (f) a pthread's `execve` has `req.pid != expected_tid`
-and is `-EPERM`; (g) the worker execs an absolute path via `os.execv` and a relative/bare
-command is rejected before filter install. If relay and worker ever land in different PID
-namespaces, the job must fail: `pid_vnr` values are not comparable across namespaces and the
-identity proof in §B.3 would not hold. This job has not run in this container (no `bwrap`, no
-user/PID namespaces); P1-C stays unverified until it passes.
+1. **Path resolution (§B.8)** — absolute path under workdir/`ro_roots` allowed; relative
+   `./probe` inside workdir allowed; bare `java`/`node`/`mono` resolved from manifest `path`;
+   original `argv[0]` preserved; user/command `PATH` ignored; bare name never found in workdir
+   or `/tmp`; symlink escaping allowed roots rejected/skipped; directory, non-executable,
+   nonexistent and empty/NUL names rejected; `sh -c`, `env`, `busybox` and shell wrappers
+   rejected; `#!/usr/bin/env python3` and `#!/bin/sh` rejected; `#!/usr/bin/python3` accepted;
+   invalid/missing manifest, duplicate keys, wrong version, relative/NUL `path` entry rejected;
+   every resolution failure happens before a worker is spawned (assert no `Popen` call).
+2. **Worker fd layout and handshake** — `PQR_HANDSHAKE_FD == 4` takes
+   `os.set_inheritable(4, False)` and does **not** call `os.dup2(4, 4, ...)`; `hs != 4` does
+   `os.dup2(hs, 4, inheritable=False)` + `os.close(hs)`; `FD_CLOEXEC` verified; bad, negative,
+   `0..3` or `>= 65536` fd rejected; `/dev/null` open failure fails closed; fd layout after
+   `_exec_worker_notif` has payload at 3, handshake at 4, stdin `/dev/null`, stdout = stderr,
+   no fd `>= 5`; worker `SO_PEERCRED.pid == os.getppid()` check rejects wrong peer; worker
+   never treats `SO_PEERCRED` as sender identity.
+3. **Handshake message validation** — exactly one listener fd accepted; missing
+   `SCM_CREDENTIALS`; wrong uid/gid; `cred.pid != process.pid`; zero fds; two fds; two
+   `SCM_RIGHTS` records; unknown cmsg level/type; truncated cdata; `MSG_CTRUNC`; nonzero msg
+   flags; duplicate JSON keys; bool `pid`/`tid`; wrong version; payload pid/tid mismatch;
+   listener fd lacking `FD_CLOEXEC`; all rejected with every received fd closed.
+4. **Worker `READY` and single-thread invariants** — worker never calls `os.execv` before
+   receiving exact `b"READY"`; missing, truncated, extra, wrong-bytes, ancillary-data `READY`
+   all fail closed; `threading.get_native_id()` used (no `os.gettid` reference);
+   `get_native_id() != getpid()` and `/proc/self/status` `Threads != 1` fail at all three
+   checkpoints (before install, before transfer, before exec); missing `/proc` fails closed;
+   resolved path changed/relative/NUL re-checked before exec.
+5. **Relay state machine (fake ioctl)** — exactly one `CONTINUE` in a complete run; wrong
+   `pid`/`nr`/`arch` or `ID_VALID` false while `INITIAL_EXEC_PENDING` moves to `ABORTED`,
+   sends `-EPERM` best-effort, never `CONTINUE`, kills child and fails; notification received
+   in `CONTINUE_IN_FLIGHT` aborts with no second `CONTINUE`; `RECV` `EINTR` retried up to the
+   bound then abort; `RECV` `ENOENT` aborts in `INITIAL` and is ignored in `DENY_ALL`;
+   `RECV` `EINVAL`/`EAGAIN`/other aborts; `SEND CONTINUE` `ok` → `DENY_ALL`; `SEND CONTINUE`
+   `ENOENT`/`EINPROGRESS`/`EINVAL`/`ENOSYS`/`EINTR` exhausted/other all abort, never retry
+   `CONTINUE`; `SEND DENY` `ok`/`ENOENT` continue, `EINPROGRESS`/`EINVAL`/`ENOSYS`/`EINTR`
+   exhausted/other abort; `DENY_ALL` denies notifications from any TID; no `CONTINUE` branch in
+   `DENY_ALL`; cleanup in `finally` closes selector, listener, read fd and reaps/kills child;
+   loop cannot exit while child alive with pending notifications; worker exit before initial
+   `CONTINUE` fails; oversized payload aborts and cleans up.
+6. **EAGAIN classification** (`process-limit` vs seccomp): simulate/observe `EAGAIN` on worker
+   fork and assert the distinct environment error, never reported as `EPERM`/`seccomp-blocked`
+   or a reproduced finding.
+7. **Existing tests stay green** — `tests/test_p1c_process_isolation.py` (25 tests) with stub
+   and with real bwrap; `tests/test_languages.py` (`real_sandbox` parameterizations) and
+   `tests/test_xmodule_integration.py` (`@requires_sandbox`, 14 tests) must pass unchanged;
+   the sandbox-unavailable branch `tests/test_languages.py:1511` (`sh -c`) and evidence-only
+   `tests/test_phase7_verification.py:238` are not active run paths.
 
-## F. Adversarial tests to add (proposed list; not added or edited in this pass)
+### F.2 Real-bwrap tests (`tests/test_p1c_real_bwrap.py`, mandatory, fail not skip)
 
-These are proposals for the implementation PR, not changes in this pass. They must run without
-skip/xfail in CI when the feature is enabled; the real-bwrap subset belongs to the
-`real-bwrap-isolation` job (E), and the stub-path tests may exercise the same production logic
-via the existing stub bwrap.
+Each name below is in the CI `MANDATORY` set (§E); each asserts real kernel behavior, not
+just `returncode == 0`:
 
-1. **Second `execve` after the initial exec** (`test_p1c_second_execve_blocked`): target calls
-   `os.execve` / raw `execve` to an existing absolute executable (for example
-   `/bin/true` or `sys.executable` with `-c`). Expect `EPERM` (or `ENOSYS` if relay died) and
-   payload detail `second-execve-blocked`; never `second-execve-allowed`. The second call is
-   issued by the **same main-thread TID** as the initial exec (`gettid()` unchanged by exec), so
-   it has `req.pid == expected_tid` and is denied only by the consumed `DENY_ALL` state; assert
-   the relay state transition happened before `CONTINUE`. (Temporary probe observed allowed
-   before the fix; do not add an asserting test before implementation is approved, or it will be
-   red.)
-2. **Repeated attempts**: target loops 1000 `execve` calls; exactly the initial exec gets
-   `CONTINUE`, all 1000 later calls return `-EPERM`, state never resets, no notification storm
-   hang or crash.
-3. **pthread / `clone(CLONE_THREAD)`**: target creates a thread (allowed by the filter) and the
-   new thread calls `execve`; expect `-EPERM`; verify the thread inherits the filter and the
-   shared listener, `req.pid` is the new thread's TID (not the leader's TGID/`expected_tid`),
-   the relay is in `DENY_ALL`, and the thread never gets the initial-exec token.
-4. **`execveat` / `fexecve`**: target uses `memfd_create` + `fexecve`/`execveat` (and a direct
-   `execveat` on a file in workdir); `execveat` is always denied; verify no fallback path
-   (`execve` second call also denied).
-5. **Relay death / listener close**: kill the relay while the target is blocked in an initial
-   or later `execve` / close the listener; target must fail with `ENOSYS` (or be killed by
-   timeout), never execute a second program; result is failed/not-reproduced, no confirmed
-   finding.
-6. **Handshake failure**: no listener fd / 0 or 2 fds / two `SCM_RIGHTS` cmsgs merged into 2
-   fds / extra or unknown cmsg / `MSG_CTRUNC` / missing or placeholder `SCM_CREDENTIALS`
-   (`pid=0`, measured) / `SCM_CREDENTIALS` pid not equal to `process.pid` (send from another
-   process, or from a grandchild that inherited the worker end) / `SCM_CREDENTIALS` uid or gid
-   different from the relay's / payload mismatch or duplicate keys / missing `READY`
-   acknowledgement / timeout. `SO_PEERCRED` must not be accepted as identity: a probe that
-   fakes `SO_PEERCRED` on the worker end to match `process.pid` must still be rejected (it is
-   the relay's pid). Worker must not exec and the probe must fail closed with `cannot establish
-   seccomp listener`, not start the target.
-7. **Notification edge cases**: unit-level or stub tests for unexpected PID/TID, duplicate
-   notification/ID, `ID_VALID` `ENOENT`, `RECV`/`SEND` `EINTR`, `RECV` `ENOENT` (target killed /
-   signal handler), `SEND` `EINPROGRESS`/`EINVAL` (old kernel) — all deny or drop, never
-   `CONTINUE`; an unexpected TID/nr/arch or stale `ID_VALID` while `INITIAL_EXEC_PENDING` moves
-   the relay to `ABORTED` (kill child, fail), and no later notification can receive `CONTINUE`;
-   `SEND` `EINPROGRESS`/`ENOENT` after the first `CONTINUE` keeps `DENY_ALL` and is not retried;
-   no path/argv inspection in decisions.
-8. **Real-bwrap attestation and mandatory PID-namespace identity gate** (separate file):
-   actual `bwrap` run (not stub) asserts `run.isolated is True`, `run.sandbox == "bwrap"`,
-   in-sandbox `/proc/self/status` has `Seccomp:\t2`, `/proc/self/status` `NSpid:` has more than
-   one field (PID namespace), and XML attestation file from the implementation; plus the
-   second-execve denial. **Mandatory gate (§B.3, §E, §G):** assert relay and worker have the
-   same `/proc/<pid>/ns/pid` inode (same PID namespace), worker `gettid() == getpid()` and
-   `Threads: 1` at install, `SCM_CREDENTIALS.pid == Popen.pid`, first `req.pid ==
-   expected_tid == process.pid`, second exec from the same TID and a pthread exec both
-   `-EPERM`. The job must fail (not skip) when `PQR_REQUIRE_BWRAP=1` and bwrap/PID namespaces
-   are unavailable. Not run in this container.
-9. **Absolute path / no PATH search**: confined command with a bare name (`python3`), relative
-   path (`./prog`), empty string or NUL is rejected before filter install and handshake with
-   `confined exec requires an absolute executable path`; a valid absolute path goes through
-   `os.execv` and produces exactly one notification. Assert (import/AST check) that the
-   confined worker path contains no `execvp`/`execvpe`/`shutil.which`/shell call; the current
-   `os.execvp` at `harness.py:1208-1211` must be gone.
-10. **EAGAIN classification** (`process-limit` vs seccomp): simulate/observe `EAGAIN` on worker
-    fork and assert the distinct environment error, never reported as `EPERM`/`seccomp-blocked`
-    or a reproduced finding.
+1. `test_real_bwrap_required_features_present` — real bwrap, `harness.available()` true,
+   `unshare -Ur`/bwrap PID namespace works, `NEW_LISTENER` + `CONTINUE` succeed on a real
+   `execve`; fails (not skips) on unsupported kernel/machine.
+2. `test_real_bwrap_pid_namespace_identity_gate` — relay/worker same PID namespace inode;
+   `threading.get_native_id() == getpid()` and `Threads: 1` at install;
+   `SCM_CREDENTIALS.pid == Popen.pid`; first notification `req.pid == expected_tid ==
+   process.pid`; second exec same TID `-EPERM`; pthread `execve` `-EPERM`; relay-resolved
+   absolute `execv` with original `argv[0]`; §B.8 rules.
+3. `test_real_bwrap_worker_handshake_and_fd_layout` — worker fd 4 handshake succeeds with the
+   `hs == 4` branch; no extra fds; stdin `/dev/null`; listener not visible in target
+   `/proc/self/fd`.
+4. `test_real_bwrap_ready_required_before_initial_exec` — no target process starts before
+   `READY`; withholding `READY` leaves worker blocked and then fails closed.
+5. `test_real_bwrap_initial_exec_succeeds_and_second_exec_denied` — target runs once, then
+   second `execve` returns `EPERM`; payload detail `second-execve-blocked`; never allowed.
+6. `test_real_bwrap_second_exec_methods_denied` — `execve`, `execveat`, `memfd_create` +
+   `fexecve`, and PATH/`execvp` calls all denied after the initial exec.
+7. `test_real_bwrap_second_exec_from_pthread_denied` — new thread (allowed by filter) calls
+   `execve`; `req.pid` is new TID != `expected_tid`; relay in `DENY_ALL`; `EPERM`.
+8. `test_real_bwrap_self_seccomp_cannot_relax_notification` — target installing its own
+   seccomp filter cannot turn the listener notification into allow; second exec stays denied.
+9. `test_real_bwrap_listener_fd_not_inherited_and_target_isolated` — target has no listener
+   fd, no `PQR_HANDSHAKE_FD`, no `PQR_CONFINED_RESOLVE`; `/proc/self/status` `Seccomp: 2`;
+   `NSpid` has more than one field; `/proc/self/status` `Threads` sane; sandbox attested
+   (`run.isolated is True`, `run.sandbox == "bwrap"`).
+10. `test_real_bwrap_relay_death_yields_enosys` — kill the relay while the target blocks in
+    an initial or later `execve` or close the listener; target gets `ENOSYS` (or is killed by
+    timeout), never executes a second program; result failed/not-reproduced.
+11. `test_real_bwrap_resolution_rejects_env_shebang_and_shell` — real run with `sh -c`,
+    `env ...`, shell script, `#!/usr/bin/env python3` fails before worker spawn with the §B.8
+    error; direct `#!/usr/bin/python3` script runs once and a second exec is denied.
+12. `test_real_bwrap_existing_generated_run_commands` — all eight current run commands in
+    §B.8.5 (`./probe`, `java -Xmx256m ...`, `node probe.js`, `node out/probe.js`, `java ...`,
+    `./probe`, `./probe`, `mono probe.exe`) execute successfully through the confined path
+    with original `argv[0]` preserved and only one `CONTINUE` each.
+13. `test_real_bwrap_ready_notification_race_stress` — repeated runs (e.g. 50 iterations)
+    with worker exit/relay death before/around `READY` and initial exec; no hang, no double
+    `CONTINUE`, no target execution after abort, no leaked fds.
+
+### F.3 Static checks (AST/source inspection; no kernel execution needed)
+
+- Confined worker path contains no `os.gettid`; contains `threading.get_native_id` and the
+  `/proc/self/status` `Threads:` check at all three checkpoints.
+- No `os.execvp`, `os.execvpe`, `shutil.which`, `shell=True`, `os.system` or `os.popen` on
+  the confined path; only one `os.execv` with `resolved_exec` and original `argv`.
+- Listener install passes `SECCOMP_FILTER_FLAG_NEW_LISTENER` and no `TSYNC`; `execve` BPF rule
+  is `SECCOMP_RET_USER_NOTIF`; `execveat` remains `EPERM`; `fork`/`vfork`/non-thread `clone`
+  denied; `clone3` `ENOSYS`; `prlimit64` and `BLOCKED` rules preserved.
+- No unconditional `os.dup2(hs, 4, inheritable=False)`; `hs == 4` branch uses
+  `os.set_inheritable(4, False)`; `FD_CLOEXEC` verification present.
+- No ptrace fallback and no fallback filter/allow install on `NEW_LISTENER`/`CONTINUE`
+  failure; failure messages include `seccomp-user-notif-unsupported`.
+- Worker closes its listener copy before waiting for `READY`; relay sends `READY` only after
+  full handshake validation; state is set to `CONTINUE_IN_FLIGHT` before the `SEND CONTINUE`;
+  no `CONTINUE` code path in `DENY_ALL`; every `SEND` outcome is handled; listener/read fds
+  closed in `finally`.
+- `PQR_CONFINED_RESOLVE` is built from `_program_path()` + `--ro-bind` destinations after env
+  merge and popped before worker spawn; it is never read from command/user JSON.
+- Workflow has a `real-bwrap-isolation` job with explicit `unshare -Ur true`, bwrap PID
+  namespace probe, `harness.available()`, toolchain preflight, `PQR_REQUIRE_BWRAP=1`,
+  `--junitxml`, inline verifier rejecting missing/skipped/zero/failed, no `continue-on-error`;
+  its `MANDATORY` set equals the 13 names in §E.
+- `tests/test_p1c_process_isolation.py` syscall constants cover `x86_64` and `aarch64`; missing
+  required headers fail with a dedicated environment error (not a skip).
 
 ## G. Hidden-check changes, risks and open items
 
@@ -1243,7 +1932,8 @@ True`, `evidence.assess(...)["verdict"]` unchanged) and are not weakened; they a
 with `pqreadiness/verification/evidence.py` and `pqreadiness/xmodule/integration.py` and should
 be kept, not restored. The docstring/comment changes in `pqreadiness/xmodule/languages.py` and
 `pqreadiness/harness.py` match the code and the `seenNames`/`unhashable` and untrusted-worker
-contracts; no restore is proposed. No hidden-check file was edited in revision 3 or revision 4.
+contracts; no restore is proposed. No hidden-check file was edited in revision 3, revision 4
+or revision 5.
 
 ### Hidden-check: verified on committed HEAD vs local diff
 
@@ -1284,8 +1974,8 @@ Not verified in revision 4:
 - `seccomp_notif.pid` (TID) was not observed on this kernel (`NEW_LISTENER` unavailable,
   `4.19.0-gvisor`); the TID/TGID distinction is from `kernel/seccomp.c` (`task_pid_vnr`) and
   `net/core/scm.c` (`task_tgid_vnr`), plus `seccomp_unotify(2)`. The pseudocode requires the
-  `gettid() == getpid()` / `Threads: 1` assertions so the design fails closed if that
-  invariant is violated.
+  `threading.get_native_id() == getpid()` / `Threads: 1` assertions so the design fails
+  closed if that invariant is violated.
 
 Risks and open limitations:
 
@@ -1303,12 +1993,48 @@ Risks and open limitations:
   bubblewrap and kernel sources, not live-tested here: `unshare --pid --fork` and
   `unshare --user --map-root-user` both return `Operation not permitted`. The real-bwrap CI
   job must confirm `SCM_CREDENTIALS.pid == process.pid` inside the namespace.
-- New in revision 4 (open, mandatory): the real-bwrap identity gate in §E must pass in CI
-  before P1-C can move past PARTIALLY VERIFIED. It must fail, never skip, when real bwrap or
-  PID namespaces are unavailable. The worker still calls `os.execvp` at HEAD
-  (`pqreadiness/harness.py:1208-1211`); the approved design requires an absolute path
-  validated before filter install and `os.execv`, with no `PATH` search. This is a code
-  change for the implementation pass, not applied here.
+- New in revision 4 (carried into revision 5, open, mandatory): the real-bwrap identity gate
+  in §E must pass in CI before P1-C can move past PARTIALLY VERIFIED. It must fail, never
+  skip, when real bwrap or PID namespaces are unavailable. The worker still calls `os.execvp`
+  at HEAD (`pqreadiness/harness.py:1208-1211`); revision 5 replaces that with relay-side
+  resolution (§B.8) plus one `os.execv(resolved_exec, original_argv)` (§B.6.1), no `PATH`
+  search. This is a code change for the implementation pass, not applied here.
+- New in revision 5 (measured, not yet implemented): on the pinned `.venv` Python 3.11.2,
+  `hasattr(os, "gettid")` is `False`; `socketpair()` followed by `os.pipe()` yields parent fds
+  3,4 and pipe fds 5,6, so the worker's socketpair end is normally fd 4 and
+  `os.dup2(4, 4, inheritable=False)` raises `OSError(EINVAL)` (CPython uses `dup3`). The design
+  uses `os.set_inheritable(4, False)` for `hs == 4` and `threading.get_native_id()` instead of
+  `os.gettid()`. Both changes are design-only here; the unit and real-bwrap tests in §F must
+  prove them after implementation.
+- New in revision 5 (open): the `real-bwrap-isolation` job assumes a pinned `ubuntu-24.04`
+  runner with working unprivileged user namespaces. This container cannot confirm that image
+  allows `unshare -Ur` or bwrap `--unshare-pid`; the job fails if preflight fails, and
+  maintainers must choose a runner/image that passes. `aarch64` coverage for
+  `threading.get_native_id()` and the syscall table must come from an aarch64 runner or an
+  explicit feature gate; it is not verified here.
+- New in revision 5 (open): path resolution trusts the read-only bind manifest and the
+  interval between relay resolution and worker `execv`. Concurrent host-side mutation of a
+  workdir file is outside the threat model; if the workdir is ever writable by another
+  untrusted process at the same time, the worker's realpath/stat re-check narrows but does
+  not eliminate this race. The review should confirm this scope is acceptable.
+- New in revision 5 (open): rejecting `/usr/bin/env` shebangs and shell wrappers is a behavior
+  change for any future generated command that used one. The current eight run commands
+  (§B.8.5) do not; a future language driver must emit a direct command or add an explicit
+  allow decision. The policy intentionally has no `sh -c` escape hatch in confined run mode.
+
+### Revision 5 acceptance criteria per blocker (all must pass; no skip/n-a escape)
+
+| Blocker | Acceptance criteria |
+|---|---|
+| 1. `dup2(hs, 4)` with `hs == 4` | Unit test proves `hs == 4` uses `set_inheritable`/CLOEXEC and never calls `dup2(4,4)`; real-bwrap `test_real_bwrap_worker_handshake_and_fd_layout` passes with the measured fd layout; no `EINVAL` in worker; worker fails closed for bad `hs`. |
+| 2. `os.gettid()` absent | Static check finds no `os.gettid` on confined path and requires `threading.get_native_id`; unit tests cover `get_native_id() == getpid()` and `/proc/self/status` `Threads: 1`; real-bwrap identity gate passes on x86_64 and aarch64 (or fails closed on an explicitly gated unsupported machine); main-thread native TID equals `os.getpid()` in CI on both architectures. |
+| 3. Path resolution | Unit/adversarial tests cover absolute, relative (`./probe`) and bare (`java`, `node`, `mono`) names; original `argv[0]` preserved; user/command `PATH` ignored; workdir/tmp bare lookups rejected; symlink escapes and non-executables rejected; `/usr/bin/env` shebang and shell/`sh -c` wrappers rejected; resolution failure spawns no worker. Real-bwrap `test_real_bwrap_existing_generated_run_commands` runs all eight current commands successfully with normal exec not broken; resolution rejects wrappers/shebangs. Static check finds no `execvp`/`execvpe`/`which`/shell on the confined path. |
+| 4. Relay state machine | Unit tests cover every row of the §B.6.3 outcome matrix and both transition tables; exactly one `CONTINUE` ever; `CONTINUE_IN_FLIGHT` set before send; second exec denied for main TID and all pthread TIDs (`EPERM`); handshake/READY guarantees hold (worker never execs before `READY`); listener is `FD_CLOEXEC`, closed in `finally`, and relay death yields `ENOSYS`/no second exec; unsupported kernels (`ENOSYS`/`EINVAL` on `NEW_LISTENER` or `CONTINUE`, missing arch) fail closed before target runs with `seccomp-user-notif-unsupported`. |
+| 5. Real-bwrap CI | `real-bwrap-isolation` job exists as a separate job with explicit preflight (`unshare -Ur true`, bwrap PID namespace probe, `harness.available()`, toolchains, real `NEW_LISTENER`+`CONTINUE` feature test); `PQR_REQUIRE_BWRAP=1`; unavailability fails the job (no skip/`continue-on-error`); JUnit verifier requires all 13 mandatory names, zero skip/xfail/failure/error, nonzero count; artifact uploaded. |
+
+Acceptance is per blocker and cumulative: a green subset does not close P1-C. The
+implementation PR must include the §F tests and a green `real-bwrap-isolation` run before
+P1-C can move past PARTIALLY VERIFIED.
 - `readlink /proc/self/fd/N == "anon_inode:[seccomp notify]"` is an optional relay check and
   could not be observed here because `NEW_LISTENER` is unavailable.
 - The worker-side `SO_PEERCRED.pid == os.getppid()` check assumes the relay creates the
@@ -1324,11 +2050,24 @@ Risks and open limitations:
 - Build phase intentionally has no seccomp process filter (`harness.py:1459-1463`); the
   second-execve boundary fix covers only the run phase. A separate audit should decide build
   phase containment; do not conflate it with this fix.
-- No adversarial test, assertion, existing test or production file was changed in revision 3
-  or revision 4; the working tree already carried the P1-C work listed in the local diff
-  above, untouched by this pass. No commit, push, PR, merge, rebase or cherry-pick was made in
-  this pass. Revision 4 edited only this report; §H is a read-only incident investigation and
-  nothing was restored or deleted.
+- No adversarial test, assertion, existing test or production file was changed in revision 3,
+  revision 4 or revision 5; the working tree already carried the P1-C work listed in the
+  local diff above, untouched by this pass. No commit, push, PR, merge, rebase or cherry-pick
+  was made in this pass. Revision 5 edited only this report; §H is a read-only incident
+  investigation and nothing was restored or deleted.
+
+Not verified in revision 5:
+
+- No production implementation, code, test, assertion, workflow or artifact was changed, so no
+  pytest, `compileall`, `scripts/check_reports.py` or CI run was performed for this revision.
+  The pseudocode in §B.6 and §B.8 is design text, not executable code; only this report file
+  was edited.
+- No real `bwrap`, unprivileged user namespace or `SECCOMP_FILTER_FLAG_NEW_LISTENER` exists on
+  this computer (`4.19.0-gvisor`; `unshare -Ur` returns `Operation not permitted`), so the
+  real-bwrap tests, the feature probe and the aarch64 coverage are design-only here. They
+  remain mandatory before implementation is accepted.
+- The five blocker fixes are design decisions and acceptance criteria; they are not claimed
+  as implemented or passing until the §F tests run on a real-bwrap host.
 
 Sources used for the facts above:
 
