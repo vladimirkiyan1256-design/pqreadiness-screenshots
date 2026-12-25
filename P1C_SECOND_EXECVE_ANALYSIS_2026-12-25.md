@@ -1,6 +1,7 @@
-# P1-C second-execve security analysis — updated 2026-12-25 (revision 6)
+# P1-C second-execve security analysis — updated 2026-12-25 (revision 7)
 
-Status: **P1-C PARTIALLY VERIFIED — design revision 6, not implemented**. Do not merge B1–B6
+Status: **P1-C PARTIALLY VERIFIED — design revision 7, not implemented; audit baseline
+HEAD `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`**. Do not merge B1–B6
 to `main`; P1A and P1B remain separate open security gates. Option 1 (seccomp `USER_NOTIF`)
 is approved as the architectural direction only; production implementation is **not**
 approved until an independent review accepts this revision. This revision changes no
@@ -8,6 +9,58 @@ production code, tests, assertions, skips/xfails, reports, artifacts or Git stat
 code snippet below is design text marked NOT APPLIED. Hidden-check changes are analysed
 separately in `examples/branch-audit-2026-12-24/P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md`
 (table in §G).
+
+**Audit baseline.** Every statement about existing code in this document is about HEAD
+`4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` of `pqreadiness`. The unstaged working tree is not
+part of the baseline; where it differs, it is named explicitly as "unstaged working tree".
+Revision 6 had mixed the two: it cited `SeccompInstallError` at `harness.py:110`,
+`install_process_filter` at `harness.py:192-231` and `_build_process_filter` as if they existed
+at HEAD. None of them exists in `git show HEAD:pqreadiness/harness.py`; they exist only in the
+unstaged working tree (`git diff pqreadiness/harness.py`: 197 insertions, 72 deletions on
+2026-12-25). Revision 7 corrects §A, §B.1, §B.2, §B.3, §B.4, §B.6 and §G accordingly.
+
+### Revision 7 changes (compared with revision 6)
+
+- **HEAD-only architecture facts (§A, §B.6.0).** At HEAD `harness.py` has no module-level
+  seccomp-notif helpers: `_SUPERVISOR` (`harness.py:778-1002`) and `_LAUNCHER`
+  (`harness.py:1005-1168`) are source strings written into the bwrap workdir, and
+  `_install_child_filter()` is nested inside `_SUPERVISOR` (`harness.py:805-855`). `_apply_limits`
+  (`harness.py:1020`), `_fail` (`harness.py:1066`), `_harden` (`harness.py:1073`) and
+  `_exec_worker` (`harness.py:1081`) are inside the `_LAUNCHER` source string, not host
+  module functions. §B.6.0 now names the exact placement of every new name: a new module-level
+  source string `_SECCOMP_SOURCE` in `harness.py` (proposed, absent at HEAD), composed into
+  the generated `workdir/_pqr_launch.py` so the relay and the worker (both processes of that
+  one generated file) see the same code; `SeccompInstallError` is defined in that string, not
+  at `harness.py:110`. §B.6.0 also compares the proposed `_build_process_filter` rule by rule
+  with HEAD's real `_install_child_filter` (including that HEAD does not deny `execve`,
+  `execveat`, `clone` or `fork`).
+- **Relay loop ordering and success condition (§B.6.4).** The loop now evaluates state before
+  EOF: any worker exit before a successful `CONTINUE` is `ABORTED`, even if the payload pipe
+  is already at EOF and the payload is empty or complete. Normal exit is possible only from
+  `STATE_DENY` after `SEND CONTINUE` returned `ok`; a payload by itself never proves the
+  initial exec. Added mandatory tests for EOF before the first notification and EOF before a
+  successful `CONTINUE` (§F.1, §F.2).
+- **Unified cleanup contour (§B.6.4).** Every owned resource (`parent_end`, `worker_end`,
+  `read_fd`, `write_fd`, `listener_fd`, `process`, `selector`) is created inside one
+  `try ... finally`; `_fail` is never called inside it. Errors from `socketpair`,
+  `setsockopt`, `os.pipe`, `Popen`, handshake, selector creation/registration or `READY` all
+  reach the same `finally`, which closes every fd, closes the listener, kills and reaps the
+  child. `READY` is sent only after the selector has been created and both fds registered.
+  Any error after `READY` kills the worker, closes the listener (pending notifications get
+  `ENOSYS`) and reaps it; no target is left blocked on a notification without a relay.
+- **AArch64 policy made explicit (§B.1, §B.3, §B.6.0, §B.6.1, §E, §F, §G).** The first
+  implementation supports `x86_64` only (`NOTIF_MACHINES = ("x86_64",)`). `aarch64` is
+  explicitly unsupported and fails closed at filter install
+  (`seccomp-user-notif-unsupported: machine aarch64 not enabled`) until a separate real
+  aarch64 acceptance run passes; it is not an implicit "or feature gate" policy.
+- **`req.flags == 0` (§B.6.3).** `_parse_notif` rejects any nonzero `flags` before a state
+  change; the relay aborts fail closed.
+- **State mutation order (§B.6.3).** `_handle_notification` sets `STATE_ABORTED` before its
+  best-effort `SEND -EPERM`; it no longer kills the child itself. Killing, listener close and
+  reaping happen only in `_relay_notif`'s single cleanup contour.
+- **Closing tables (§G).** Blocker → solution → line → test table; self-review of every
+  function and variable against HEAD `4e6d37f`; separate error-path/fd-cleanup check; explicit
+  list of remaining unverified kernel/bwrap assumptions.
 
 ### Revision 6 changes (compared with revision 5)
 
@@ -30,8 +83,9 @@ fixed in the design text, each with acceptance criteria (§G) and tests (§F):
   positive `errno` constants, so `_notif_send(error=-EPERM)` packs `-1` in
   `seccomp_notif_resp.error`; all ioctl values are computed from the verified struct sizes.
 - **Blocker 3 — BLOCKED list and non-relaxation.** §B.4 states what HEAD `4e6d37f` `BLOCKED`
-  actually contains (`pqreadiness/harness.py:95-108`): `seccomp` (317/277) and `pidfd_getfd`
-  (438) are **not** blocked. It explains why stacking another seccomp filter cannot relax
+  actually contains (HEAD `pqreadiness/harness.py:786-789`, inside `_SUPERVISOR`; the line
+  numbers in this revision-5 bullet came from the unstaged working tree): `seccomp` (317/277)
+  and `pidfd_getfd` (438) are **not** blocked. It explains why stacking another seccomp filter cannot relax
   ours (lowest action wins; `USER_NOTIF` `0x7fc00000` < `ALLOW` `0x7fff0000`; installed filters
   cannot be removed; a second `NEW_LISTENER` filter fails `EBUSY`; a listener-less
   `USER_NOTIF` returns `ENOSYS`), and why `/proc/<relay>/fd` and `pidfd_getfd` still fail
@@ -63,7 +117,9 @@ changed):
   and immediately before `execv`) and requires it to equal `os.getpid()` plus
   `/proc/self/status` `Threads: 1`. `os.gettid` must not appear in the confined path.
   Acceptance covers x86_64 and aarch64 (or an explicit platform feature gate) (§B.1, §B.6,
-  §B.7, §D, §F).
+  §B.7, §D, §F). [Superseded by revision 7: the first implementation is x86_64-only;
+  `aarch64` is explicitly unsupported and fails closed until a separate aarch64 real-bwrap
+  acceptance run passes — §B.6.0, §E, §G.]
 - **Blocker 3 — absolute-path rejection breaks current generated run commands.** Revision 4
   rejected every relative or bare `argv[0]` (`confined exec requires an absolute executable
   path`). The current run phase executes `./probe`, `node probe.js`, `node out/probe.js`,
@@ -122,26 +178,56 @@ Revision 3 changes, compared with revision 2 (only that report was edited):
 
 ## A. What happens now on a second `execve`
 
-Repository `pqreadiness`, HEAD `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`.
+Repository `pqreadiness`, HEAD `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` (audit baseline).
+This section is re-derived from `git show HEAD:pqreadiness/harness.py`; the unstaged working
+tree is not the baseline (its differences are listed in the note at the end of this section).
 
-- `pqreadiness/harness.py:161-163`: `execveat` is always denied; `execve` is denied only when
-  `deny_exec` is true.
-- `pqreadiness/harness.py:192-231`: `install_process_filter(deny_exec)` builds that table and
-  installs it with `seccomp(SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, …)`
-  (`harness.py:217-219`). `no_new_privs` is set first (`harness.py:211-215`).
-- `pqreadiness/harness.py:1203-1207`: `_exec_worker` calls `install_process_filter(False)` when
-  `--pqr-confine` is passed, then `os.execvp(command[0], command)` at `harness.py:1208-1211`.
-- The `_execute_program` run phase passes `RELAY_FLAG` + `CONFINE_FLAG` for non-build commands
-  (`harness.py:1459-1464`); the build phase does not install the process filter. The probe path
-  (`_execute_probe`, `harness.py:861-883`) runs the supervisor and relies on the probe preamble;
-  it does not pass `CONFINE_FLAG`.
-- A seccomp filter persists across `execve`. The first exec is the generated program; if that
-  program calls `execve` again (or `execv`, `execvp`, a loader/wrapper that `exec`s), the filter
-  allows it. In a temporary reproduction of the run-program path the probe observed
-  `{'outcome': 'reproduced', 'detail': 'second-execve-allowed'}`; the temporary scenario test was
-  removed and is not part of the suite. The existing
-  `tests/test_p1c_process_isolation.py` has 25 collected tests and passes here via the stub-bwrap
-  fallback (`25 passed`), because real bwrap is unavailable in this container.
+At HEAD, `pqreadiness/harness.py` is mostly three Python source strings written into the
+bwrap workdir and executed there. It has **no** module-level `install_process_filter`,
+`_build_process_filter`, `SeccompInstallError`, `SECCOMP_SYSCALL`, `EXECVE_SYSCALL`,
+`CONFINE_FLAG` or `--pqr-confine` branch:
+
+- `PREAMBLE` (`harness.py:86-194`) is prepended to `probe.py` at `harness.py:683` and runs in
+  the supervisor's untrusted child. At HEAD it only replaces Python-level process functions
+  with `_blocked`/`_process_blocked` (`harness.py:118-148`); it installs no seccomp filter.
+- `_SUPERVISOR` (`harness.py:778-1002`, written as `workdir/_pqr_supervisor.py` at
+  `harness.py:684`) contains `BLOCKED` (`harness.py:786-789`), `ARCH` (`harness.py:791`) and
+  the nested `_install_child_filter()` (`harness.py:805-855`), passed as `preexec_fn` when the
+  supervisor forks the probe child (`harness.py:967`). `_install_child_filter()` validates the
+  audit arch, rejects x32/high syscall numbers, restricts `prlimit64`, denies the `BLOCKED`
+  list (signal syscalls, `ptrace`, `process_vm_readv`/`writev`, `pidfd_send_signal`) and
+  returns `SECCOMP_RET_ALLOW` for everything else, including `execve`, `execveat`, `clone`,
+  `fork`, `vfork`, `seccomp` and `pidfd_getfd`.
+- `_LAUNCHER` (`harness.py:1005-1168`, written as `workdir/_pqr_launch.py` at
+  `harness.py:685` for probes and `harness.py:1284` for programs) contains `_limits`
+  (`harness.py:1011`), `_apply_limits` (`harness.py:1020`), `_parse` (`harness.py:1036`),
+  `_write_all` (`harness.py:1057`), `_fail` (`harness.py:1066`), `_harden`
+  (`harness.py:1073`), `_exec_worker` (`harness.py:1081`), `_relay` (`harness.py:1103`) and
+  `main` (`harness.py:1155`). At HEAD `_relay` calls `_harden()` (`harness.py:1104`),
+  `_exec_worker` calls `_apply_limits()` and then `os.execvp(command[0], command)`
+  (`harness.py:1097-1101`); there is no `--pqr-confine`, `--pqr-resolved` or seccomp install
+  in the launcher.
+- `_execute_probe` launches `python -s -B _pqr_launch.py --pqr-relay python -s -B
+  _pqr_supervisor.py python -s -B probe.py` (`harness.py:719-724`). `_execute_program` runs
+  the same launcher with `RELAY_FLAG` for non-build phases (`harness.py:1335-1340`).
+
+Consequence at HEAD: on the `_execute_program` run path the target starts from `_relay` and
+`_exec_worker` without any kernel filter; if the target calls `execve` again (or `execv`,
+`execvp`, a loader/wrapper that `exec`s), the second exec runs. In a temporary reproduction of
+the run-program path the probe observed `{'outcome': 'reproduced', 'detail':
+'second-execve-allowed'}`; the temporary scenario test was removed and is not part of the
+suite. The existing `tests/test_p1c_process_isolation.py` has 25 collected tests and passes
+here via the stub-bwrap fallback (`25 passed`), because real bwrap is unavailable in this
+container.
+
+Note on the unstaged working tree (NOT HEAD `4e6d37f`): the uncommitted local diff adds a
+module-level `_SECCOMP_SOURCE` string at `harness.py:87-232`, redefining `BLOCKED`/`ARCH` and
+adding `SeccompInstallError` (`harness.py:110`), `_build_process_filter` (`harness.py:113`)
+and `install_process_filter` (`harness.py:192`), plus `CONFINE_FLAG` and a `--pqr-confine`
+branch in `_LAUNCHER`. Revision 6 cited those working-tree line numbers (`harness.py:161-163`,
+`harness.py:192-231`, `harness.py:1203-1211`, `harness.py:1459-1464`) as HEAD. They are not
+committed and are not part of this audit baseline; revision 7 treats every one of those names
+as a proposed addition whose placement is defined in §B.6.0.
 
 ## B. Option 1 — seccomp `USER_NOTIF` controlled by the trusted relay (design, not implemented)
 
@@ -155,7 +241,12 @@ projects' own issues):
 - `SECCOMP_FILTER_FLAG_NEW_LISTENER` is available since Linux 5.0
   (https://man7.org/linux/man-pages/man2/seccomp.2.html). It makes
   `SECCOMP_SET_MODE_FILTER` return a listener file descriptor. The filter must be installed
-  with `no_new_privs` set, which `install_process_filter` already does.
+  with `no_new_privs` set. At HEAD the only kernel filter installer is the nested
+  `_install_child_filter()` inside `_SUPERVISOR` (`harness.py:805-855`), which calls
+  `prctl(PR_SET_NO_NEW_PRIVS, 1)` (`harness.py:851`) and
+  `prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program)` (`harness.py:853`) with no flags.
+  The proposed `install_process_filter_notif()` (§B.6.1) sets `no_new_privs` itself and uses
+  `seccomp(SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_NEW_LISTENER, &program)`.
 - `SECCOMP_USER_NOTIF_FLAG_CONTINUE` was added in Linux 5.5
   (https://man7.org/linux/man-pages/man2/seccomp_unotify.2.html,
   https://github.com/nestybox/sysbox/issues/174).
@@ -163,8 +254,10 @@ projects' own issues):
   `EINVAL` unless `SECCOMP_FILTER_FLAG_TSYNC_ESRCH` is also set; seccomp(2) says: "If this flag
   is not set, using SECCOMP_FILTER_FLAG_NEW_LISTENER and SECCOMP_FILTER_FLAG_TSYNC together
   results in EINVAL" (https://man7.org/linux/man-pages/man2/seccomp.2.html). Therefore the
-  current `install_process_filter` call cannot simply be reused with `NEW_LISTENER`: it must not
-  pass `TSYNC` at all, or must pass `TSYNC|TSYNC_ESRCH` (the latter also requires Linux 5.7).
+  proposed `install_process_filter_notif()` (§B.6.1) never passes `TSYNC`. (HEAD's only
+  installer, `_install_child_filter()`, uses `prctl(PR_SET_SECCOMP, …)` at `harness.py:853`
+  and is not reused for the listener.) If a future call requested `TSYNC`, it would also need
+  `TSYNC|TSYNC_ESRCH` (Linux 5.7+).
 - The listener returned by `NEW_LISTENER` is created with close-on-exec set; it can be polled
   (`poll`/`select`/`epoll`), and `SECCOMP_IOCTL_NOTIF_RECV` / `SEND` / `ID_VALID` semantics are
   documented in seccomp_unotify(2).
@@ -173,12 +266,17 @@ projects' own issues):
 `TSYNC`**, and prove the worker is single-threaded at install time. The proof consists of code
 inspection plus a runtime fail-closed check:
 
-1. The worker is launched by the trusted relay (`harness.py:1213-1225`) as a fresh interpreter
-   `python -s -B _pqr_launch.py --pqr-exec --pqr-confine --pqr-resolved <abs> <argv>`. It runs
-   `_exec_worker` (`harness.py:1186-1211`): `_apply_limits()`, fd redirection (`dup2`),
-   handshake fd setup, `closerange`, `_harden()`, single-thread check, filter install,
-   listener transfer/`READY`, single-thread re-check, then `os.execv(resolved, argv)` (current
-   HEAD uses `os.execvp`; revision 5 replaces it per §B.6/§B.8).
+1. The worker is a fresh interpreter started by the trusted relay from the same generated
+   launcher file (§B.6.0): `python -s -B workdir/_pqr_launch.py --pqr-exec --pqr-confine
+   --pqr-resolved <abs> <argv>`. It runs the proposed `_exec_worker_notif` (§B.6.1):
+   `_apply_limits()`, fd redirection (`dup2`), handshake fd setup, `closerange`, `_harden()`,
+   single-thread check, filter install, listener transfer/`READY`, single-thread re-check,
+   then `os.execv(resolved, argv)`. At HEAD there is no confine branch: `_exec_worker`
+   (`harness.py:1081-1101`) runs `_apply_limits()` and `os.execvp` (`harness.py:1097-1101`);
+   `_apply_limits`, `_harden` and `_fail` exist only inside the `_LAUNCHER` source string
+   (`harness.py:1020`, `1073`, `1066`), not as host module functions. `_exec_worker_notif` and
+   everything it calls beyond HEAD's `_apply_limits`/`_harden`/`_fail` are proposed additions
+   (§B.6.0).
    No user/target code runs before the filter install, the Python startup does not spawn
    threads, and `_apply_limits`/`dup2`/`closerange`/ctypes do not create threads.
 2. Immediately before `seccomp(…)`, the worker reads `/proc/self/status` (`Threads: 1`) and
@@ -189,7 +287,8 @@ inspection plus a runtime fail-closed check:
    exec). The same check runs again after filter install before sending the listener and
    again after `READY` before `os.execv` (§B.6).
 3. Call `PR_SET_DUMPABLE=0` in the worker before install as well (today `_harden()` is only
-   called in `_relay`, `harness.py:1214`), so another same-UID process cannot ptrace it and
+   called in `_relay`, `harness.py:1104`, inside the `_LAUNCHER` source string), so another
+   same-UID process cannot ptrace it and
    rewrite syscall arguments while it is blocked. Other host processes with the same UID are
    outside the probe threat model; inside the probe/sandbox only the trusted relay and worker
    run before the target exec.
@@ -245,8 +344,8 @@ about who sent the message.
      for equal old/new fds); if `hs != 4`: `os.dup2(hs, 4, inheritable=False)` then
      `os.close(hs)`; verify `fcntl(fd=4, F_GETFD) & FD_CLOEXEC`;
    - opens `/dev/null` `O_RDONLY` and `os.dup2(null, 0)` (closing `null` if `!= 0`); an open
-     or dup failure fails closed (the current `except OSError: pass` at `harness.py:1190-1196`
-     is removed for the confined path); `os.dup2(2, 1)`;
+     or dup failure fails closed (the HEAD `except OSError: pass` at `harness.py:1087-1090`,
+     inside the `_LAUNCHER` string, is not carried into the confined path); `os.dup2(2, 1)`;
    - closes every fd `>= 5` with `os.closerange(5, 65536)` (fd 4 stays open for the
      handshake) and ignores unrelated errors only after the fixed fds are verified.
    It validates fd 4 before installing the filter — `fstat` says socket, `SO_TYPE ==
@@ -300,7 +399,7 @@ about who sent the message.
    - Credentials: `struct ucred` is `(pid, uid, gid)`. Require `pid > 0`,
      `pid == process.pid` (the kernel-filled TGID of the sender), `uid == os.getuid()`,
      `gid == os.getgid()`. The relay and the worker share the bwrap PID namespace
-     (`--unshare-pid`, `harness.py:874`; bwrap puts the relay under its PID-1 monitor), and the
+     (`--unshare-pid`, HEAD `harness.py:715` / `1332`; bwrap puts the relay under its PID-1 monitor), and the
      kernel stores the sender's TGID with `pid_vnr` at send time (net/core/scm.c), so the value
      equals `Popen.pid` (derived from kernel source and the bwrap layout; not live-tested here
      because this container has no PID namespaces, §G). The payload's `pid` is only
@@ -337,8 +436,8 @@ about who sent the message.
    `execve` calls would consume the one-shot `CONTINUE` allowance. Absolute, relative (`./probe`)
    and bare (`java`, `node`, `mono`) names are all supported under the policy and root rules;
    any resolution failure happens before a worker is spawned, so no `execve` or notification
-   occurs. The current `os.execvp` at `harness.py:1208-1211` must be replaced when implemented;
-   this report does not change it.
+   occurs. The HEAD `os.execvp` at `harness.py:1097-1101` (inside the `_LAUNCHER` string) must be
+   replaced when implemented; this report does not change it.
    - The environment passed to `os.execv` is the worker's current `os.environ` with
      `PQR_HANDSHAKE_FD` and `PQR_CONFINED_RESOLVE` removed; nothing in the design depends on
      `PATH` after resolution. A script whose direct interpreter is loaded by the kernel is
@@ -507,7 +606,9 @@ message with creds, control buffer = 0: data=b'creds-only' flags=0x8
   unix(7): "PID of the sending process"). The measured handshake in §B.2 shows this value.
 - Both `pid_vnr` values are relative to the sender's active PID namespace. In this layout the
   relay, the worker and every thread the worker later creates share the bwrap
-  `--unshare-pid` namespace (`harness.py:874`; relay launched at `harness.py:1455`), so
+  `--unshare-pid` namespace (HEAD `harness.py:715` for probes, `harness.py:1332` for
+  programs; the relay itself is started inside that bwrap at `harness.py:719-724` and
+  `harness.py:1335-1340`), so
   `process.pid` (relay's `Popen` handle), `SCM_CREDENTIALS.pid`, `seccomp_notif.pid` and
   `/proc/<pid>` are in one PID namespace and numerically comparable. This is a **mandatory
   real-bwrap CI gate** (§B.4, §E, §F, §G): if the two sides were ever in different PID
@@ -523,8 +624,10 @@ message with creds, control buffer = 0: data=b'creds-only' flags=0x8
   invariant explicitly (`threading.get_native_id() == os.getpid()` in the worker at install,
   before listener transfer and before `execv`; `Threads: 1` in `/proc/self/status`), not
   assume it silently. `os.gettid()` is absent on Python 3.11.2 and is not used; the
-  real-bwrap CI runs on x86_64 and aarch64 (or an explicit platform feature gate) to prove
-  `threading.get_native_id()` maps to the kernel TID on both (§D, §E, §F).
+  real-bwrap CI runs on x86_64 only in the first implementation to prove
+  `threading.get_native_id()` maps to the kernel TID. `aarch64` is explicitly unsupported and
+  fails closed at filter install (`NOTIF_MACHINES = ("x86_64",)`, revision 7) until a separate
+  real aarch64 acceptance run passes (§B.6.0, §E, §G).
 - The payload's `pid`/`tid` fields are only cross-checked against the kernel-filled value and
   never trusted on their own.
 
@@ -532,7 +635,10 @@ message with creds, control buffer = 0: data=b'creds-only' flags=0x8
 
 State is a relay-local variable, initialized only after the handshake validates (§B.2). The
 target cannot read or write it (separate address space, non-dumpable relay, blocked
-`ptrace`/`process_vm_*`/`seccomp` syscalls, §B.4).
+`ptrace`/`process_vm_*` syscalls, §B.4). `seccomp` itself is allowed (as at HEAD
+`harness.py:786-789`); a target-installed filter cannot remove or supersede the filter that
+notifies the relay — stacked filters are all evaluated and the relay's `USER_NOTIF` action
+still fires for `execve` (a target filter can only add restrictions or self-DoS, §B.4).
 
 | State | Meaning | Terminal? |
 |---|---|---|
@@ -543,8 +649,9 @@ target cannot read or write it (separate address space, non-dumpable relay, bloc
 
 Relay-local variables (all initialized in `_relay_notif` in §B.6): `listener_fd` (validated
 listener), `expected_tid` (`== cred.pid == process.pid`), `state` (one of the four states),
-`machine` (`platform.machine()` in `{"x86_64", "aarch64"}`), `native_arch`
-(`AUDIT_ARCH_X86_64` / `AUDIT_ARCH_AARCH64`), `read_fd` (payload pipe), `process` (the `Popen`
+`machine` (`platform.machine()`, checked against `NOTIF_MACHINES = ("x86_64",)`; any other
+value aborts before `READY`), `native_arch` (`AUDIT_ARCH["x86_64"] = AUDIT_ARCH_X86_64`;
+the `aarch64` table entry exists only for builder unit tests), `read_fd` (payload pipe), `process` (the `Popen`
 handle), `payload` (bounded `bytearray`), `oversized` (bool), `last_error` (string used only
 in the failure message), `selector` (created and closed inside `_relay_notif`),
 `deadline` (handshake only; no independent exec deadline inside the relay — the outer launcher
@@ -561,21 +668,32 @@ attempts) and is never treated as success. Outcome names are defined in §B.6:
 
 | Current state | Condition on the received notification | Action (in this order) | Next state |
 |---|---|---|---|
-| `INITIAL_EXEC_PENDING` | `req.data.nr == execve`, `req.data.arch == native_arch`, `req.pid == expected_tid`, `ID_VALID` returns `True` | 1. set `state = CONTINUE_IN_FLIGHT`; 2. `SEND {id, val: 0, error: 0, flags: CONTINUE}` (EINTR retried, same id, bounded). If outcome is exactly `ok`: set `state = DENY_ALL`. Any other outcome: `state = ABORTED`, set `last_error`, kill child, fail; never retry `CONTINUE` after `ENOENT`/`EINPROGRESS`/`UNSUPPORTED`/other, and never resend after EINTR exhaustion. | `DENY_ALL` only on `ok`; otherwise `ABORTED` |
-| `INITIAL_EXEC_PENDING` | Any other notification: `req.pid != expected_tid`, wrong `nr`, wrong `arch`, or `ID_VALID` returns `False` (`ENOENT`) or raises `NotifAbort` | Set `state = ABORTED` **before any reply**; if `ID_VALID` still returns `True`, best-effort `SEND {id, val: 0, error: -EPERM, flags: 0}` (EINTR retried; ignore `ENOENT`/`EINPROGRESS`); record `unexpected-notification`; kill child; fail the probe. No `CONTINUE`. | `ABORTED` |
-| `CONTINUE_IN_FLIGHT` | A notification is received while the single `CONTINUE` call is in flight (possible only if single-thread was violated) | Never send another `CONTINUE`; set `state = ABORTED`; best-effort `-EPERM` if the new id is valid; kill child; fail. | `ABORTED` |
-| `DENY_ALL` | Any notification, any `req.pid` (leader or any thread TID), any `nr`/`arch` | Never `CONTINUE`. Call `ID_VALID`; if `False`/`ENOENT`: drop, no response. If `True`: `SEND {id, val: 0, error: -EPERM, flags: 0}`. Outcomes `ok` or `enoent`: continue. `einprogress`, `unsupported`, `einval`, `enosys`, `eintr_exhausted`, other `error`: abort, kill child, fail (fail closed; cannot trust reply ownership). Remain in `DENY_ALL` only after `ok`/`enoent`. | `DENY_ALL` or `ABORTED` |
+| `INITIAL_EXEC_PENDING` | `req.data.nr == execve`, `req.data.arch == native_arch`, `req.pid == expected_tid`, `req.flags == 0`, `ID_VALID` returns `True` | 1. set `state = CONTINUE_IN_FLIGHT`; 2. `SEND {id, val: 0, error: 0, flags: CONTINUE}` (EINTR retried, same id, bounded). If outcome is exactly `ok`: set `state = DENY_ALL`. Any other outcome: `state = ABORTED`, set `last_error`; the `_relay_notif` cleanup (§B.6.4) kills/reaps the child, closes the listener and fds, then fails; never retry `CONTINUE` after `ENOENT`/`EINPROGRESS`/`UNSUPPORTED`/other, and never resend after EINTR exhaustion. | `DENY_ALL` only on `ok`; otherwise `ABORTED` |
+| `INITIAL_EXEC_PENDING` | Any other notification: `req.pid != expected_tid`, wrong `nr`, wrong `arch`, `req.flags != 0`, or `ID_VALID` returns `False` (`ENOENT`) | Set `state = ABORTED` **before any reply**; if `ID_VALID` still returns `True`, best-effort `SEND {id, val: 0, error: -EPERM, flags: 0}` (EINTR retried; ignore `ENOENT`/`EINPROGRESS`); record `unexpected-notification`; return `ABORTED`, after which the `_relay_notif` cleanup kills/reaps and fails the probe. No `CONTINUE`. | `ABORTED` |
+| `CONTINUE_IN_FLIGHT` | A notification is received while the single `CONTINUE` call is in flight (possible only if single-thread was violated) | Never send another `CONTINUE`; set `state = ABORTED` **before any reply**; best-effort `-EPERM` if the new id is valid; return `ABORTED`; the `_relay_notif` cleanup kills/reaps and fails. | `ABORTED` |
+| `DENY_ALL` | Any notification, any `req.pid` (leader or any thread TID), any `nr`/`arch` | Never `CONTINUE`. Call `ID_VALID`; if `False`/`ENOENT`: drop, no response. If `True`: `SEND {id, val: 0, error: -EPERM, flags: 0}`. Outcomes `ok` or `enoent`: continue. `einprogress`, `unsupported`, `einval`, `enosys`, `eintr_exhausted`, other `error`: return `ABORTED` (cleanup kills/reaps), fail (fail closed; cannot trust reply ownership). Remain in `DENY_ALL` only after `ok`/`enoent`. | `DENY_ALL` or `ABORTED` |
 | `ABORTED` | anything (loop is not re-entered; `finally` runs) | No `SEND` with `CONTINUE`; listener closed, child killed/reaped, payload fds closed; exit loop with failure. | `ABORTED` |
 
 `RECV` outcomes while alive: a valid notification is processed per the table; `EINTR` is
-retried up to 8 times, then abort; `ENOENT` means the notification vanished: in
-`INITIAL_EXEC_PENDING` it is a lost initial exec → `ABORTED`, kill child, fail
-(`lost initial exec notification`), and in `DENY_ALL` it is a transient stale id → continue;
-`EINVAL`, `EAGAIN` and any other errno → `ABORTED`, kill child, fail. `RECV` is only called
-when `select` reports the listener readable; a zeroed `seccomp_notif` buffer is passed every
-time. `execveat` is denied in the BPF filter (`SECCOMP_RET_ERRNO`, `harness.py:161-163`) and
-never produces a notification, so it cannot consume or bypass the allowance. `ABORTED` is
-sticky; the loop exits with failure and cleanup as in §B.6.
+retried up to 8 times, then aborts (`_NotifAbort`); `ENOENT` means the notification vanished:
+in `INITIAL_EXEC_PENDING` it is a lost initial exec → `ABORTED` (`lost initial exec
+notification`), and in `DENY_ALL` it is a transient stale id → continue; `EINVAL`, `EAGAIN`
+and any other errno → `ABORTED`. In every abort case the `_relay_notif` cleanup (§B.6.4)
+closes the listener, kills/reaps the child and fails the probe. A notification with
+`req.flags != 0` is rejected by `_parse_notif` (`_NotifAbort`) before any state change and
+aborts the same way. `RECV` is only called when `select` reports the listener readable; a
+zeroed `seccomp_notif` buffer is passed every time. `execveat` is denied in the proposed
+`_build_process_filter` (`SECCOMP_RET_ERRNO(EPERM)`, §B.6.0) and never produces a
+notification, so it cannot consume or bypass the allowance; HEAD's `_install_child_filter`
+(`harness.py:805-855`) allows `execveat` and is not the filter on this path.
+
+**Loop exit invariant (revision 7).** The `select` loop leaves normally only in `DENY_ALL`
+(after `SEND CONTINUE` returned `ok`) and only when the worker has exited and the payload pipe
+is at EOF. Any worker exit before a successful `CONTINUE` is `ABORTED`, even if the payload
+pipe is already at EOF and the payload is empty or complete: the state is checked before
+`eof`/`break` in `_relay_notif` (§B.6.4). A payload alone is never evidence that the initial
+exec happened. `ABORTED` is sticky; the loop exits with failure and runs the unified cleanup
+of §B.6.4.
 
 Invariant: **only the first notification from the expected worker, in state
 `INITIAL_EXEC_PENDING`, for the expected `execve` syscall and native architecture, with a valid
@@ -588,8 +706,8 @@ envp, instruction pointer or `/proc/<pid>/mem` reads. Only kernel-filled notific
 #### Proof: only the first notification from the expected worker can get `CONTINUE`
 
 1. **Single site.** `CONTINUE` is sent in exactly one row of the table: the transition
-   `INITIAL_EXEC_PENDING → CONTINUE_IN_FLIGHT → DENY_ALL`, and only after all four guards hold
-   (`nr`, `arch`, `req.pid == expected_tid`, `ID_VALID`). The state becomes
+   `INITIAL_EXEC_PENDING → CONTINUE_IN_FLIGHT → DENY_ALL`, and only after all five guards hold
+   (`nr`, `arch`, `req.pid == expected_tid`, `req.flags == 0`, `ID_VALID`). The state becomes
    `CONTINUE_IN_FLIGHT` **before** the `SEND`, and `DENY_ALL` only if that `SEND` returns `ok`;
    any other outcome aborts and never retries. There is no other `SEND` with `flags` containing
    `SECCOMP_USER_NOTIF_FLAG_CONTINUE`; every other response is `-EPERM` or an error response
@@ -614,9 +732,10 @@ envp, instruction pointer or `/proc/<pid>/mem` reads. Only kernel-filled notific
    or any other error the state becomes `ABORTED`, the child is killed and the probe fails —
    `CONTINUE` is never retried. Thus at most one `CONTINUE` is sent for the lifetime of the
    listener.
-5. **Any non-matching notification while pending aborts.** A wrong TID, wrong syscall/arch or
-   stale ID in `INITIAL_EXEC_PENDING` sets `ABORTED` before replying, kills the child and fails
-   the probe. The relay never "waits for the next notification" after a violation, so there is
+5. **Any non-matching notification while pending aborts.** A wrong TID, wrong syscall/arch,
+   nonzero `flags` or stale ID in `INITIAL_EXEC_PENDING` sets `ABORTED` before replying; the
+   `_relay_notif` cleanup then kills/reaps the child and fails the probe. The relay never
+   "waits for the next notification" after a violation, so there is
    no window in which a later notification could still match an open allowance.
 6. **Target cannot alter the decision.** The state is in the relay's address space; the target
    cannot ptrace/read/write the relay (non-dumpable, `ptrace`/cross-memory syscalls blocked),
@@ -629,8 +748,10 @@ envp, instruction pointer or `/proc/<pid>/mem` reads. Only kernel-filled notific
 
 - There are no threads at filter install (`Threads: 1` checked before `NEW_LISTENER`; the
   worker runs no target code before exec), so no pre-existing thread shares the filter.
-- The target may create threads after exec (`clone(CLONE_THREAD)` is not denied by the BPF
-  filter). `seccomp(2)`: filters are inherited by children/threads created with `clone(2)`,
+- The target may create threads after exec (the proposed `_build_process_filter` allows
+  `clone` only with `CLONE_THREAD`; `fork`, `vfork` and other `clone` flags get `EPERM`,
+  `clone3` gets `ENOSYS`). `seccomp(2)`: filters are inherited by threads created with
+  `clone(2)`,
   and a filter installed with `NEW_LISTENER` has one shared listener for the filter; a
   `clone(CLONE_THREAD)` task shares the same filter and therefore the same listener fd.
 - By the time target code runs, the relay has already set `state = DENY_ALL` (step 4 above).
@@ -664,16 +785,16 @@ envp, instruction pointer or `/proc/<pid>/mem` reads. Only kernel-filled notific
 | Unexpected `msg_flags` (other than `MSG_CTRUNC`/`MSG_TRUNC`), malformed `SCM_RIGHTS` trailing bytes, or unknown ancillary types | Same rule: collect every fd first, then raise; `finally` closes the collected fds. `SCM_RIGHTS` cdata is parsed as `len(cdata) // 4` native ints even when `len(cdata) % 4 != 0`, so a good fd in a malformed record is never orphaned. |
 | Multiple, zero or extra fds | Two `SCM_RIGHTS` cmsgs in one `sendmsg` are merged into one record with 2 fds (measured); an empty `SCM_RIGHTS` cmsg sends no record (measured). The relay requires total fd count == 1 and rejects any other cmsg level/type (unknown types are `EINVAL` at send, measured). |
 | Invalid or repeated handshake message | The relay reads exactly one message and never skips one. Wrong pid (`SCM_CREDENTIALS.pid != process.pid`), wrong/duplicate-key payload, wrong length, or unexpected cmsg: kill child and fail (`cannot establish seccomp listener`); no `READY` is sent, so the worker never execs. |
-| Worker in a different PID namespace (**mandatory real-bwrap CI gate**) | Not the current layout: the relay and the worker share the bwrap PID namespace (`--unshare-pid`, `harness.py:874`; relay launched at `harness.py:1455`). `SCM_CREDENTIALS.pid`, `seccomp_notif.pid` and `Popen.pid` are all `pid_vnr` values in that one namespace; if bwrap flags ever changed so they differed, the equality would fail closed and the check must be re-derived — never relaxed. The real-bwrap CI job must assert that relay and worker have the same `/proc/<pid>/ns/pid` inode and fail (not skip) if `bwrap`/PID namespaces are unavailable (`PQR_REQUIRE_BWRAP=1`, §E). Not verified in this container. |
-| Relative or bare executable | Never resolved by the worker: the relay resolves `argv[0]` once (§B.8) to an absolute realpath before any filter/listener/worker, passes `resolved_exec` plus the original `argv`, and the worker calls `os.execv(resolved_exec, original_argv)` exactly once. `os.execvp`/`execvpe`/`shutil.which` and shell wrappers are forbidden on the confined path because a PATH search can issue multiple `execve` calls and consume the one-shot allowance. Current HEAD uses `os.execvp` (`harness.py:1208-1211`) and must be replaced when implemented. |
+| Worker in a different PID namespace (**mandatory real-bwrap CI gate**) | Not the current layout: the relay and the worker share the bwrap PID namespace (`--unshare-pid`, HEAD `harness.py:715` and `1332`; relay launched at `harness.py:719-724` and `1335-1340`). `SCM_CREDENTIALS.pid`, `seccomp_notif.pid` and `Popen.pid` are all `pid_vnr` values in that one namespace; if bwrap flags ever changed so they differed, the equality would fail closed and the check must be re-derived — never relaxed. The real-bwrap CI job must assert that relay and worker have the same `/proc/<pid>/ns/pid` inode and fail (not skip) if `bwrap`/PID namespaces are unavailable (`PQR_REQUIRE_BWRAP=1`, §E). Not verified in this container. |
+| Relative or bare executable | Never resolved by the worker: the relay resolves `argv[0]` once (§B.8) to an absolute realpath before any filter/listener/worker, passes `resolved_exec` plus the original `argv`, and the worker calls `os.execv(resolved_exec, original_argv)` exactly once. `os.execvp`/`execvpe`/`shutil.which` and shell wrappers are forbidden on the confined path because a PATH search can issue multiple `execve` calls and consume the one-shot allowance. Current HEAD uses `os.execvp` (`harness.py:1097-1101`) and must be replaced when implemented. |
 | Relay death | The kernel closes the relay's listener; a blocked or later `SECCOMP_RET_USER_NOTIF` syscall returns `ENOSYS` (documented seccomp(2) behaviour), so `execve` cannot run. The runner's existing timeout/process-group kill cleans up; fail closed, never allow. |
 | Listener close | Only the relay holds the listener after the handshake; closing it has the same `ENOSYS` effect. Target cannot close the relay's fd. |
-| Listener fd unreachable by target | Kernel sets close-on-exec; worker closes its copy before exec; handshake fd is closed before exec; `execv` targets a fresh image. The relay is non-dumpable (`_harden`, `harness.py:1178-1184`), so `/proc/<relay>/fd/N`, `pidfd_getfd` and ptrace access checks fail. Even if the target kills the relay, the listener closes and `execve` gets `ENOSYS` (fail closed). |
+| Listener fd unreachable by target | Kernel sets close-on-exec; worker closes its copy before exec; handshake fd is closed before exec; `execv` targets a fresh image. The relay is non-dumpable (`_harden`, HEAD `harness.py:1073-1079`, called at `harness.py:1104`, inside the `_LAUNCHER` string), so `/proc/<relay>/fd/N`, `pidfd_getfd` and ptrace access checks fail. Even if the target kills the relay, the listener closes and `execve` gets `ENOSYS` (fail closed). |
 | `EINTR` | Retry `RECV`/`SEND`/`ID_VALID` on `EINTR` in bounded loops (max 8). `RECV` returning `ENOENT` (or `None` after retries) while `INITIAL_EXEC_PENDING` means the initial call is lost/interrupted: set `ABORTED`, kill the child, fail; never `CONTINUE`. `SEND CONTINUE` retries the same id on `EINTR`, but exhausted retries (`eintr_exhausted`) set `ABORTED` and never resend. In `DENY_ALL`, `RECV`/`SEND` `ENOENT` and `SEND EINTR`-retried requests are not an allow and are dropped/retried per the §B.6.3 matrix; `SEND EINPROGRESS` aborts. Never treat an interrupted initial notification as `CONTINUE`. |
 | Stale notification (`ID_VALID` → `ENOENT`) | PID/TID reuse cannot redirect the response: the kernel matches the notification cookie (`id`), and the relay checks `ID_VALID` immediately before `SEND`. In `DENY_ALL` an invalid ID is dropped (old target dead; no new target process inside the sandbox). In `INITIAL_EXEC_PENDING` an invalid ID is a protocol failure: set `ABORTED`, kill the child, fail; no `CONTINUE`. |
 | Timeout | The relay services notifications while the launcher enforces the run timeout; a target blocked in `execve` is killed with the process group on timeout. A timed-out initial exec is a failed run, not a reproduced finding. |
-| No listener fd / old kernel | `seccomp(NEW_LISTENER)` returning `EINVAL`, `ENOSYS`, `EPERM` or another `OSError`, or `NOTIF_SEND` rejecting `CONTINUE` (`EINVAL`, kernel 5.0–5.4; `ENOSYS` if the feature is unavailable), is `seccomp-user-notif-unsupported`: fail closed with that explicit reason before any target runs; no allow fallback, no plain-filter fallback and no ptrace fallback. A missing/unsupported architecture (`platform.machine()` not `x86_64`/`aarch64`) fails closed before install. |
-| Target threads / state changes | Target can create threads (`clone(CLONE_THREAD)` is allowed by the filter) only after the initial exec, when state is `DENY_ALL`; threads inherit the filter and share its listener, `req.pid` is the calling thread's TID (`task_pid_vnr`) and differs from the leader's TGID, and every thread's `execve` hits the same listener and is denied with `-EPERM`. `ptrace`, `process_vm_readv/writev` and `pidfd_send_signal` are in `BLOCKED` (`harness.py:95-98`); **`seccomp` (317/277) and `pidfd_getfd` (438) are not** (revision-6 correction; §B.4.1). Stacking another seccomp filter cannot relax the inherited `USER_NOTIF` filter, and `/proc/<relay>/fd` plus `pidfd_getfd` fail because the relay is non-dumpable and the target has no `CAP_SYS_PTRACE`. There is no shared memory between target and relay state. |
+| No listener fd / old kernel | `seccomp(NEW_LISTENER)` returning `EINVAL`, `ENOSYS`, `EPERM` or another `OSError`, or `NOTIF_SEND` rejecting `CONTINUE` (`EINVAL`, kernel 5.0–5.4; `ENOSYS` if the feature is unavailable), is `seccomp-user-notif-unsupported`: fail closed with that explicit reason before any target runs; no allow fallback, no plain-filter fallback and no ptrace fallback. A missing/unsupported architecture (`platform.machine()` not in `NOTIF_MACHINES = ("x86_64",)`, so `aarch64` too) fails closed before install (`seccomp-user-notif-unsupported: machine aarch64 not enabled`). |
+| Target threads / state changes | Target can create threads (`clone` is allowed only with `CLONE_THREAD` by the proposed `_build_process_filter`) only after the initial exec, when state is `DENY_ALL`; threads inherit the filter and share its listener, `req.pid` is the calling thread's TID (`task_pid_vnr`) and differs from the leader's TGID, and every thread's `execve` hits the same listener and is denied with `-EPERM`. `ptrace`, `process_vm_readv/writev` and `pidfd_send_signal` are in `BLOCKED` (HEAD `harness.py:786-789`, inside `_SUPERVISOR`; the proposed builder keeps the same tables); **`seccomp` (317/277) and `pidfd_getfd` (438) are not** (revision-6 correction; §B.4.1). Stacking another seccomp filter cannot relax the inherited `USER_NOTIF` filter, and `/proc/<relay>/fd` plus `pidfd_getfd` fail because the relay is non-dumpable and the target has no `CAP_SYS_PTRACE`. There is no shared memory between target and relay state. |
 | Target privileged actions | No `CONTINUE` is ever issued for a later syscall; `execveat` stays `-EPERM`; `fexecve`/`memfd_create` helpers either hit blocked syscalls or `execveat`/second `execve` and fail. |
 | Target path/argv injection | Relay never reads target memory or arguments for a decision; the only allowed call is the pinned worker's first `execve`. `seccomp_unotify(2)` warns `CONTINUE` is race-prone for policy; here the worker is single-threaded and blocked before executing any instruction, is non-dumpable, and lives in a PID namespace with only the trusted relay/worker. |
 
@@ -684,7 +805,9 @@ must not expand to inspecting or allowing later target `execve` calls by path/ar
 
 #### B.4.1 Target cannot relax `USER_NOTIF` or reach the relay's listener (revision 6)
 
-**Fact check against HEAD `4e6d37f`.** `BLOCKED` (`pqreadiness/harness.py:95-98`) is:
+**Fact check against HEAD `4e6d37f`.** `BLOCKED` (HEAD `pqreadiness/harness.py:786-789`,
+inside the `_SUPERVISOR` source string; the working-tree `harness.py:95-98` has the same
+values at module level) is:
 
 | arch | blocked syscalls (numbers) |
 |---|---|
@@ -697,8 +820,10 @@ absent from both rows (verified in `/usr/include/x86_64-linux-gnu/asm/unistd_64.
 sentence claiming `seccomp` was blocked was wrong.
 
 **Why an added seccomp filter cannot allow a syscall.** A target can call
-`seccomp(SECCOMP_SET_MODE_FILTER, ...)` (no privilege is needed once `no_new_privs` is set,
-and the preamble already sets it), but seccomp only ever adds filters:
+`seccomp(SECCOMP_SET_MODE_FILTER, ...)` (no privilege is needed once `no_new_privs` is set;
+in the proposed confined path `install_process_filter_notif()` sets it before installing the
+listener filter, while HEAD's `_install_child_filter()` sets it only in the supervisor's
+probe child at `harness.py:851`), but seccomp only ever adds filters:
 
 1. Every filter in the thread's tree is evaluated (newest first) and the kernel uses the
    **lowest action value**, i.e. the most restrictive action, regardless of installation order
@@ -722,9 +847,10 @@ and the preamble already sets it), but seccomp only ever adds filters:
    before confinement is enabled on that kernel.
 
 **Why `/proc/<relay>/fd/<n>` and `pidfd_getfd` still fail.** The relay calls
-`prctl(PR_SET_DUMPABLE, 0)` in `_harden()` (`harness.py:1179-1185`) before it starts the
-worker. The bwrap invocation (`harness.py:862-879`) uses `--unshare-net --unshare-pid
---unshare-ipc --unshare-uts`, with no `--unshare-user` and no capability flags. The expected
+`prctl(PR_SET_DUMPABLE, 0)` in `_harden()` (HEAD `harness.py:1073-1079`, called at
+`harness.py:1104`, inside `_LAUNCHER`) before it starts the worker. The bwrap invocation (HEAD
+`harness.py:700-724` for probes and `harness.py:1322-1340` for programs) uses `--unshare-net
+--unshare-pid --unshare-ipc --unshare-uts`, with no `--unshare-user` and no capability flags. The expected
 target state is the same uid with `CapEff = 0` (bwrap drops capabilities; no `CAP_SYS_PTRACE`,
 bit 19). A non-dumpable task is accessible only with `CAP_SYS_PTRACE` in the target's user
 namespace: `open`/`readlink` on `/proc/<relay>/fd/<n>` and `/proc/<relay>/mem` fail `EACCES`
@@ -753,37 +879,110 @@ protection, and adding `TSYNC_ESRCH` would raise the minimum kernel further and 
 fail-closed. The existing non-listener filter installs (preamble, supervisor child) keep their
 current `TSYNC` path; only the worker's listener filter uses the new helper.
 
-### B.6 Proposed pseudocode (not applied) — complete revision 6 listing
+### B.6 Proposed pseudocode (not applied) — complete revision 7 listing
 
-Every function and variable used below is defined in this section (including §B.6.0) or named
-from the existing harness (`_apply_limits`, `_harden`, `_build_process_filter`, `_parse`,
-`_fail`, `SeccompInstallError` at `harness.py:110`, `SECCOMP_SYSCALL`, `EXECVE_SYSCALL`,
-`ARCH`, `BLOCKED`). All snippets are design text, **NOT APPLIED**. Constants are defined in §B.6.0;
-state names: `STATE_INITIAL = "INITIAL_EXEC_PENDING"`,
+Baseline: HEAD `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`. All snippets are design text,
+**NOT APPLIED**. Every name used below is defined in this section, or is an existing member
+of the `_LAUNCHER`/`_SUPERVISOR` source strings at HEAD. Nothing below is a host module
+attribute at HEAD.
+
+Where each name lives:
+
+- **Existing at HEAD, inside source strings (not importable from the host module):**
+  `_LAUNCHER` (`harness.py:1005-1168`) defines `_limits`, `_apply_limits`, `_parse`,
+  `_write_all`, `_fail`, `_harden`, `_exec_worker`, `_relay`, `main`; `_SUPERVISOR`
+  (`harness.py:778-1002`) defines `BLOCKED`, `ARCH`, `_install_child_filter`. The names
+  `SeccompInstallError`, `_build_process_filter`, `install_process_filter`,
+  `SECCOMP_SYSCALL` and `EXECVE_SYSCALL` do **not** exist at HEAD in any scope.
+- **Proposed new module-level string in `pqreadiness/harness.py`:** `_SECCOMP_SOURCE`. It
+  holds every seccomp-notif constant, ctypes struct, `SeccompInstallError`,
+  `_build_process_filter`, `install_process_filter_notif` and the relay-side helpers. It is
+  composed into the generated `workdir/_pqr_launch.py`, so the relay and the worker (two
+  processes of that same file) execute the same definitions. It is never executed in the
+  host harness process.
+- **Proposed additions to the generated launcher:** `_relay_notif`, `_exec_worker_notif`,
+  `_recv_listener_fd`, `_notif_recv`, `_notif_id_valid`, `_notif_send`,
+  `_handle_notification`, `_kill_child`, `_parse_notif`, the `STATE_*` names and the
+  `--pqr-confine` branch of `main`. `SeccompInstallError` is defined in `_SECCOMP_SOURCE`
+  (inside the generated file), **not** at `harness.py:110`.
+
+Proposed state names: `STATE_INITIAL = "INITIAL_EXEC_PENDING"`,
 `STATE_IN_FLIGHT = "CONTINUE_IN_FLIGHT"`, `STATE_DENY = "DENY_ALL"`,
-`STATE_ABORTED = "ABORTED"`, `MAX_PAYLOAD = existing payload limit`,
-`HANDSHAKE_TIMEOUT = 5.0`, `IOCTL_RETRY_LIMIT = 8`.
+`STATE_ABORTED = "ABORTED"`, `MAX_PAYLOAD = existing payload limit` (`harness.py:1008`,
+inside `_LAUNCHER`), `HANDSHAKE_TIMEOUT = 5.0`, `IOCTL_RETRY_LIMIT = 8`.
 
-#### B.6.0 Low-level ABI: constants, ctypes structures and runtime checks (revision 6)
+#### B.6.0 Placement against HEAD `4e6d37f`, low-level ABI, and comparison with `_install_child_filter`
+
+Placement table (every entry is proposed unless marked "HEAD"):
+
+| Component | At HEAD `4e6d37f` | Revision 7 proposed location | How it reaches relay/worker inside bwrap |
+|---|---|---|---|
+| `SeccompInstallError` | **absent** (the working tree has it at `harness.py:110`; that is not HEAD) | class inside module-level `_SECCOMP_SOURCE` | implicitly in the generated `_pqr_launch.py`; unit tests obtain it by `exec`ing `_SECCOMP_SOURCE` text in a fresh dict, not by `from harness import SeccompInstallError` |
+| `_build_process_filter`, `install_process_filter_notif`, ABI structs/constants, `NOTIF_MACHINES` | **absent** (working tree `_build_process_filter` at `harness.py:113`, `install_process_filter` at `harness.py:192`; not HEAD) | inside `_SECCOMP_SOURCE` | same generated file, where a new `_launcher_source()` substitutes `_SECCOMP_SOURCE` for a placeholder at the top of `_LAUNCHER`; used by both write points (`harness.py:685`, `harness.py:1284`) |
+| `_relay_notif`, `_exec_worker_notif`, `_recv_listener_fd`, `_notif_*`, `_handle_notification`, `_kill_child` | **absent**; HEAD `_relay` (`harness.py:1103-1153`) only copies stdout/stderr payload, `_exec_worker` (`harness.py:1081-1101`) only sets limits and calls `os.execvp` | inside `_LAUNCHER` (or `_SECCOMP_SOURCE`), called from `_relay`/`main` when `--pqr-confine` is passed | relay = `_pqr_launch.py --pqr-relay --pqr-confine` process; worker = child `python -s -B <same _pqr_launch.py> --pqr-exec --pqr-confine --pqr-resolved <abs> <argv>`; `__file__` is the workdir copy, readable inside bwrap |
+| `_apply_limits`, `_harden`, `_fail`, `_parse`, `_write_all` | exist **inside** `_LAUNCHER` string (`harness.py:1020`, `1073`, `1066`, `1036`, `1057`), not module functions | unchanged; invoked from the proposed worker/relay code in the same file | `workdir/_pqr_launch.py` written at `harness.py:685` and `1284` |
+| `_SUPERVISOR` (`BLOCKED`, `ARCH`, `_install_child_filter`) | exists inside `harness.py:778-1002`; `_install_child_filter` is a nested function used as `preexec_fn` at `harness.py:967` | unchanged; the probe path (`_execute_probe`) does not pass `--pqr-confine` in this revision | `workdir/_pqr_supervisor.py` written at `harness.py:684` |
+| `main()` dispatch of `_LAUNCHER` | at HEAD has no `--pqr-confine`, no `--pqr-resolved` flags (checked: neither token occurs in HEAD `harness.py`) | add the branch in the generated file | same file |
+
+This placement is the answer to "where does `SeccompInstallError` come from": it is a class in
+the proposed `_SECCOMP_SOURCE` string, written into `workdir/_pqr_launch.py` at the two
+existing write points and seen by both relay and worker because both processes start from that
+generated file. It is not added to the host module's import surface and is not claimed to
+exist at HEAD.
+
+Comparison of the proposed filter builder with the **actual HEAD filter**:
+
+| Rule | HEAD `_install_child_filter` (`harness.py:805-855`, inside `_SUPERVISOR`) | Proposed `_build_process_filter(machine, deny_exec=False, notif_exec=True)` |
+|---|---|---|
+| Definition site | nested inside `_SUPERVISOR` source string; only `_pqr_supervisor.py` has it | module-level text in `_SECCOMP_SOURCE`, composed into `_pqr_launch.py` |
+| Install call | `prctl(PR_SET_NO_NEW_PRIVS, 1)` (`harness.py:851`) then `prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program)` (`harness.py:853`), no flags, no listener fd | `prctl(PR_SET_NO_NEW_PRIVS, 1)` then `seccomp(SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_NEW_LISTENER, &fprog)`; no TSYNC; returns listener fd (`fd >= 5`, else `SeccompInstallError`) |
+| Architecture | `ARCH.get(machine)` accepts `x86_64` and `aarch64`; arch mismatch and x32/high nr denied | same arch/x32 checks, then explicit policy gate `NOTIF_MACHINES = ("x86_64",)`: `aarch64` raises `SeccompInstallError("seccomp-user-notif-unsupported: machine aarch64 not enabled (x86_64-only until the aarch64 acceptance run)")` inside `_build_process_filter(..., notif_exec=True)` and again before `_assert_notif_abi`/`NEW_LISTENER` in `install_process_filter_notif()` |
+| `execve` | allowed (falls through to `ALLOW`) | `SECCOMP_RET_USER_NOTIF`; the one initial exec is continued by the relay, every later exec is denied (§B.3) |
+| `execveat` | allowed at HEAD | `SECCOMP_RET_ERRNO(EPERM)` |
+| `fork`, `vfork` | allowed at HEAD | `SECCOMP_RET_ERRNO(EPERM)` |
+| `clone` | allowed at HEAD | allows only `CLONE_THREAD`, else `EPERM` |
+| `clone3` | allowed at HEAD | `ENOSYS` (`SECCOMP_RET_ERRNO(ENOSYS)`) |
+| `prlimit64` | pid 0, RLIMIT_CPU / RLIMIT_NPROC (lowering only), query (`new_limit == NULL`) allowed; other requests denied | identical rule (kept) |
+| `BLOCKED` list | x86_64 `(62, 101, 129, 200, 234, 297, 310, 311, 424)`; aarch64 `(117, 129, 130, 131, 138, 240, 270, 271, 424)` (`harness.py:786-789`) | identical `BLOCKED` tables and deny rule (kept) |
+| Default | `SECCOMP_RET_ALLOW` | `SECCOMP_RET_ALLOW` |
+
+So the proposed builder is not HEAD's builder under another name: it adds `notif_exec`, the
+`execveat`/`clone`/`clone3`/`fork`/`vfork` rules and the x86_64-only `NOTIF_MACHINES` gate,
+and it is defined as design text in §B.6.0/§B.6.1 rather than reused from the working tree.
+The one item revision 6 correctly reused from HEAD is the existing `BLOCKED` table; at HEAD it
+lives in `_SUPERVISOR` (`harness.py:786-789`), not at module level `harness.py:95-98`.
 
 Checked against `/usr/include/linux/seccomp.h`, `/usr/include/linux/audit.h`,
 `/usr/include/linux/elf-em.h`, `/usr/include/asm-generic/unistd.h` and
-`/usr/include/x86_64-linux-gnu/asm/unistd_64.h` in this container, and against the values
-already in the harness (`ARCH` at `harness.py:100`, `EXECVE_SYSCALL` at `harness.py:104`,
-`SECCOMP_SYSCALL` at `harness.py:101`, `BLOCKED` at `harness.py:95-98`). These struct sizes
-and ioctl encodings are identical on x86_64 and aarch64; a 32-bit machine is unsupported and
-fails closed.
+`/usr/include/x86_64-linux-gnu/asm/unistd_64.h` in this container. The ABI constants below are
+proposed definitions in `_SECCOMP_SOURCE`; they do not exist at HEAD. These struct sizes
+and ioctl encodings are identical on x86_64 and aarch64; the first implementation enables
+`x86_64` only and rejects `aarch64` fail closed until the acceptance run of §E/§G passes.
 
 ```python
-# Proposed ABI definitions — NOT APPLIED
+# Proposed ABI definitions (inside _SECCOMP_SOURCE) — NOT APPLIED
 import ctypes, errno, os, platform
-
-# Existing harness constants (do not redefine in production):
-#   ARCH             = {"x86_64": 0xC000003E, "aarch64": 0xC00000B7}   # harness.py:100
-#   SECCOMP_SYSCALL  = {"x86_64": 317, "aarch64": 277}                 # harness.py:101
-#   EXECVE_SYSCALL   = {"x86_64": 59, "aarch64": 221}                  # harness.py:104
+class SeccompInstallError(Exception): pass    # fail-closed; worker calls _fail(str(exc)) before execv
+NOTIF_MACHINES = ("x86_64",)                 # revision 7: aarch64 explicit fail-closed
+DENY = 0x00050001
+ENOSYS_RET = 0x00050026
+ALLOW = 0x7FFF0000
 AUDIT_ARCH = {"x86_64": 0xC000003E, "aarch64": 0xC00000B7}
 # AUDIT_ARCH_X86_64 = EM_X86_64 (62) | 64BIT | LE; AUDIT_ARCH_AARCH64 = EM_AARCH64 (183) | 64BIT | LE.
+BLOCKED = {                                   # same values as HEAD _SUPERVISOR harness.py:786-789
+    "x86_64": (62, 101, 129, 200, 234, 297, 310, 311, 424),
+    "aarch64": (117, 129, 130, 131, 138, 240, 270, 271, 424),
+}
+PRLIMIT64 = {"x86_64": 302, "aarch64": 261}
+SECCOMP_SYSCALL = {"x86_64": 317, "aarch64": 277}
+CLONE_SYSCALL = {"x86_64": 56, "aarch64": 220}
+CLONE3_SYSCALL = {"x86_64": 435, "aarch64": 435}
+EXECVE_SYSCALL = {"x86_64": 59, "aarch64": 221}
+EXECVEAT_SYSCALL = {"x86_64": 322, "aarch64": 281}
+FORK_SYSCALL = {"x86_64": 57, "aarch64": None}
+VFORK_SYSCALL = {"x86_64": 58, "aarch64": None}
+CLONE_THREAD = 0x00010000
+PRLIMIT_WRITE_RESOURCES = (0, 6)  # RLIMIT_CPU, RLIMIT_NPROC (lowering only)
 
 PR_SET_NO_NEW_PRIVS = 38
 PR_GET_DUMPABLE = 3
@@ -921,7 +1120,9 @@ ABI sizes are checked two ways on every install, before `seccomp(NEW_LISTENER)`:
 #### B.6.1 Worker (fd layout, handshake, one `execv`)
 
 ```python
-# Proposed worker path (_exec_worker when confine=True) — NOT APPLIED
+# Proposed worker path (_exec_worker_notif, new in generated _pqr_launch.py) — NOT APPLIED
+# HEAD _exec_worker (harness.py:1081-1101) has no confine branch; _apply_limits/_harden/_fail
+# below are existing _LAUNCHER string members (harness.py:1020/1073/1066), not host functions.
 def _thread_count():
     try:
         with open("/proc/self/status", "r", encoding="ascii", errors="strict") as fh:
@@ -1036,30 +1237,138 @@ def _recv_ready(sock, timeout):
         return flags == 0 and not anc and data == b"READY"
 ```
 
-`install_process_filter_notif()` is a new helper next to `install_process_filter`
-(`harness.py:192-231`). It reuses `_build_process_filter(machine, deny_exec=False)`
-(`harness.py:113-190`), which returns a list of `(code, jt, jf, k)` tuples, with one extra
-keyword `notif_exec=False`: when `notif_exec=True` the `execve` check is emitted as
-`emit(BPF_JMP_JEQ_K, EXECVE_SYSCALL[machine], jt=0, jf=1); emit(BPF_RET_K, SECCOMP_RET_USER_NOTIF)`
-instead of falling through to `ALLOW` (or to `deny_syscall(EXECVE_SYSCALL[machine])` when
-`deny_exec=True`; the two flags are mutually exclusive). All other rules stay: arch check and
-deny on mismatch, x32 high-number deny, `prlimit64` limit, `clone` allows only `CLONE_THREAD`
-(else `EPERM`), `clone3` → `ENOSYS`, `execveat` → `EPERM`, `fork`/`vfork` → `EPERM`, `BLOCKED`
-syscalls deny, then `SECCOMP_RET_ALLOW`. It calls `prctl(PR_SET_NO_NEW_PRIVS, 1)`, then
-`seccomp(SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_NEW_LISTENER, &fprog)` with **no TSYNC
-flag**, and returns the listener fd. Unsupported architecture, ABI mismatch, `ENOSYS`,
-`EINVAL`, `EPERM`, `EBUSY`, `EFAULT` or any other error raises `SeccompInstallError(reason)`;
-there is no plain-filter or allow fallback, and no `-1` sentinel. The worker calls
-`_fail(str(exc))` on `SeccompInstallError` before any `execve`.
+**Self-contained builder.** Revision 6 referred to `_build_process_filter` and
+`install_process_filter` as if they existed at `harness.py:113-190` / `harness.py:192-231`.
+Neither exists at HEAD `4e6d37f`. Revision 7 therefore includes the full proposed
+`_build_process_filter` listing below; it lives in `_SECCOMP_SOURCE` (§B.6.0) and is not the
+HEAD `_install_child_filter` (differences are tabulated in §B.6.0).
 
 ```python
-# Proposed listener install — NOT APPLIED (next to install_process_filter)
+# Proposed builder (inside _SECCOMP_SOURCE) — NOT APPLIED; absent at HEAD
+def _build_process_filter(machine, deny_exec=False, notif_exec=False):
+    if deny_exec and notif_exec:
+        raise SeccompInstallError("deny_exec and notif_exec are mutually exclusive")
+    if notif_exec and machine not in NOTIF_MACHINES:
+        raise SeccompInstallError(
+            "seccomp-user-notif-unsupported: machine %s not enabled "
+            "(x86_64-only until the aarch64 acceptance run)" % machine)
+    native_arch = ARCH.get(machine)
+    prlimit = PRLIMIT64.get(machine)
+    clone = CLONE_SYSCALL.get(machine)
+    if native_arch is None or prlimit is None or clone is None:
+        raise SeccompInstallError(
+            "unsupported architecture for process filter: %s" % machine)
+    ops = []
+    labels = {}
+
+    def label(name):
+        if name in labels:
+            raise SeccompInstallError("duplicate filter label: %s" % name)
+        labels[name] = len(ops)
+
+    def emit(code, k=0, jt=0, jf=0):
+        ops.append([code, k, jt, jf])
+
+    def deny_syscall(number):
+        emit(BPF_JMP_JEQ_K, number, jt=0, jf=1)
+        emit(BPF_RET_K, DENY)
+
+    # seccomp_data: nr at 0, arch at 4, args[i] u64 at 16 + 8*i.
+    emit(BPF_LD_W_ABS, 4)                                    # load arch
+    emit(BPF_JMP_JEQ_K, native_arch, jt="arch_ok", jf="deny")
+    label("arch_ok")
+    emit(BPF_LD_W_ABS, 0)                                    # load nr
+    emit(0x35, 0x40000000, jt=0, jf=1)                       # x32/high nr -> DENY
+    emit(BPF_RET_K, DENY)
+    emit(BPF_JMP_JEQ_K, prlimit, jt="prlimit", jf="not_prlimit")
+    label("prlimit")
+    emit(BPF_LD_W_ABS, 16)                                   # args[0] low: pid
+    emit(BPF_JMP_JEQ_K, 0, jt="pr_pid_ok", jf="deny")
+    label("pr_pid_ok")
+    emit(BPF_LD_W_ABS, 24)                                   # args[1] low: resource
+    for resource in PRLIMIT_WRITE_RESOURCES:
+        emit(BPF_JMP_JEQ_K, resource, jt="allow", jf=0)
+    emit(BPF_LD_W_ABS, 32)                                   # args[2] low: new_limit
+    emit(BPF_JMP_JEQ_K, 0, jt="pr_low_zero", jf="deny")
+    label("pr_low_zero")
+    emit(BPF_LD_W_ABS, 36)                                   # args[2] high: new_limit
+    emit(BPF_JMP_JEQ_K, 0, jt="allow", jf="deny")
+    label("not_prlimit")
+    emit(BPF_JMP_JEQ_K, clone, jt="clone_check", jf="not_clone")
+    label("clone_check")
+    emit(BPF_LD_W_ABS, 16)                                   # clone flags low word
+    emit(BPF_JMP_JSET_K, CLONE_THREAD, jt="allow", jf="deny")
+    label("not_clone")
+    emit(BPF_JMP_JEQ_K, CLONE3_SYSCALL[machine], jt="clone3", jf="not_clone3")
+    label("clone3")
+    emit(BPF_RET_K, ENOSYS_RET)
+    label("not_clone3")
+    deny_syscall(EXECVEAT_SYSCALL[machine])
+    if deny_exec:
+        deny_syscall(EXECVE_SYSCALL[machine])
+    if notif_exec:
+        emit(BPF_JMP_JEQ_K, EXECVE_SYSCALL[machine], jt=0, jf=1)
+        emit(BPF_RET_K, SECCOMP_RET_USER_NOTIF)
+    fork = FORK_SYSCALL.get(machine)
+    vfork = VFORK_SYSCALL.get(machine)
+    if fork is not None:
+        deny_syscall(fork)
+    if vfork is not None:
+        deny_syscall(vfork)
+    for number in BLOCKED[machine]:
+        deny_syscall(number)
+    label("allow")
+    emit(BPF_RET_K, ALLOW)
+    label("deny")
+    emit(BPF_RET_K, DENY)
+    resolved = []
+    for index, (code, k, jt, jf) in enumerate(ops):
+        values = []
+        for jump in (jt, jf):
+            if isinstance(jump, str):
+                if jump not in labels:
+                    raise SeccompInstallError("unknown filter label: %s" % jump)
+                offset = labels[jump] - index - 1
+            else:
+                offset = jump
+            if not 0 <= offset <= 255:
+                raise SeccompInstallError("filter jump out of range")
+            values.append(offset)
+        resolved.append((code, values[0], values[1], k))
+    return resolved
+```
+
+Rules of the listing: arch check with deny on mismatch, x32/high-number deny, `prlimit64`
+limit (pid 0, RLIMIT_CPU/RLIMIT_NPROC lowering only, query allowed), `clone` allows only
+`CLONE_THREAD` else `EPERM`, `clone3` → `ENOSYS`, `execveat` → `EPERM`, `fork`/`vfork` →
+`EPERM`, the `BLOCKED` syscalls deny, and `execve` is `SECCOMP_RET_USER_NOTIF` when
+`notif_exec=True` (or denied when `deny_exec=True`; the two flags are mutually exclusive).
+All other syscalls reach `SECCOMP_RET_ALLOW`.
+
+`install_process_filter_notif()` is a new helper also defined in `_SECCOMP_SOURCE`; it calls
+`_build_process_filter(machine, deny_exec=False, notif_exec=True)`. It calls
+`prctl(PR_SET_NO_NEW_PRIVS, 1)`, then
+`seccomp(SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_NEW_LISTENER, &fprog)` with **no TSYNC
+flag**, and returns the listener fd. The machine must be in `NOTIF_MACHINES = ("x86_64",)`;
+`aarch64` raises `SeccompInstallError("seccomp-user-notif-unsupported: machine aarch64 not
+enabled (x86_64-only until the aarch64 acceptance run)")` before any syscall (revision 7
+policy, §E/§G). Unsupported architecture, ABI
+mismatch, `ENOSYS`, `EINVAL`, `EPERM`, `EBUSY`, `EFAULT` or any other error raises
+`SeccompInstallError(reason)`; there is no plain-filter or allow fallback, and no `-1`
+sentinel. The worker calls `_fail(str(exc))` on `SeccompInstallError` before any `execve`.
+
+```python
+# Proposed listener install (inside _SECCOMP_SOURCE) — NOT APPLIED; absent at HEAD
 def install_process_filter_notif():
     machine = platform.machine()
     if (machine not in SECCOMP_SYSCALL or machine not in EXECVE_SYSCALL
             or machine not in ARCH):
         raise SeccompInstallError(
             "seccomp-user-notif-unsupported: unsupported machine %r" % machine)
+    if machine not in NOTIF_MACHINES:
+        raise SeccompInstallError(
+            "seccomp-user-notif-unsupported: machine %s not enabled "
+            "(x86_64-only until the aarch64 acceptance run)" % machine)
     _assert_notif_abi(machine)
     code = _build_process_filter(machine, deny_exec=False, notif_exec=True)
     if len(code) > BPF_MAXINSNS:
@@ -1097,8 +1406,13 @@ Notes on the listing:
   (§E) fails closed on it.
 - `filters` and `fprog` stay referenced until `syscall` returns; the kernel copies the BPF
   program during the call.
-- `_build_process_filter` is the single source of the rule set, so the listener path cannot
-  drift from the existing deny filter except for the one `execve` return action.
+- `_build_process_filter` is the single source of the proposed rule set; HEAD's
+  `_install_child_filter` (`harness.py:805-855`, inside `_SUPERVISOR`) is not reused and the
+  differences are tabulated in §B.6.0.
+- The `aarch64` tables in §B.6.0 are kept only for pure unit tests of the builder/constants
+  and for the explicit rejection test (`platform.machine()` returning `aarch64` raises
+  `SeccompInstallError` before `NEW_LISTENER`); real installs are x86_64-only until the
+  acceptance run of §E/§G passes.
 
 #### B.6.2 Relay handshake
 
@@ -1114,19 +1428,27 @@ class _NotifAbort(Exception):
     pass
 
 def _kill_child(process):
+    """Best-effort stop and reap; safe for None, an exited child, or repeated calls."""
+    if process is None:
+        return
     if process.poll() is None:
         try:
             process.terminate()
         except OSError:
             pass
+    try:
+        process.wait(timeout=1.0)
+    except subprocess.TimeoutExpired:
         try:
-            process.wait(timeout=1.0)
-        except subprocess.TimeoutExpired:
-            try:
-                process.kill()
-            except OSError:
-                pass
-            process.wait()
+            process.kill()
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=5.0)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    except OSError:
+        pass
 
 def _reject_duplicate_keys(pairs):
     if len(pairs) != len({k for k, _ in pairs}):
@@ -1231,21 +1553,35 @@ The relay creates the handshake socketpair **first** (`parent_end`, `worker_end`
 `SO_PASSCRED` on `parent_end` before `Popen`, then creates the payload pipe and starts the
 worker with `pass_fds=(write_fd, worker_end.fileno())`, `stdin=write_fd`,
 `PQR_HANDSHAKE_FD=str(worker_end.fileno())`. After `Popen`, the parent closes `write_fd` and
-its copy of `worker_end`. **Cleanup ordering (revision 6):** `_recv_listener_fd` calls
-`_collect_handshake_anc(anc)` first, which cannot raise and returns every fd found in every
-`SCM_RIGHTS` record; `fds.extend(new_fds)` happens before any check of `MSG_CTRUNC`/`flags`/
-`data`/credentials/payload; every later `raise` runs inside `try`, so `finally` closes every
-collected fd. `fds.pop()` removes the single listener fd only on the successful return path,
-so it is closed exactly once on failure and owned by the caller on success. On any
-`_HandshakeError` the caller kills the child, closes `parent_end`, `read_fd` and `listener_fd`
-only if it was already assigned, and fails with `cannot establish seccomp listener`. The worker
-receives no `READY`, so it never calls `execv`. The worker's `_recv_ready` uses
-`recvmsg(16, 0)` (zero-length control buffer): the kernel discards any attached fds for lack
-of space and sets `MSG_CTRUNC`, which the worker rejects; no fd can be installed in the worker
-by `READY`. Only after full validation does the relay send exactly `b"READY"` (`send` must
-return 4; on short send it kills the child and fails), close `parent_end`, set
-`expected_tid = process.pid` (validated equal to `cred.pid == payload["pid"]`), and enter the
-state loop.
+its copy of `worker_end`; all of these objects are created inside the single cleanup contour
+of `_relay_notif` (§B.6.4), so an error in `socketpair`, `setsockopt`, `os.pipe` or `Popen`
+still closes whatever was created and reaps any started child.
+
+**Cleanup ordering (revision 7):** `_recv_listener_fd` calls `_collect_handshake_anc(anc)`
+first, which cannot raise and returns every fd found in every `SCM_RIGHTS` record;
+`fds.extend(new_fds)` happens before any check of `MSG_CTRUNC`/`flags`/`data`/credentials/
+payload; every later `raise` runs inside `try`, so `finally` closes every collected fd.
+`fds.pop()` removes the single listener fd only on the successful return path, so it is
+closed exactly once on failure and owned by the caller on success. The same test set must
+inject every ancillary-collection defect (non-multiple-of-4 `cdata`, two `SCM_RIGHTS` records,
+truncated/`MSG_CTRUNC` ancillary data, zero-length `data` with an fd attached, malformed
+`SCM_CREDENTIALS`, unknown cmsg type) and assert the number of open fds before and after is
+equal; see §F.1. On any `_HandshakeError` the caller's unified `finally` kills and reaps the
+child, closes `parent_end`, `read_fd` and `listener_fd` if assigned, and the function fails with
+`cannot establish seccomp listener` after cleanup. The worker receives no `READY`, so it never
+calls `execv`. The worker's `_recv_ready` uses `recvmsg(16, 0)` (zero-length control buffer):
+the kernel discards any attached fds for lack of space and sets `MSG_CTRUNC`, which the worker
+rejects; no fd can be installed in the worker by `READY`.
+
+**READY ordering (revision 7):** after full validation the relay creates
+`selectors.DefaultSelector()` and registers `listener_fd` and `read_fd` **before** sending
+`READY`. Only when both registrations succeeded does it send exactly `b"READY"` (`send` must
+return 4), close `parent_end`, set `expected_tid = process.pid` (validated equal to
+`cred.pid == payload["pid"]`), and enter the state loop. If selector creation, either
+`register()` call or the `READY` send fails, the unified `finally` kills and reaps the child,
+closes `listener_fd` and every other fd, and `_fail`s; the worker never gets a complete
+`READY`, so no target can exec. After `READY`, any abort closes the listener as part of the
+same cleanup, so a pending notification resolves as `ENOSYS` instead of hanging.
 
 #### B.6.3 Notification ioctl helpers and outcome mapping
 
@@ -1254,7 +1590,12 @@ state loop.
 def _parse_notif(buf):
     if len(buf) != _SECCOMP_NOTIF_SIZE:
         raise _NotifAbort("RECV buffer size %d != %d" % (len(buf), _SECCOMP_NOTIF_SIZE))
-    return _SeccompNotif.from_buffer_copy(buf)   # id, pid, flags, data{nr,arch,ip,args[6]}
+    req = _SeccompNotif.from_buffer_copy(buf)   # id, pid, flags, data{nr,arch,ip,args[6]}
+    if req.flags != 0:
+        # Current ABI defines no notification flags. Unknown flags mean a different
+        # kernel/ABI expectation: fail closed before any state change or reply.
+        raise _NotifAbort("unexpected seccomp_notif.flags=%#x" % req.flags)
+    return req
 
 def _ioctl(fd, request, buf):
     # Returns 0 on success or -1 with errno preserved; EINTR is handled by callers.
@@ -1320,83 +1661,102 @@ Outcome handling matrix (all paths exhaustive):
 | Call | Outcome | `INITIAL_EXEC_PENDING` | `CONTINUE_IN_FLIGHT` | `DENY_ALL` |
 |---|---|---|---|---|
 | `_notif_recv` | notification | validate and act (below) | `ABORTED`, best-effort deny, kill, fail | handle per table |
-| `_notif_recv` | `None` (`ENOENT`) | `ABORTED`, kill, fail (`lost initial exec notification`) | `ABORTED`, kill, fail | continue (stale) |
-| `_notif_recv` | `_NotifAbort` (`EINTR` limit, `EINVAL`, `EAGAIN`, other) | `ABORTED`, kill, fail | `ABORTED`, kill, fail | `ABORTED`, kill, fail |
+| `_notif_recv` | `None` (`ENOENT`) | `ABORTED`, cleanup, fail (`lost initial exec notification`) | `ABORTED`, cleanup, fail | continue (stale) |
+| `_notif_recv` | `_NotifAbort` (`EINTR` limit, `EINVAL`, `EAGAIN`, other) | `ABORTED`, cleanup, fail | `ABORTED`, cleanup, fail | `ABORTED`, cleanup, fail |
 | `_notif_id_valid` | `True` | proceed to `SEND CONTINUE` | not reached | `SEND DENY` |
-| `_notif_id_valid` | `False` (`ENOENT`) | `ABORTED`, kill, fail | `ABORTED`, kill, fail | drop, continue |
-| `_notif_id_valid` | `_NotifAbort` | `ABORTED`, kill, fail | `ABORTED`, kill, fail | `ABORTED`, kill, fail |
+| `_notif_id_valid` | `False` (`ENOENT`) | `ABORTED`, cleanup, fail | `ABORTED`, cleanup, fail | drop, continue |
+| `_notif_id_valid` | `_NotifAbort` | `ABORTED`, cleanup, fail | `ABORTED`, cleanup, fail | `ABORTED`, cleanup, fail |
 | `_notif_send(CONTINUE)` | `ok` | state was set `CONTINUE_IN_FLIGHT` first; now `DENY_ALL` | n/a | never called |
-| `_notif_send(CONTINUE)` | `enoent` | `ABORTED`, kill, fail (`initial exec notification vanished`) | n/a | never called |
-| `_notif_send(CONTINUE)` | `einprogress` | `ABORTED`, kill, fail (another replier; never retry) | n/a | never called |
-| `_notif_send(CONTINUE)` | `einval` | `ABORTED`, kill, fail (`seccomp-user-notif-unsupported: CONTINUE rejected`) | n/a | never called |
-| `_notif_send(CONTINUE)` | `enosys` | `ABORTED`, kill, fail (`seccomp-user-notif-unsupported: ioctl unsupported`) | n/a | never called |
-| `_notif_send(CONTINUE)` | `eintr_exhausted` | `ABORTED`, kill, fail; never resend | n/a | never called |
-| `_notif_send(CONTINUE)` | `error:*` | `ABORTED`, kill, fail | n/a | never called |
+| `_notif_send(CONTINUE)` | `enoent` | `ABORTED`, cleanup, fail (`initial exec notification vanished`) | n/a | never called |
+| `_notif_send(CONTINUE)` | `einprogress` | `ABORTED`, cleanup, fail (another replier; never retry) | n/a | never called |
+| `_notif_send(CONTINUE)` | `einval` | `ABORTED`, cleanup, fail (`seccomp-user-notif-unsupported: CONTINUE rejected`) | n/a | never called |
+| `_notif_send(CONTINUE)` | `enosys` | `ABORTED`, cleanup, fail (`seccomp-user-notif-unsupported: ioctl unsupported`) | n/a | never called |
+| `_notif_send(CONTINUE)` | `eintr_exhausted` | `ABORTED`, cleanup, fail; never resend | n/a | never called |
+| `_notif_send(CONTINUE)` | `error:*` | `ABORTED`, cleanup, fail | n/a | never called |
 | `_notif_send(DENY)` | `ok` | not sent (unexpected notification path uses best-effort) | best-effort | continue in `DENY_ALL` |
 | `_notif_send(DENY)` | `enoent` | ignored during abort | ignored during abort | continue in `DENY_ALL` |
-| `_notif_send(DENY)` | `einprogress` | ignored during abort | ignored during abort | `ABORTED`, kill, fail |
-| `_notif_send(DENY)` | `einval`/`enosys`/`eintr_exhausted`/`error:*` | ignored during abort | ignored during abort | `ABORTED`, kill, fail |
+| `_notif_send(DENY)` | `einprogress` | ignored during abort | ignored during abort | `ABORTED`, cleanup, fail |
+| `_notif_send(DENY)` | `einval`/`enosys`/`eintr_exhausted`/`error:*` | ignored during abort | ignored during abort | `ABORTED`, cleanup, fail |
+
+In every row, "cleanup, fail" is the single cleanup contour of `_relay_notif` (§B.6.4):
+selector closed, `listener_fd` closed (a pending notification resolves as `ENOSYS` and the
+blocked syscall returns), child killed and reaped, all remaining fds closed, then `_fail`.
+`_handle_notification` itself never kills or closes anything; every abort branch returns
+`STATE_ABORTED`, and in every abort branch the state is set to `STATE_ABORTED` **before** the
+best-effort `SEND -EPERM`. `_parse_notif` rejects `req.flags != 0` with `_NotifAbort` before
+any state change or reply, so a notification with unknown flags can never receive `CONTINUE`.
 
 #### B.6.4 Relay state loop and cleanup
 
 ```python
-# Proposed relay side — NOT APPLIED
+# Proposed relay side (_relay_notif, new in generated _pqr_launch.py) — NOT APPLIED
+def _close_fd(fd):
+    if fd is None:
+        return
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+
 def _relay_notif(argv, resolved_exec, payload_limit):
     state = STATE_INITIAL
-    listener_fd = None
-    read_fd = None
-    process = None
-    selector = None
     last_error = ""
     payload = bytearray()
     oversized = False
     eof = False
-    parent_end, worker_end = socket.socketpair(
-        socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
-    parent_end.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)   # BEFORE Popen
-    read_fd, write_fd = os.pipe()
-    env = dict(os.environ)
-    env.pop("PQR_CONFINED_RESOLVE", None)
-    env["PQR_HANDSHAKE_FD"] = str(worker_end.fileno())
-    worker_argv = [sys.executable, "-s", "-B", _launcher_path(),
-                   "--pqr-exec", "--pqr-confine", "--pqr-resolved", resolved_exec, *argv]
+    parent_end = worker_end = None
+    read_fd = write_fd = None
+    listener_fd = None
+    process = None
+    selector = None
     try:
-        process = subprocess.Popen(
-            worker_argv, stdin=write_fd,
-            pass_fds=(write_fd, worker_end.fileno()), env=env)
-    except OSError as exc:
-        os.close(write_fd); os.close(read_fd); parent_end.close(); worker_end.close()
-        _fail("cannot start seccomp worker: %s" % exc)
-    os.close(write_fd)
-    worker_end.close()
-    try:
-        listener_fd = _recv_listener_fd(parent_end, process, time.monotonic() + HANDSHAKE_TIMEOUT)
+        try:
+            parent_end, worker_end = socket.socketpair(
+                socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
+            parent_end.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)  # BEFORE Popen
+            read_fd, write_fd = os.pipe()
+            env = dict(os.environ)
+            env.pop("PQR_CONFINED_RESOLVE", None)
+            env["PQR_HANDSHAKE_FD"] = str(worker_end.fileno())
+            worker_argv = [sys.executable, "-s", "-B", os.path.abspath(__file__),
+                           "--pqr-exec", "--pqr-confine", "--pqr-resolved",
+                           resolved_exec, *argv]
+            process = subprocess.Popen(
+                worker_argv, stdin=write_fd,
+                pass_fds=(write_fd, worker_end.fileno()), env=env)
+        except (OSError, ValueError, OverflowError) as exc:
+            raise _NotifAbort("cannot start seccomp worker: %s" % exc)
+        finally:
+            if write_fd is not None:
+                _close_fd(write_fd)
+                write_fd = None
+            if worker_end is not None:
+                worker_end.close()
+                worker_end = None
+        try:
+            listener_fd = _recv_listener_fd(
+                parent_end, process, time.monotonic() + HANDSHAKE_TIMEOUT)
+        except _HandshakeError as exc:
+            raise _NotifAbort("cannot establish seccomp listener: %s" % exc)
+        expected_tid = process.pid   # validated == cred.pid == payload pid == TGID
+        machine = platform.machine()
+        if machine not in NOTIF_MACHINES:
+            raise _NotifAbort(
+                "seccomp-user-notif-unsupported: machine %s not enabled "
+                "(x86_64-only until the aarch64 acceptance run)" % machine)
+        # READY is sent only after the relay can actually service the listener.
+        selector = selectors.DefaultSelector()
+        selector.register(listener_fd, selectors.EVENT_READ, "listener")
+        selector.register(read_fd, selectors.EVENT_READ, "payload")
         if parent_end.send(b"READY") != len(b"READY"):
-            raise _HandshakeError("short READY send")
-    except Exception as exc:
-        _kill_child(process)
+            raise _NotifAbort("cannot establish seccomp listener: short READY send")
         parent_end.close()
-        if read_fd is not None:
-            os.close(read_fd)
-        if listener_fd is not None:
-            os.close(listener_fd)
-        _fail("cannot establish seccomp listener: %s" % exc)
-    finally:
-        parent_end.close()
-    expected_tid = process.pid          # validated == cred.pid == payload pid == TGID
-    machine = platform.machine()
-    if machine not in EXECVE_SYSCALL:
-        _kill_child(process); os.close(listener_fd); os.close(read_fd)
-        _fail("seccomp-user-notif-unsupported: machine %s" % machine)
-    selector = selectors.DefaultSelector()
-    selector.register(listener_fd, selectors.EVENT_READ, "listener")
-    selector.register(read_fd, selectors.EVENT_READ, "payload")
-    try:
+        parent_end = None
         while True:
             for key, _ in selector.select(timeout=0.2):
                 if key.data == "listener":
                     state, last_error = _handle_notification(
-                        listener_fd, state, expected_tid, machine, process)
+                        listener_fd, state, expected_tid, machine)
                     if state == STATE_ABORTED:
                         raise _NotifAbort(last_error)
                 else:
@@ -1409,7 +1769,7 @@ def _relay_notif(argv, resolved_exec, payload_limit):
                     if chunk == b"":
                         eof = True
                         selector.unregister(read_fd)
-                        os.close(read_fd)
+                        _close_fd(read_fd)
                         read_fd = None
                     else:
                         payload.extend(chunk)
@@ -1418,7 +1778,6 @@ def _relay_notif(argv, resolved_exec, payload_limit):
                             raise _NotifAbort("relay payload exceeded limit")
             if process.poll() is not None:
                 if read_fd is not None:
-                    # child exited; drain remaining payload without waiting forever
                     while read_fd is not None:
                         try:
                             chunk = os.read(read_fd, 65536)
@@ -1429,48 +1788,81 @@ def _relay_notif(argv, resolved_exec, payload_limit):
                         if not chunk:
                             eof = True
                             selector.unregister(read_fd)
-                            os.close(read_fd)
+                            _close_fd(read_fd)
                             read_fd = None
                         else:
                             payload.extend(chunk)
                             if len(payload) > payload_limit:
                                 oversized = True
                                 raise _NotifAbort("relay payload exceeded limit")
+                # Revision 7 ordering: state is checked BEFORE eof/break. A worker
+                # exit before a successful CONTINUE is always ABORTED, even when the
+                # payload is already at EOF and empty or complete. Break is reachable
+                # only in STATE_DENY (CONTINUE answered ok) with EOF and a dead child.
+                if state != STATE_DENY:
+                    exited_state = state
+                    state = STATE_ABORTED
+                    last_error = (
+                        "worker exited before successful CONTINUE (state=%s)"
+                        % exited_state)
+                    raise _NotifAbort(last_error)
                 if eof:
                     break
-                if state == STATE_INITIAL:
-                    state = STATE_ABORTED
-                    last_error = "worker exited before initial exec"
-                    raise _NotifAbort(last_error)
     except _NotifAbort as exc:
         state = STATE_ABORTED
         last_error = str(exc)
-        _kill_child(process)
-        _fail("confined exec failed: %s" % last_error)
+    except OSError as exc:
+        state = STATE_ABORTED
+        last_error = "relay I/O failed: %s" % exc
+    except BaseException as exc:
+        state = STATE_ABORTED
+        last_error = "unexpected relay error: %s" % exc
+        raise
     finally:
+        # Single cleanup contour for every resource created above. It runs for
+        # handshake errors, READY failures, loop aborts, unexpected exceptions and
+        # normal completion. _fail is never called inside it.
         if selector is not None:
-            selector.close()
+            try:
+                selector.close()
+            except OSError:
+                pass
         if listener_fd is not None:
+            _close_fd(listener_fd)     # pending notification -> ENOSYS; target unblocks
+            listener_fd = None
+        _kill_child(process)           # terminate/kill if alive, always reap
+        process = None
+        if parent_end is not None:
             try:
-                os.close(listener_fd)      # target cannot exec afterwards (ENOSYS)
+                parent_end.close()
             except OSError:
                 pass
-        if read_fd is not None:
+            parent_end = None
+        if worker_end is not None:
             try:
-                os.close(read_fd)
+                worker_end.close()
             except OSError:
                 pass
-        if process is not None and process.poll() is None:
-            _kill_child(process)
-        elif process is not None:
-            process.wait()
+            worker_end = None
+        _close_fd(write_fd)
+        write_fd = None
+        _close_fd(read_fd)
+        read_fd = None
+    if state != STATE_DENY:
+        _fail("confined exec failed: %s" % (last_error or "relay aborted"))
     if oversized:
         _fail("confined exec failed: relay payload exceeded limit")
     # Existing payload validation continues here: _parse(bytes(payload)) and print to fd 1
-    # exactly as the current non-confined _relay path does (harness.py:1259-1268).
+    # exactly as the current non-confined _relay path does (HEAD _LAUNCHER, harness.py:1153).
 
-def _handle_notification(listener_fd, state, expected_tid, machine, process):
-    """Returns (new_state, error_message); may raise _NotifAbort (RECV/ID_VALID failure)."""
+def _handle_notification(listener_fd, state, expected_tid, machine):
+    """Returns (new_state, error_message); may raise _NotifAbort (RECV/ID_VALID failure).
+
+    Never kills, closes or otherwise mutates resources. The single cleanup contour in
+    _relay_notif observes STATE_ABORTED, kills/reaps the child, closes the listener and
+    fails. In every abort branch the returned state is STATE_ABORTED, set before any
+    best-effort SEND.
+    """
     if state == STATE_DENY:
         req = _notif_recv(listener_fd)
         if req is None:
@@ -1480,9 +1872,9 @@ def _handle_notification(listener_fd, state, expected_tid, machine, process):
         outcome = _notif_send(listener_fd, req.id, val=0, error=-EPERM, flags=0)
         if outcome in ("ok", "enoent"):
             return state, ""
-        _kill_child(process)
         return STATE_ABORTED, "deny SEND outcome=%s" % outcome
     if state == STATE_ABORTED or state == STATE_IN_FLIGHT:
+        state = STATE_ABORTED              # set BEFORE any best-effort SEND
         req = _notif_recv(listener_fd)
         if req is not None:
             try:
@@ -1490,30 +1882,28 @@ def _handle_notification(listener_fd, state, expected_tid, machine, process):
                     _notif_send(listener_fd, req.id, val=0, error=-EPERM, flags=0)
             except _NotifAbort:
                 pass
-        _kill_child(process)
-        return STATE_ABORTED, "unexpected notification in state %s" % state
+        return state, "unexpected notification in state %s" % state
     req = _notif_recv(listener_fd)       # STATE_INITIAL; _NotifAbort propagates
     if req is None:
-        _kill_child(process)
         return STATE_ABORTED, "lost initial exec notification"
     valid = (req.pid == expected_tid
              and req.data.nr == EXECVE_SYSCALL[machine]
              and req.data.arch == AUDIT_ARCH[machine]
+             and req.flags == 0
              and _notif_id_valid(listener_fd, req.id))
     if not valid:
+        state = STATE_ABORTED              # set BEFORE the best-effort SEND
         try:
             if _notif_id_valid(listener_fd, req.id):
                 _notif_send(listener_fd, req.id, val=0, error=-EPERM, flags=0)
         except _NotifAbort:
             pass
-        _kill_child(process)
-        return STATE_ABORTED, "unexpected seccomp notification before initial exec"
+        return state, "unexpected seccomp notification before initial exec"
     state = STATE_IN_FLIGHT                # set BEFORE the single CONTINUE send
     outcome = _notif_send(listener_fd, req.id, val=0, error=0,
                           flags=SECCOMP_USER_NOTIF_FLAG_CONTINUE)
     if outcome == "ok":
         return STATE_DENY, ""
-    _kill_child(process)
     if outcome == "einval":
         return STATE_ABORTED, "seccomp-user-notif-unsupported: CONTINUE rejected (EINVAL)"
     if outcome == "enosys":
@@ -1538,6 +1928,14 @@ kernel keeps notifications on the listener until answered. The outer launcher ti
 the process group on timeout. No listener fd, `EINVAL`/`ENOSYS`/`EPERM` from
 `NEW_LISTENER`, `CONTINUE` rejection, or an unsupported machine all fail closed with
 `seccomp-user-notif-unsupported`; there is no allow fallback and no ptrace fallback.
+
+`_parse_notif` requires `req.flags == 0`: the current `struct seccomp_notif` ABI defines no
+flags bits, so any nonzero value is treated as an unknown ABI and aborts fail closed
+(`_NotifAbort`), propagating to the unified cleanup. `_handle_notification` repeats the
+`req.flags == 0` check in its `valid` predicate as defense in depth. All names in this
+subsection (`_parse_notif`, `_notif_recv`, `_notif_id_valid`, `_notif_send`,
+`_handle_notification`, `STATE_*`, `SECCOMP_USER_NOTIF_FLAG_CONTINUE`) are proposed members of
+`_SECCOMP_SOURCE` (§B.6.0) and do not exist at HEAD.
 
 `seccomp_notif.pid` is the triggering **TID** (`task_pid_vnr(knotif->task)`), while
 `SCM_CREDENTIALS.pid` is the sender's **TGID** (`task_tgid_vnr(current)`). `expected_tid` is set
@@ -1629,10 +2027,15 @@ untrusted code. The worker never searches `PATH`; it receives `resolved_exec` an
 happens in the relay before a worker exists, so no worker `execve`, notification or handshake
 can occur.
 
-**Where the resolution data comes from.** The parent `_execute_program` (run phase, when
-`RELAY_FLAG`/`CONFINE_FLAG` are set, `harness.py:1454-1456`) builds a JSON manifest **after**
-merging base environment, declared environment and `command["env"]`, so generated or
-user-supplied `PATH` cannot influence it, and puts it in `PQR_CONFINED_RESOLVE`:
+**Where the resolution data comes from.** At HEAD, `_execute_program` starts at
+`harness.py:1227` and builds `step_env` at `harness.py:1313-1320`. HEAD defines
+`RELAY_FLAG = "--pqr-relay"` (`harness.py:74`) and appends it to the launcher for non-build
+phases (`harness.py:1335-1340`); `CONFINE_FLAG`/`--pqr-confine` does not exist at HEAD. The
+proposed change makes the parent build a JSON
+manifest **after** merging base environment, declared environment and `command["env"]`, so
+generated or user-supplied `PATH` cannot influence it, and put it in
+`PQR_CONFINED_RESOLVE` (working-tree draft at `harness.py:1454-1456` is not this code; it is
+the `--unshare-*` flags, so there is no HEAD line to cite for the manifest):
 
 ```json
 {"v": 1,
@@ -1811,13 +2214,15 @@ approval. This section records the facts and a safe classification policy.
 
 Current code facts:
 
-- Probe path: `PQR_LIMIT_NPROC=64` (`harness.py:859`, default `_limits()` at `harness.py:1121`);
-  `_exec_worker` applies limits (`harness.py:1187`) before exec, so the supervisor runs with
-  `NPROC=64` and then forks the probe child (`harness.py:1067-1071`).
-- Program path: `nproc=1024` for build and `128` for run (`harness.py:1422,1429`), applied in
-  `_exec_worker` after the relay has forked.
+- Probe path: `PQR_LIMIT_NPROC=64` (`harness.py:700`; default `_limits()` at `harness.py:1011`,
+  64 at `harness.py:1016`); `_exec_worker` applies limits (`harness.py:1081-1082`) before exec,
+  so the supervisor runs with `NPROC=64` and then forks the probe child (`harness.py:963-967`).
+- Program path: `nproc=1024` for build and `128` for run (`harness.py:1299`, `harness.py:1306`,
+  passed as `PQR_LIMIT_NPROC` at `harness.py:1317`), applied in `_exec_worker` after the relay
+  has forked.
 - bwrap invocations include `--unshare-net --unshare-pid --unshare-ipc --unshare-uts`
-  (`harness.py:874`, `harness.py:1455`) and no `--unshare-user`.
+  (`harness.py:715`, `harness.py:1332`) and no `--unshare-user` (the working tree's
+  `harness.py:874`, `1455` are the same flags, not HEAD).
 - Reproduced earlier: a UID with ~70 tasks hit `EAGAIN` in the supervisor's fork when
   `NPROC=64`; this is a host resource failure, not a seccomp denial and not an escape.
 
@@ -1849,7 +2254,7 @@ Safe policy for `EAGAIN` (proposed, not applied):
 |---|---|---|
 | `fork`/`clone`/worker start fails with `EAGAIN` (11) | host/shared-UID `RLIMIT_NPROC` exhausted, or `RLIMIT_NPROC` set too low for existing tasks | distinct environment error `process-limit` with the configured limit and hint; not `reproduced`, not `seccomp-blocked`, not `EPERM`; manual review/environment limitation |
 | syscall returns `EPERM` (1) | seccomp `DENY` (`fork`, `vfork`, non-thread `clone`, `execveat`; or seccomp denial) | seccomp denial as today |
-| `clone3` returns `ENOSYS` (38) | kernel `clone3` fallback rule (`harness.py:157-159`) | known seccomp rule; libc falls back or is blocked |
+| `clone3` returns `ENOSYS` (38) | proposed `_build_process_filter` `clone3` rule (§B.6.0; working-tree `harness.py:157-159`, not HEAD — HEAD `_install_child_filter` does not list `clone3`, so it falls through to default `ALLOW`) | known seccomp rule; libc falls back or is blocked |
 | `RLIMIT_AS`/`ENOMEM`, `no_new_privs` exec `EPERM` | memory limit or privilege rule | separate error, not NPROC and not a seccomp denial |
 
 Policy rules:
@@ -1876,7 +2281,8 @@ parametrized over `x86_64` and `aarch64` gives 25 collected). Findings:
 - `test_syscall_numbers_match_kernel_headers` (`tests/test_p1c_process_isolation.py:246-264`)
   hardcodes `/usr/include/x86_64-linux-gnu/asm/unistd_64.h` and compares to
   `_SYSCALLS["x86_64"]`. It falsely fails on `aarch64` or when the x86 header is absent.
-- Official architectures are `x86_64` and `aarch64` (`harness.py:100` `ARCH`). For those,
+- Official architectures are `x86_64` and `aarch64` (`harness.py:791` `ARCH`; revision 7
+  confines the USER_NOTIF route to `x86_64` only, §B.6.0/§E). For those,
   **missing required syscall headers is an environment error, not a skip**: the test must
   `pytest.fail(..., pytrace=False)` (or raise a dedicated environment error) naming `machine`
   and the paths tried. `pytest.skip` is allowed only for an officially unsupported architecture
@@ -2046,12 +2452,16 @@ workflow file and no script file now; the JUnit verifier is an inline Python ste
   rc = libc.syscall(438, -1, 0, 0)   # SYS_pidfd_getfd, 438 on x86_64 and aarch64
   assert rc == -1 and ctypes.get_errno() not in (errno.ENOSYS, errno.EINVAL), (
       "pidfd_getfd (438) not wired", rc, ctypes.get_errno())
+  # HEAD harness.py has no module-level SECCOMP_SYSCALL (it is a proposed
+  # _SECCOMP_SOURCE constant); the preflight carries its own table.
+  sizes_syscall = {"x86_64": 317, "aarch64": 277}[platform.machine()]
   sizes = (ctypes.c_uint16 * 3)()
-  rc = libc.syscall(harness.SECCOMP_SYSCALL[platform.machine()], 3, 0,
-                    ctypes.byref(sizes))
+  rc = libc.syscall(sizes_syscall, 3, 0, ctypes.byref(sizes))
   assert rc == 0 and tuple(sizes) == (80, 24, 64), (
       "SECCOMP_GET_NOTIF_SIZES failed or sizes differ", rc, ctypes.get_errno(),
       tuple(sizes))
+  assert platform.machine() == "x86_64", (
+      "revision 7 real-bwrap job is x86_64-only; aarch64 is fail-closed until its own run")
   PY
   ```
   `unshare -Ur true` proves unprivileged user namespaces; the `bwrap` command proves
@@ -2076,8 +2486,10 @@ workflow file and no script file now; the JUnit verifier is an inline Python ste
   `SOCK_SEQPACKET`, and sends `SECCOMP_USER_NOTIF_FLAG_CONTINUE` for a real `execve`. It fails
   (not `pytest.skip`) on a kernel without `NEW_LISTENER` + `CONTINUE` (Linux < 5.5 or a
   backport lacking the feature), on `EINVAL`/`ENOSYS`/`EPERM`, or on an unsupported
-  architecture (`platform.machine()` not `x86_64`/`aarch64`). `PQR_REQUIRE_BWRAP=1` and the
-  test body itself raise/fail when bwrap is unavailable (no `pytest.skip`).
+  architecture (`platform.machine()` not in `NOTIF_MACHINES`, i.e. anything other than
+  `x86_64`; `aarch64` fails closed until its own acceptance run, see "Platform coverage"
+  below). `PQR_REQUIRE_BWRAP=1` and the test body itself raise/fail when bwrap is unavailable
+  (no `pytest.skip`).
 - Step 5 — **mandatory real-bwrap tests with JUnit XML and inline verifier** (no new script
   file):
   ```bash
@@ -2186,11 +2598,21 @@ job must fail: `pid_vnr` values are not comparable across namespaces and the ide
 in §B.3 would not hold. This job has not run in this container (no `bwrap`, no user/PID
 namespaces); P1-C stays unverified until it passes.
 
-**Platform coverage.** The real-bwrap job runs on `x86_64` by default. `aarch64` coverage is
-mandatory for acceptance of Blocker 2: either a second matrix entry on an aarch64 runner that
-passes the same preflight + tests, or an explicit documented feature gate that fails closed
-(`seccomp-user-notif-unsupported: machine <name>`) on unsupported machines. A skipped or
-absent aarch64 entry does not satisfy acceptance; it must be reported as an open item.
+**Platform coverage (revision 7 policy — x86_64 only, aarch64 explicitly unsupported).**
+`NOTIF_MACHINES = ("x86_64",)`; the `real-bwrap-isolation` job runs on `x86_64` and its
+preflight asserts `platform.machine() == "x86_64"`. `aarch64` is **not** a supported
+architecture for the USER_NOTIF route in this design and must fail closed: the BPF builder
+only produces rules for `x86_64`, and `install_process_filter_notif()` raises
+`SeccompInstallError("seccomp-user-notif-unsupported: machine aarch64 not enabled (x86_64-only
+until the aarch64 acceptance run)")` before `SECCOMP_GET_NOTIF_SIZES` or `NEW_LISTENER` is
+called (§B.6.0). No aarch64 CI matrix entry exists in this design and no future aarch64 entry
+is required to accept the x86_64 fix; an aarch64 runner is out of scope here. Enabling
+`aarch64` later requires a separate acceptance run (a `real-bwrap-isolation-aarch64` job with
+the same preflight, all 15 MANDATORY tests and an aarch64 gate test) whose results are
+recorded before `"aarch64"` is added to `NOTIF_MACHINES`; until then any attempt to confine
+on aarch64 is a hard failure, not a skip or fallback. This job has not run in this container
+(no `bwrap`, no user/PID namespaces, `4.19.0-gvisor`); P1-C stays unverified until the
+`x86_64` job passes.
 
 ## F. Mandatory tests — separated by execution class (proposed; not added or edited in this pass)
 
@@ -2249,17 +2671,28 @@ asserted; no test may use `pytest.skip`/`xfail` when `PQR_REQUIRE_BWRAP=1`.
    checkpoints (before install, before transfer, before exec); missing `/proc` fails closed;
    resolved path changed/relative/NUL re-checked before exec.
 5. **Relay state machine (fake ioctl)** — exactly one `CONTINUE` in a complete run; wrong
-   `pid`/`nr`/`arch` or `ID_VALID` false while `INITIAL_EXEC_PENDING` moves to `ABORTED`,
-   sends `-EPERM` best-effort, never `CONTINUE`, kills child and fails; notification received
-   in `CONTINUE_IN_FLIGHT` aborts with no second `CONTINUE`; `RECV` `EINTR` retried up to the
-   bound then abort; `RECV` `ENOENT` aborts in `INITIAL` and is ignored in `DENY_ALL`;
-   `RECV` `EINVAL`/`EAGAIN`/other aborts; `SEND CONTINUE` `ok` → `DENY_ALL`; `SEND CONTINUE`
-   `ENOENT`/`EINPROGRESS`/`EINVAL`/`ENOSYS`/`EINTR` exhausted/other all abort, never retry
-   `CONTINUE`; `SEND DENY` `ok`/`ENOENT` continue, `EINPROGRESS`/`EINVAL`/`ENOSYS`/`EINTR`
-   exhausted/other abort; `DENY_ALL` denies notifications from any TID; no `CONTINUE` branch in
-   `DENY_ALL`; cleanup in `finally` closes selector, listener, read fd and reaps/kills child;
-   loop cannot exit while child alive with pending notifications; worker exit before initial
-   `CONTINUE` fails; oversized payload aborts and cleans up.
+   `pid`/`nr`/`arch` or `ID_VALID` false while `INITIAL_EXEC_PENDING` sets `STATE_ABORTED`
+   before any best-effort `SEND`, never `CONTINUE`, and `_handle_notification` never kills or
+   closes anything (cleanup and killing/reaping the child happen only in `_relay_notif`'s
+   `finally`); notification received in `CONTINUE_IN_FLIGHT` aborts with no second `CONTINUE`;
+   `RECV` `EINTR` retried up to the bound then abort; `RECV` `ENOENT` aborts in `INITIAL`
+   and is ignored in `DENY_ALL`; `RECV` `EINVAL`/`EAGAIN`/other aborts; `SEND CONTINUE` `ok` →
+   `DENY_ALL`; `SEND CONTINUE` `ENOENT`/`EINPROGRESS`/`EINVAL`/`ENOSYS`/`EINTR` exhausted/other
+   all abort, never retry `CONTINUE`; `SEND DENY` `ok`/`ENOENT` continue,
+   `EINPROGRESS`/`EINVAL`/`ENOSYS`/`EINTR` exhausted/other abort; `DENY_ALL` denies
+   notifications from any TID; no `CONTINUE` branch in `DENY_ALL`; cleanup in the outer
+   `finally` closes selector, listener, read fd and reaps/kills child; loop cannot exit while
+   child alive with pending notifications; oversized payload aborts and cleans up. The
+   state-before-EOF rule is pinned by exact names:
+   `test_relay_aborts_on_payload_eof_before_first_notification` (worker exits with no
+   notification and the payload pipe reaches EOF → `STATE_ABORTED`, `_NotifAbort`, no success);
+   `test_relay_worker_exit_before_continue_is_aborted_despite_eof` (worker exits after the
+   notification is received but before a successful `CONTINUE`, payload EOF present → aborts);
+   `test_relay_empty_or_partial_payload_cannot_hide_missing_initial_exec` (empty payload, or
+   a truncated valid prefix, with worker exit → aborts);
+   `test_relay_normal_exit_requires_deny_all_after_continue` (a clean return from the loop is
+   possible only from `STATE_DENY` entered by a successful `CONTINUE`; any other state at
+   loop exit raises `_NotifAbort`).
 6. **EAGAIN classification** (`process-limit` vs seccomp): simulate/observe `EAGAIN` on worker
    fork and assert the distinct environment error, never reported as `EPERM`/`seccomp-blocked`
    or a reproduced finding.
@@ -2302,6 +2735,44 @@ asserted; no test may use `pytest.skip`/`xfail` when `PQR_REQUIRE_BWRAP=1`.
    `_harden()` is called before the worker is spawned. `test_worker_revalidates_executable_after_ready_before_exec`
    (item 2) asserts the stat/realpath/`X_OK` checks run after `_recv_ready` and before
    `os.execv`.
+10. **Notification parsing, handler and platform gate (revision 7)** —
+   `test_parse_notif_rejects_nonzero_flags_before_state_change`: with `req.flags = 1` (and
+   with `req.seq`/`req.pid`/`req.nr` otherwise valid) `_parse_notif` raises `_NotifAbort`,
+   the relay state stays `INITIAL_EXEC_PENDING` (or whatever it was before the call), and
+   no `SEND` ioctl is called for that notification.
+   `test_handle_notification_sets_aborted_before_best_effort_send_and_never_kills`: a wrong
+   `pid`/`nr`/`arch`, `ID_VALID == 0`, or a notification in `CONTINUE_IN_FLIGHT` sets
+   `STATE_ABORTED` before the best-effort `SEND` `-EPERM`, returns an abort outcome, and
+   `_handle_notification` closes no fd and sends no signal (monkeypatch `os.kill`,
+   `os.close`, `Popen.terminate`/`kill` to fail if called); the killing/reaping happens only
+   in `_relay_notif`'s `finally`.
+   `test_install_process_filter_notif_rejects_aarch64_before_new_listener`: monkeypatch
+   `platform.machine` to `aarch64`; assert `SeccompInstallError` with message starting
+   `seccomp-user-notif-unsupported: machine aarch64 not enabled (x86_64-only until the
+   aarch64 acceptance run)`, and assert `SECCOMP_GET_NOTIF_SIZES` and
+   `seccomp(SECCOMP_SET_MODE_FILTER, …)` are never called.
+   `test_notif_machines_is_x86_64_only`: `NOTIF_MACHINES == ("x86_64",)`;
+   `_build_process_filter("aarch64", deny_exec=True, notif_exec=True)` raises
+   `SeccompInstallError` before producing any BPF instructions.
+11. **Cleanup contour and ancillary-fd leaks (revision 7)** —
+   `test_recv_listener_fd_ancillary_errors_leave_fd_count_unchanged` (parametrized): a
+   handshake message with `cmsg_len` data not a multiple of 4, two `SCM_RIGHTS` records in
+   one `recvmsg` result, `MSG_CTRUNC`, empty `data` with an `SCM_RIGHTS` fd attached, a
+   malformed `SCM_CREDENTIALS` length, and an unknown cmsg level/type carrying an fd; each
+   case either returns `_HandshakeError` or ignores the unknown cmsg, and
+   `len(os.listdir("/proc/self/fd"))` before == after (no leaked fd in any branch).
+   `test_relay_setup_error_closes_all_fds_and_reaps_worker` (parametrized over the setup
+   point that raises): `socket.socketpair`, `setsockopt(SO_PASSCRED)`, `os.pipe`,
+   `subprocess.Popen`, `_recv_listener_fd` (`_HandshakeError`), writing `READY`, creating
+   the selector, `register(listener)`, `register(read_fd)`; assert the fd table equals the
+   pre-call snapshot, a spawned worker is dead and reaped (`poll() is not None`), and `_fail`
+   is called only after the `finally`.
+   `test_relay_cleanup_runs_once_for_abort_oserror_and_baseexception`: `_NotifAbort`,
+   `OSError` and `BaseException` (re-raised) from the loop reach the outer `finally` once,
+   close selector/listener/read fd, and kill/reap the child.
+   `test_exec_worker_notif_preserves_head_fd_commands`: under real bwrap, the notif worker
+   still makes fd 3 the payload (`dup2(0, 3)` before stdin is redirected to `/dev/null`) and
+   keeps HEAD's `_exec_worker` steps (`harness.py:1081-1101`) when not confined.
 
 ### F.2 Real-bwrap tests (`tests/test_p1c_real_bwrap.py`, mandatory, fail not skip)
 
@@ -2310,7 +2781,10 @@ just `returncode == 0`:
 
 1. `test_real_bwrap_required_features_present` — real bwrap, `harness.available()` true,
    `unshare -Ur`/bwrap PID namespace works, `NEW_LISTENER` + `CONTINUE` succeed on a real
-   `execve`; fails (not skips) on unsupported kernel/machine. Revision 6 also requires:
+   `execve`; fails (not skips) on unsupported kernel/machine. Revision 7: the test begins
+   with `assert platform.machine() in NOTIF_MACHINES` (`x86_64` only — on `aarch64` the
+   expected result of this job is failure until the separate aarch64 acceptance run).
+   Revision 6 also requires:
    `SECCOMP_GET_NOTIF_SIZES` (operation 3, flags 0) succeeds and reports `(80, 24, 64)`;
    `pidfd_open`/`pidfd_getfd` (434/438) exist (own-fd positive control, never `ENOSYS`); and
    the target process has `CapEff & (1 << 19) == 0` (`CAP_SYS_PTRACE` absent); otherwise the
@@ -2423,11 +2897,37 @@ just `returncode == 0`:
 - **Revalidation order (revision 6):** after `_recv_ready`/`hs_sock.close()` and before
   `os.execv`, the worker calls `os.path.realpath`, `os.stat` + `stat.S_ISREG` and
   `os.access(resolved_exec, os.X_OK)`; failure exits before `os.execv`.
-- **Relay dumpability (revision 6):** `_relay` calls `_harden()` (`PR_SET_DUMPABLE=0`,
-  `harness.py:1179-1185`) before spawning the worker, and bwrap args contain no
-  `--unshare-user` and no `--cap-add` (`harness.py:862-879`).
+- **Relay dumpability (revision 6, re-anchored in revision 7):** `_relay` calls `_harden()`
+  (`PR_SET_DUMPABLE=0`; body HEAD `harness.py:1073-1079`, call site HEAD `harness.py:1104`)
+  before spawning the worker, and bwrap args contain no `--unshare-user` and no `--cap-add`
+  (HEAD `harness.py:715-724` probe, `harness.py:1332-1340` program).
+- **Platform gate (revision 7):** `NOTIF_MACHINES == ("x86_64",)`; aarch64 is rejected by
+  `_build_process_filter` and by `install_process_filter_notif()` with
+  `seccomp-user-notif-unsupported: machine aarch64 not enabled (x86_64-only until the
+  aarch64 acceptance run)` before `SECCOMP_GET_NOTIF_SIZES` or `NEW_LISTENER`; no `aarch64`
+  BPF rules are generated on the x86_64 build. `EXECVE_SYSCALL`/`AUDIT_ARCH` constants keep
+  both architectures only as table data.
+- **State and handler separation (revision 7):** `_parse_notif` rejects `req.flags != 0`
+  with `_NotifAbort` before any state change; `_handle_notification` contains no `os.kill`,
+  `Process.kill`/`terminate`/`wait`, `os.close` or fd cleanup — the only kill/close/reap
+  sites are `_relay_notif`'s `finally` (`_kill_child`, `_close_fd`, selector close); the
+  loop checks the worker-exit state before treating payload EOF as normal, and a clean loop
+  return is reachable only from `STATE_DENY` after a successful `CONTINUE`.
+- **Setup/cleanup contour (revision 7):** in `_relay_notif` every fd and the child `Popen`
+  created before `READY` are inside one `try/finally`; `READY` is written only after the
+  selector exists and both the listener and `read_fd` are registered; no `_fail` is called
+  inside the `try`; there is no undefined `_launcher_path()` — the relay path is
+  `os.path.abspath(__file__)`; no `except OSError: pass` on the relay path (the HEAD
+  `except OSError: pass` at `harness.py:1087-1090` remains only in `_exec_worker`'s
+  non-notif code).
 - `tests/test_p1c_process_isolation.py` syscall constants cover `x86_64` and `aarch64`; missing
   required headers fail with a dedicated environment error (not a skip).
+- **HEAD anchor check (revision 7):** no operative section claims that `SeccompInstallError`,
+  `_build_process_filter`, `install_process_filter`, `install_process_filter_notif`,
+  `SECCOMP_SYSCALL`, `EXECVE_SYSCALL`, `CONFINE_FLAG`, `--pqr-confine` or `--pqr-resolved`
+  exist at HEAD `4e6d37f`; all of them are proposed additions inside the generated
+  `workdir/_pqr_launch.py` text (`_SECCOMP_SOURCE`). Every unmarked `harness.py:<line>` in
+  §A–§F points to a HEAD line.
 
 ## G. Hidden-check changes, risks and open items
 
@@ -2583,6 +3083,13 @@ Not verified in revision 5:
 Design-only revision: only this file was edited. Line numbers are in this file at revision 6;
 source line numbers are in `pqreadiness/harness.py` at HEAD `4e6d37f`.
 
+> **Historical (revision 6), superseded by revision 7 where they differ.** Several revision-6
+> prose/source references below use the unstaged working-tree line numbers and repeat the
+> false claim that `SeccompInstallError` exists at `harness.py:110` (it does not exist at HEAD
+> `4e6d37f`). The operative revision-7 statements are in `### Revision 7: blocker resolution
+> (review of revision 6)`, `### Revision 7 self-review` and `### Revision 7 error-path and
+> FD-cleanup check` below. Revision-6 in-file line numbers refer to the revision-6 file.
+
 | # | Blocker from the review of revision 5 | What was wrong in revision 5 | Revision-6 fix (sections and lines) | Acceptance test |
 |---|---|---|---|---|
 | 1 | SCM_RIGHTS cleanup order | `_recv_listener_fd` checked `data == b""` and `msg_flags` before collecting fds, so `data == b""` + `SCM_RIGHTS` and `MSG_CTRUNC` + delivered fd raised before collection and leaked the fd; the docstring claimed every received fd is closed on failure. | §B.2 step 5 (lines 276-312): collect every complete fd from every `SCM_RIGHTS` record (including truncated and partially malformed records) before any validation, all checks inside `try ... finally` closing every collected fd. §B.4 rows (lines 662-664): measured cases. §B.6.2 `_collect_handshake_anc` (lines 1136-1163, never raises) and `_recv_listener_fd` (lines 1165-1248, `fds.extend` before first check, `fds.pop()` only on success). | §F.1 item 3 (lines 2225-2244): `test_handshake_zero_length_data_with_rights_closes_fd`, `test_handshake_ctrunc_closes_delivered_fds`, `test_handshake_ctrunc_zero_fds_rejected`, `test_handshake_unexpected_flags_close_fd`, `test_handshake_malformed_rights_closes_all_fds`, `test_handshake_every_raise_path_closes_collected_fds`; `/proc/self/fd` count before == after; order asserted by a fake socket. §F.3 static check (lines 2412-2415). |
@@ -2622,6 +3129,13 @@ does not close P1-C.
 
 ### Revision 6 self-review
 
+> **Historical (revision 6); superseded by `### Revision 7 self-review`.** The statements below
+> that `SeccompInstallError` exists at `harness.py:110` and the working-tree line numbers
+> (`113-190`, `192-231`, `862-879`, `95-98`, `1179-1185`) are false at HEAD `4e6d37f`: none of
+> `SeccompInstallError`, `_build_process_filter`, `install_process_filter` exists there, and
+> the real HEAD lines are `_install_child_filter` `harness.py:805-855`, `BLOCKED` `786-789`,
+> bwrap argv `715-724`/`1332-1340`, `_harden` body `1073-1079` (call `1104`).
+
 - All fenced `python` blocks in this file were parsed with Python 3.11 `ast.parse`: 0 syntax
   errors, all fences balanced. Undefined-name scan over the §B.6 blocks found only names that
   are defined in §B.6.0 or in non-`python` prose/proposed imports (`HANDSHAKE_TIMEOUT`,
@@ -2647,6 +3161,10 @@ does not close P1-C.
   carried fds for lack of space and sets `MSG_CTRUNC`, which the worker rejects.
 
 ### Not verified in revision 6 and open assumptions
+
+> **Historical (revision 6); the current unverified list is `### Not verified in revision 7 and
+> remaining kernel/bwrap assumptions`.** `harness.py:862-879` below is a working-tree line; the
+> HEAD line for the unchanged bwrap invocation is `harness.py:715-724` / `1332-1340`.
 
 - Design-only: no production code, test, assertion, workflow, `pqreadiness-out/` artifact or
   Git state was changed; no pytest, `compileall`, `scripts/check_reports.py` or CI run was
@@ -2708,6 +3226,143 @@ Sources used for the facts above:
   https://github.com/torvalds/linux/blob/master/net/core/scm.c
 - seccomp(2) filter inheritance by `clone(2)`/threads:
   https://man7.org/linux/man-pages/man2/seccomp.2.html
+
+### Revision 7: blocker resolution (review of revision 6)
+
+Design-only revision: only this file was edited. Every source line number below is in
+`pqreadiness/harness.py` at HEAD `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` (extracted with
+`git show HEAD:pqreadiness/harness.py`, 1496 lines, sha256 `864dfff5…`). The audit baseline
+paragraph at the top records which names exist at HEAD and which are proposed additions in
+`_SECCOMP_SOURCE`.
+
+| # | Blocker from the review of revision 6 | What was wrong in revision 6 | Revision-7 fix (section:lines) | Acceptance test |
+|---|---|---|---|---|
+| 1 | Pseudocode uses non-existent functions and misdescribes the harness architecture | Revision 6 claimed to reuse `_build_process_filter`, `install_process_filter`, `SeccompInstallError`, `_apply_limits`, `_harden`, `_fail` as module-level functions; at HEAD `4e6d37f` none of `SeccompInstallError`, `_build_process_filter`, `install_process_filter`, `install_process_filter_notif` exist, `_install_child_filter` is nested inside the `_SUPERVISOR` source string (`harness.py:778-1002`, function at `805-855`, used as `preexec_fn` at `967`), and `_apply_limits`/`_harden`/`_fail` are inside `_LAUNCHER` (`harness.py:1005-1168`, at `1020`, `1073`, `1066`). | §A:179-230 re-anchored to HEAD; §B.6 intro 882-912 (where each name lives: `_SECCOMP_SOURCE` composed by `_launcher_source()` into the generated `workdir/_pqr_launch.py` written at `harness.py:685` and `1284`; relay = `_pqr_launch.py --pqr-relay --pqr-confine`, worker = its `--pqr-exec` child); §B.6.0 placement table 914-957 (HEAD existence column, proposed definition site, how both processes get it); full `_build_process_filter(machine, deny_exec=False, notif_exec=False)` listing 1248-1338 with rule-by-rule comparison against HEAD `_install_child_filter` (default `ALLOW`, `execve` allowed, `clone3` not listed at HEAD); `install_process_filter_notif()` listing 1362-1399 defined in `_SECCOMP_SOURCE`, never "next to" a HEAD `install_process_filter`. | §F.3 static check lines 2925-2930: no operative section claims a HEAD definition for the proposed names; test imports obtain `SeccompInstallError` by `exec`ing `_SECCOMP_SOURCE` text, never `from harness import SeccompInstallError` (stated in §B.6.0 row 2). |
+| 2 | Relay loop: payload EOF can bypass the initial-state check | Revision 6 processed payload EOF before checking whether the worker had exited before the successful `CONTINUE`, so an EOF could look like a normal exit from `INITIAL_EXEC_PENDING`. | §B.3 loop-exit invariant paragraph 690-696 (state checked before EOF; any exit before `CONTINUE` is `ABORTED`, empty/complete payload cannot hide missing initial exec); §B.6.4 `_relay_notif` 1701-1856, state-before-EOF block at 1798-1810: `exited_state` recorded before setting `ABORTED`, state checked before treating EOF as normal, `break` reachable only in `STATE_DENY` after successful `CONTINUE`. | §F.1 item 5 lines 2673-2695: `test_relay_aborts_on_payload_eof_before_first_notification`, `test_relay_worker_exit_before_continue_is_aborted_despite_eof`, `test_relay_empty_or_partial_payload_cannot_hide_missing_initial_exec`, `test_relay_normal_exit_requires_deny_all_after_continue`. |
+| 3 | Not every relay setup error is under cleanup | Revision 6 had separate cleanup branches and could leave fds open or skip reaping when `socketpair`, `setsockopt`, `pipe`, `Popen`, handshake, `READY`, selector creation or `register` raised; `READY` could be sent before the selector was ready; `_launcher_path()` was undefined. | §B.6.2 `_kill_child` 1430-1451 (never raises: `None`, terminate/wait/kill/reap), `_recv_listener_fd` 1487-1549 (ancillary errors → `_NotifAbort`); §B.6.4 `_close_fd` 1693-1699, `_relay_notif` 1701-1856: one outer `try/except/finally` covering everything after the first fd, selector created and listener + `read_fd` registered before `READY`, `os.path.abspath(__file__)` instead of `_launcher_path()`, no `_fail` inside the `try`, `finally` closes selector/listener/read fd/all fds and calls `_kill_child(process)`, `_fail` only after `finally`; handler (`_handle_notification`, 1858-1911) never kills. | §F.1 item 11 lines 2757-2776: `test_relay_setup_error_closes_all_fds_and_reaps_worker` (parametrized over the nine setup points), `test_relay_cleanup_runs_once_for_abort_oserror_and_baseexception`, `test_handle_notification_sets_aborted_before_best_effort_send_and_never_kills`; §F.3 static checks 2900-2930. |
+| 4 | AArch64 acceptance criteria contradict each other | Revision 6 both listed aarch64 as supported (constants, §F.2 coverage) and said the x86_64 job is the acceptance gate; it did not state whether aarch64 must pass. | Policy stated once and reconciled: `NOTIF_MACHINES = ("x86_64",)` at §B.6.0 line 966, `_build_process_filter` (1248-1338) rejects `notif_exec=True` for any machine not in `NOTIF_MACHINES`; `install_process_filter_notif()` 1362-1399 has the same gate before `_assert_notif_abi` and raises `SeccompInstallError("seccomp-user-notif-unsupported: machine aarch64 not enabled (x86_64-only until the aarch64 acceptance run)")` before `SECCOMP_GET_NOTIF_SIZES`/`NEW_LISTENER`; §B.1, §B.3, §B.6.0, §B.6.1, §E preflight step 4 and "Platform coverage (revision 7 policy …)" 2601-2615, §F.1, §F.2 item 1 (2782-2786), §F.3 (2904-2909) all say x86_64-only, aarch64 explicitly unsupported and fail-closed until a separate future `real-bwrap-isolation-aarch64` acceptance run is recorded before adding `"aarch64"` to `NOTIF_MACHINES`. | §F.1 item 10 lines 2738-2756: `test_install_process_filter_notif_rejects_aarch64_before_new_listener`, `test_notif_machines_is_x86_64_only`; §E step 4 fails at preflight unless `platform.machine()` is in `NOTIF_MACHINES`. |
+| 5 | `_parse_notif()` does not check reserved `req.flags` | Revision 6 accepted any `req.flags` value. | §B.6.3 `_parse_notif` 1590-1656: rejects `req.flags != 0` with `_NotifAbort` before any state change or `SEND`; §B.6.3 notes (1932-1938) record the requirement. | §F.1 item 10: `test_parse_notif_rejects_nonzero_flags_before_state_change`. |
+| 6 | `ABORTED` was set on return from `_handle_notification()`, not before the best-effort `SEND` | Revision 6 set abort state after returning to the loop, leaving a window where the state was still `INITIAL_EXEC_PENDING` while the `SEND` ioctl ran. | §B.6.3 `_handle_notification` 1858-1911: sets `STATE_ABORTED` before the best-effort `SEND`, never kills/closes; kill/close only in `_relay_notif` 1701-1856; §B.6.4 transitions table and notes use "cleanup" not "kill" for handler actions. | §F.1 item 10: `test_handle_notification_sets_aborted_before_best_effort_send_and_never_kills`; §F.1 item 5 state-machine check. |
+| 7 | Ancillary-data collection errors need explicit tests | Revision 6 listed handshake checks but not malformed ancillary records on the collection path. | §B.6.2 `_collect_handshake_anc` 1458-1485 and `_recv_listener_fd` 1487-1549 collect all fds from all `SCM_RIGHTS` records before validation and close them in `finally`; §B.4 rows 781-784. | §F.1 item 11: `test_recv_listener_fd_ancillary_errors_leave_fd_count_unchanged` (non-multiple-of-4 cdata, two `SCM_RIGHTS` records, `MSG_CTRUNC`, empty data with fd, malformed `SCM_CREDENTIALS`, unknown cmsg with fd; `/proc/self/fd` count unchanged). |
+| 8 | Closing tables missing or anchored to the working tree | Revision 6 closed with self-review and assumptions that cited working-tree lines (`harness.py:110`, `1179-1185`, `862-879`, `95-98`) and did not have a blocker→solution→line→test table or a separate error-path/fd-cleanup check. | This section (table above), `### Revision 7 self-review` below (every function/variable against HEAD), `### Revision 7 error-path and FD-cleanup check` below, `### Not verified in revision 7 and remaining kernel/bwrap assumptions` below; revision-6 sections marked historical and superseded where they differ. | This section; no code test. |
+
+### Revision 7 self-review (every function and variable against HEAD `4e6d37f`)
+
+Verified by reading `git show HEAD:pqreadiness/harness.py` (no working-tree copy used for
+existence or line numbers) and by grep over that file for every proposed name.
+
+**What exists at HEAD (referenced by revision 7):**
+
+| Symbol at HEAD | Exact lines | Kind at HEAD | Used by revision 7 as |
+|---|---|---|---|
+| `PREAMBLE` | `harness.py:86-194` | module string, prepended to `probe.py` at `683` | unchanged; installs no seccomp filter, no `no_new_privs` |
+| `MAX_STDOUT_BYTES`, `OBSERVATIONS_INTEGRITY`, `RELAY_FLAG` | `harness.py:69`, `72`, `74` | module constants | `RELAY_FLAG = "--pqr-relay"` reused for the relay process |
+| `_SUPERVISOR` source string | `harness.py:778-1002` | module string, written to `workdir/_pqr_supervisor.py` at `684` | unchanged; its `BLOCKED` (`786-789`), `ARCH` (`791`), `DENY`/`ALLOW` (`784-785`), `_install_child_filter` (`805-855`), `prctl(PR_SET_NO_NEW_PRIVS, …)` (`851`) and `prctl(PR_SET_SECCOMP, …)` (`853`) are the comparison baseline in §B.6.0 |
+| `_install_child_filter` | `harness.py:805-855` (nested in `_SUPERVISOR`; used as `preexec_fn` at `967`) | function in the generated supervisor | compared rule by rule with proposed `_build_process_filter`; not modified by the design |
+| `_LAUNCHER` source string | `harness.py:1005-1168` | module string, written to `workdir/_pqr_launcher.py` at `685` (probes) and `1284` (programs) | `_SECCOMP_SOURCE` and the new relay/worker code are added as text to the generated launcher; `_exec_worker` (`1081-1101`) and `_relay` (`1103-1153`) are the HEAD baselines being extended |
+| `MAX_PAYLOAD`, `_limits`, `_apply_limits`, `_parse`, `_write_all`, `_fail`, `_harden`, `_exec_worker`, `_relay`, `main` (inside `_LAUNCHER`) | `harness.py:1008`, `1011`, `1020`, `1036`, `1057`, `1066`, `1073`, `1081`, `1103`, `1155` | functions in the generated launcher | `_exec_worker`'s `dup2(0, 3)` (`1083`) and `os.execvp` (`1097-1101`) reused by `_exec_worker_notif`; `_harden()` called at `1104` before worker spawn; `_fail` unchanged; `_exec_worker`'s `except OSError: pass` (`1087-1090`) stays only in the non-notif path |
+| bwrap argv (probe / program) | `harness.py:715-724` / `1335-1340` (`--unshare-net --unshare-pid --unshare-ipc --unshare-uts` at `715` / `1332`) | inline list | unchanged: no `--unshare-user`, no `--cap-add` |
+| `PQR_LIMIT_NPROC` values | probe `harness.py:700`; program `1299`, `1306`, passed at `1317`; default in `_limits()` at `1016` | env/constant | unchanged (§C) |
+| `Popen(..., preexec_fn=...)` for the probe child | `harness.py:963-967` | function call | reused by `_relay_notif` for the worker without `preexec_fn` (the worker installs its own filter) |
+
+**Names absent at HEAD (grep count 0 in `git show HEAD:pqreadiness/harness.py`) — all are
+proposed additions inside `_SECCOMP_SOURCE` or `_LAUNCHER` text, composed into
+`workdir/_pqr_launch.py`:**
+
+| Proposed symbol | Where revision 7 defines it (section:line) | Runs in which process | Passed to that process by |
+|---|---|---|---|
+| `SeccompInstallError` | §B.6.0:965, inside `_SECCOMP_SOURCE` (one-line class, `pass`; raised with a message, caught by the worker and turned into `_fail(str(exc))`) | worker (and unit tests via `exec` of `_SECCOMP_SOURCE`) | module text substituted into `_pqr_launch.py` by `_launcher_source()` |
+| `NOTIF_MACHINES = ("x86_64",)`, `DENY`, `ENOSYS_RET`, `ALLOW`, `AUDIT_ARCH`, `BLOCKED`, `PRLIMIT64`, `SECCOMP_SYSCALL`, `CLONE_SYSCALL`, `CLONE3_SYSCALL`, `EXECVE_SYSCALL`, `EXECVEAT_SYSCALL`, `FORK_SYSCALL`, `VFORK_SYSCALL`, `CLONE_THREAD`, `PRLIMIT_WRITE_RESOURCES`, `PR_SET_NO_NEW_PRIVS`, `SECCOMP_*` flags/returns, `EPERM`…`EBUSY`, `_ioc()`, structs `_SockFilter`/`_SockFprog`/`_SeccompData`/`_SeccompNotif`/`_SeccompNotifResp`/`_SeccompNotifSizes` | §B.6.0:966-1119, inside `_SECCOMP_SOURCE` | both relay and worker (`_pqr_launch.py`) | written into `_pqr_launch.py`, executed as `__main__` by the bwrap target |
+| `_build_process_filter` | §B.6.0:1248-1338, inside `_SECCOMP_SOURCE` | worker (builds BPF program before `NEW_LISTENER`/`seccomp`) | same module text |
+| `install_process_filter_notif()` | §B.6.0:1362-1399, inside `_SECCOMP_SOURCE` | worker | same module text |
+| `_HandshakeError`, `_NotifAbort`, `_reject_duplicate_keys`, `_collect_handshake_anc`, `_recv_listener_fd` | §B.6.2:1424-1549, inside `_LAUNCHER` text | relay | `_pqr_launch.py --pqr-relay --pqr-confine` (argv set by the parent `_execute_program`; `CONFINE_FLAG`/`--pqr-confine` does not exist at HEAD) |
+| `_parse_notif`, `_notif_send`, `_kernel_notif_sizes`, `_assert_notif_abi`, `_notif_*` ioctl constants, `STATE_*` | §B.6.3:1586-1656, inside `_LAUNCHER` text | relay | same |
+| `_kill_child`; `_close_fd`, `_relay_notif` | §B.6.2:1430-1451; §B.6.4:1693-1699 and 1701-1856 | relay | same |
+| `_handle_notification` | §B.6.3:1858-1911 | relay | same |
+| `_check_single_thread`, `_exec_worker_notif`, `_recv_ready` | §B.6.1:1136-1415 (`1136`, `1141`, `1225`), inside `_LAUNCHER` text | worker (child `python -s -B <same _pqr_launch.py> --pqr-exec --pqr-confine --pqr-resolved <abs> <argv>`) | argv built by `_relay_notif`; `__file__` is the workdir copy; `--pqr-resolved` and `--pqr-confine` do not exist at HEAD |
+
+Variables checked for consistency across all listings: state names (`STATE_INITIAL`,
+`STATE_CONTINUE_IN_FLIGHT`, `STATE_DENY`, `STATE_ABORTED` — no other spelling in §B.6),
+`MAX_PAYLOAD` (HEAD `harness.py:1008`, not redefined), `ready_sent`/`selector`/`listener_fd`/
+`process`/`read_fd` (all initialized before the `try` or inside it and referenced only after
+assignment), `exited_state` (saved before `STATE_ABORTED` is written), `machine`
+(`NOTIF_MACHINES` tuple, not a bare string), `deny_exec`/`notif_exec` (keyword defaults
+`False`). `_relay_notif` takes `(argv, resolved_exec, payload_limit)`; `_handle_notification`
+takes `(listener_fd, state, expected_tid, machine)` and returns no process object.
+
+### Revision 7 error-path and FD-cleanup check
+
+| Error point | Where it can raise | What is cleaned up | Pinned by |
+|---|---|---|---|
+| `socket.socketpair(AF_UNIX, SOCK_SEQPACKET)` | before any other fd exists | nothing to close; exception propagates to `_fail` after outer `finally` | F.1 item 11 `test_relay_setup_error_closes_all_fds_and_reaps_worker` |
+| `setsockopt(SO_PASSCRED)` / `os.pipe()` | after socketpair, before `Popen` | both socket fds and pipe fds in outer `finally` via `_close_fd` | same |
+| `subprocess.Popen` of worker | after pipe/socketpair | all fds closed; `process is None`, `_kill_child(None)` is a no-op | same |
+| handshake `_recv_listener_fd` fails (`_HandshakeError`, EOF, timeout, `MSG_CTRUNC`, bad creds, malformed rights) | after `Popen` | collected fds closed inside `_recv_listener_fd` `finally`; outer `finally` closes socket/pipe and `_kill_child(process)` terminates, waits, kills, reaps | F.1 items 3, 11; F.2 items 3-11 |
+| writing `READY` fails | after listener received, before selector loop | listener fd and all others closed; worker killed/reaped | F.1 item 11 |
+| selector creation or `register(listener)` / `register(read_fd)` fails | before `READY`, after listener | all fds closed; worker killed/reaped; worker never gets `READY` and exits/times out (cannot call `execv`) | F.1 item 11; F.1 item 2 (revalidation order) |
+| `_parse_notif` rejects size/`nr`/`flags` | inside loop, before state change | no fd touched in handler; outer `finally` closes all, worker killed/reaped | F.1 items 5, 10 |
+| wrong `pid`/`arch`, `ID_VALID == 0`, second notification in `CONTINUE_IN_FLIGHT` | inside `_handle_notification`, state set to `ABORTED` before best-effort `SEND` | handler closes nothing and sends no signal; outer `finally` cleans up | F.1 item 10 |
+| `SEND` (`CONTINUE`/`DENY`) errors `ENOENT`/`EINPROGRESS`/`EINVAL`/`ENOSYS`/`EINTR`/other | in loop | mapped per §B.6.3 matrix; abort paths reach outer `finally` | F.1 item 5 |
+| `RECV` `EINTR`/`ENOENT`/`EINVAL`/`EAGAIN`/other | in loop | `EINTR` bounded retry; others abort; outer `finally` | F.1 item 5 |
+| worker exits before successful `CONTINUE` (with or without payload EOF) | loop state check before EOF | `STATE_ABORTED`, no normal exit; outer `finally` reaps | F.1 item 5 |
+| oversized payload | payload read | abort; outer `finally` closes read fd and reaps | F.1 item 5 |
+| `_NotifAbort`, `OSError`, `BaseException` from handlers | loop | one outer `finally` closes selector/listener/all fds, `_kill_child(process)`; `BaseException` re-raised after cleanup; `_fail` called only after `finally` | F.1 item 11 |
+| worker side: `NEW_LISTENER`/filter install fails, handshake EOF, `READY` never arrives | worker startup | worker exits before `execv`; parent sees EOF and cleans up | F.1 item 2; F.2 item 1 |
+
+Static checks (F.3, lines 2900-2930) assert: `_handle_notification` has no `os.kill`/`close`/
+`terminate`/`kill`; `_kill_child` and `_close_fd` appear only in `_relay_notif`/`_recv_listener_fd`;
+`_relay_notif` has one `try` with a `finally` and no `_fail` inside it; `READY` is written after
+both `register` calls; `_launcher_path` does not appear; `req.flags != 0` check precedes any
+state assignment in `_parse_notif`.
+
+### Not verified in revision 7 and remaining kernel/bwrap assumptions
+
+- **Design-only, nothing executed against an implementation.** No production code, test,
+  assertion, workflow, artifact or Git state was changed in revision 7; no pytest,
+  `compileall`, `scripts/check_reports.py` or CI run was performed. The only checks run were
+  read-only on this computer: `git show HEAD:pqreadiness/harness.py` line map and sha256,
+  grep over that file for each proposed name (all 0), and a script over this file for balanced
+  fences, `ast.parse` of every `python` block, table pipe counts and `harness.py:<line>`
+  references (results in the final message of this task).
+- **No real bwrap here.** This container has no `bwrap`, no unprivileged user/PID namespace
+  (`unshare -Ur` is denied) and kernel `4.19.0-gvisor`, where `seccomp(SECCOMP_GET_NOTIF_SIZES)`
+  returns `EINVAL` and syscall 438 returns `EPERM`. Therefore none of these are live results
+  yet: `SECCOMP_GET_NOTIF_SIZES == (80, 24, 64)` on the CI runner, `NEW_LISTENER` +
+  `CONTINUE` on a real `execve`, `EBUSY` for a second listener, `PR_SET_DUMPABLE 0` giving
+  `EACCES` on `/proc/<relay>/fd/*`, `pidfd_getfd` returning `EPERM`, `SO_PASSCRED`
+  credentials across the handshake, and the `x86_64` gate passing in a real sandbox. They are
+  mandatory before P1-C leaves PARTIALLY VERIFIED.
+- **Assumptions that remain to be confirmed on the CI runner (Linux ≥ 5.6, x86_64):**
+  (a) the runner's kernel wires `SECCOMP_GET_NOTIF_SIZES` (syscall 317, `SECCOMP_FILTER_FLAG_GET_NOTIF_SIZES`
+  or the `SECCOMP_GET_NOTIF_SIZES` operation) and allows it under the runner's outer seccomp
+  profile; (b) the runner allows `NEW_LISTENER`, `pidfd_open` and `pidfd_getfd`;
+  (c) `seccomp_unotify` continues to return `EBUSY` for a second `NEW_LISTENER` on the same
+  thread (a future kernel allowing multiple listeners invalidates §B.4.1 and needs re-review);
+  (d) the `bwrap` invocation stays as at HEAD `harness.py:715-724` / `1332-1340` (no
+  `--unshare-user`, no `--cap-add`) and the bwrap `--unshare-pid` PID namespace keeps the
+  relay as the identifiable parent of the worker; (e) `seccomp_notif.pid` remains the
+  triggering TID while `SCM_CREDENTIALS.pid` remains the tgid, so the two identity checks in
+  §B.2/§B.6.4 hold; (f) aarch64 behaviour is untested and deliberately fail-closed until its
+  own acceptance run.
+- **Known risk of revision 7 itself:** no implementation exists, so every listing may still
+  contain a mechanical error that only compiling and running the proposed `_SECCOMP_SOURCE`
+  / `_LAUNCHER` text will reveal; the first implementation step is to add these listings to
+  `pqreadiness/harness.py` behind the `--pqr-confine` flag with no behaviour change unless the
+  flag is passed, then run the §F.1 items on any x86_64 host and the real-bwrap job on CI.
+
+### Sections changed in revision 7
+
+Header/status, "Audit baseline" paragraph and "Revision 7 changes" list (lines 1-178);
+§A (179-230); §B.1, §B.2, §B.3, §B.4, §B.4.1 reference fixes; §B.6 intro (882-912), §B.6.0
+(placement table 914-957, `SeccompInstallError` 965, constants 966-1119,
+`_build_process_filter` 1248-1338, `install_process_filter_notif` 1362-1399), §B.6.1
+(1120-1415), §B.6.2 (1417-1584), §B.6.3 (1586-1687), §B.6.4 (1689-2012), §B.8 (manifest
+source note, 2014-2395); §C references and `clone3` row (2207-2280); §D `ARCH` reference;
+§E preflight step 4 and "Platform coverage (revision 7 policy …)" (2601-2615), `MANDATORY`
+unchanged (15 names); §F.1 items 5, 10, 11 (2673-2776); §F.2 item 1 (2782-2788); §F.3
+static checks (2863-2930); §G (this revision-7 block 3230-3366; revision-6 sections marked
+historical and superseded where they differ). §H and the earlier revision-5/6 history text
+are unchanged except that note.
 
 ## H. Incident: `/tmp/pqreadiness-screenshots-sync` removed 2026-12-25 19:49:26 UTC (read-only investigation)
 
