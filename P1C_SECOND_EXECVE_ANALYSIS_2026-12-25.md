@@ -1,4 +1,4 @@
-# P1-C second-execve security analysis — updated 2026-12-25 (revision 3)
+# P1-C second-execve security analysis — updated 2026-12-25 (revision 4)
 
 Status: **P1-C PARTIALLY VERIFIED**. Do not merge B1–B6 to `main`; P1A and P1B remain
 separate open security gates. Option 1 (seccomp `USER_NOTIF`) is approved as the architectural
@@ -7,7 +7,31 @@ code, tests, assertions, skips/xfails, reports, artifacts or Git state. Every di
 proposal, not applied. Hidden-check changes are analysed separately in
 `examples/branch-audit-2026-12-24/P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md` (table in §G).
 
-Revision 3 changes, compared with revision 2 (only this report was edited):
+Revision 4 changes, compared with revision 3 (only this report was edited; no code, tests,
+pqreadiness-out artifacts or Git state were changed):
+
+- §B.3 is replaced by an explicit three-state machine (`INITIAL_EXEC_PENDING` → `DENY_ALL`,
+  `ABORTED`) with a full transition table, and by the proof that only the first notification
+  from the expected worker can receive `CONTINUE`. It distinguishes `seccomp_notif.pid`
+  (kernel TID, `task_pid_vnr`) from `SCM_CREDENTIALS.pid` (kernel TGID, `task_tgid_vnr`),
+  states the single-thread equality invariant (`TID == TGID == process.pid`), and shows why a
+  second `execve` from the same main-thread TID after exec is denied only by the consumed state.
+- §B.3 and §B.4 confirm that after the initial exec every notification from any TID, including
+  threads created with `clone(CLONE_THREAD)` (pthreads), is always refused with `-EPERM`, and
+  that an unexpected notification in `INITIAL_EXEC_PENDING` moves to `ABORTED` (it can no
+  longer leave the single allowance waiting for a later notification).
+- §B.2 step 6 and §B.6 require an absolute executable path validated before filter install and
+  handshake, `os.execv` with the validated path, and forbid `execvp`/PATH search; the current
+  `os.execvp` at `harness.py:1208-1211` must be replaced when implemented.
+- §B.4 marks the PID-namespace identity check as a **mandatory real-bwrap CI gate** (§E, §F,
+  §G): relay and worker must be in the same PID namespace, and the real-bwrap test must assert
+  `SCM_CREDENTIALS.pid == Popen.pid`, `req.pid == expected_tid`, single-thread `TID == TGID`,
+  absolute-path `execv`, same-TID second-execve denial and pthread-execve denial.
+- §H records the investigation of the deleted scratch path
+  `/tmp/pqreadiness-screenshots-sync` (command, time, git facts, recoverability and a
+  read-only recovery plan); nothing was restored or deleted by this revision.
+
+Revision 3 changes, compared with revision 2 (only that report was edited):
 
 - §B.2 handshake sender authentication is corrected: `SO_PEERCRED` on a pre-`Popen` socketpair
   reports the socketpair creator (the relay), not the worker, so it cannot authenticate the
@@ -80,9 +104,10 @@ inspection plus a runtime fail-closed check:
 1. The worker is launched by the trusted relay (`harness.py:1213-1225`) as a fresh interpreter
    `python -s -B _pqr_launch.py --pqr-exec --pqr-confine <argv>`. It runs `_exec_worker`
    (`harness.py:1186-1211`): `_apply_limits()`, fd redirection (`dup2`), `closerange(4, 65536)`,
-   filter install, then `os.execvp`. No user/target code runs before the filter install, the
-   Python startup does not spawn threads, and `_apply_limits`/`dup2`/`closerange`/ctypes do not
-   create threads.
+   filter install, then `os.execvp` (current HEAD; the revision 4 design replaces the last
+   step with an absolute-path check before filter install and `os.execv`, §B.2 step 6, §B.6).
+   No user/target code runs before the filter install, the Python startup does not spawn
+   threads, and `_apply_limits`/`dup2`/`closerange`/ctypes do not create threads.
 2. Immediately before `seccomp(…)`, the worker must read `/proc/self/status` (`Threads: 1`) or
    count `/proc/self/task` entries and require exactly one. If the count is not 1, or `/proc` is
    unreadable, fail closed (exit, do not exec). This turns the assumption into a runtime check.
@@ -182,11 +207,33 @@ about who sent the message.
    the listener fd, sends `b"READY"` (checking the send length), closes the handshake socket,
    and enters the notification loop.
 6. The worker then performs the initial exec. To guarantee there is exactly one initial
-   `execve`, the command must be an absolute path and the worker must use `os.execv(command[0],
-   command)` (or verified absolute `command[0]`); `execvp` PATH search would issue a new
-   `execve` per PATH entry on `ENOENT` and consume the one-time allowance incorrectly. A script
-   whose interpreter is loaded by the kernel is still one `execve`; an `env`/shell wrapper that
-   calls `exec` is a second `execve` and is denied.
+   `execve`, the executable must be an absolute path and the worker must call
+   `os.execv(path, argv)` with the exact validated `path`; PATH search is forbidden:
+   - Validation happens **before** the filter is installed and before the handshake, both in
+     the relay/config parsing and again in the worker: `command[0]` must be a non-empty `str`,
+     start with `/`, contain no NUL byte, and pass `os.path.isabs`. A bare name (`python3`),
+     a relative path (`./prog`), an empty string or anything that would need lookup fails
+     closed with `confined exec requires an absolute executable path` before any listener,
+     handshake message or `execve`.
+   - The worker calls `os.execv(path, argv)` (or `os.execve(path, argv, env)` with an explicit
+     env — both are a single `execve` with no `PATH` lookup) with that exact string; never
+     `os.execvp`, `os.execvpe`, `shutil.which` or a shell. `PATH` is
+     environment-controlled and `execvp` issues a separate `execve` for each `PATH` entry on
+     `ENOENT`; with a one-shot `CONTINUE` allowance the first failed lookup would consume the
+     state transition (or, worse, allow a different `PATH` entry). The code must not contain
+     any `execvp`/`PATH` resolution on the confined path.
+   - The current implementation at HEAD calls `os.execvp(command[0], command)` in
+     `_exec_worker` (`pqreadiness/harness.py:1208-1211`). That line must be replaced by the
+     validated-absolute + `os.execv` call when Option 1 is implemented; this report does not
+     change it.
+   - The environment passed to `execv` is the worker's current `os.environ` (not a shell);
+     nothing in the design depends on `PATH`. A script whose interpreter is loaded by the
+     kernel is still one `execve`; an `env`/shell wrapper that calls `exec` is a second
+     `execve` and is denied.
+   - Immediately before `os.execv`, the worker re-checks the same absolute-path condition and
+     the single-thread invariant (`/proc/self/status` `Threads: 1`, or `gettid() == getpid()`),
+     and exits without exec if either changed after `READY` (defence in depth; no target code
+     has run yet, so it should never change).
 
 #### Why not `SO_PEERCRED`; kernel checks and measured behaviour
 
@@ -333,40 +380,135 @@ message with creds, control buffer = 0: data=b'creds-only' flags=0x8
    anc []
 ```
 
-### B.3 State machine and invariant
+### B.3 State machine, PID/TID invariant and proof
 
-States: `INITIAL_EXEC_PENDING` → `DENY_ALL` (irreversible; only relay state, not in target).
+#### Kernel identifiers used by the state machine
 
-Invariant: **only the first notification from the expected PID/TID, in state
-`INITIAL_EXEC_PENDING`, for the expected `execve` syscall and native architecture, may receive
-`SECCOMP_USER_NOTIF_FLAG_CONTINUE`. Every later notification for any syscall/thread receives an
-error response (`-EPERM`) and never `CONTINUE`.** The relay never inspects or bases any decision
-on target-controlled pointers: no path, argv, envp, instruction pointer or `/proc/<pid>/mem`
-reads. Only notification metadata already filtered and pinned by the BPF filter is checked.
-The expected PID/TID is `expected_tid`, set from the validated `SCM_CREDENTIALS` pid of the
-handshake (`process.pid`, B.2); the payload's `pid`/`tid` fields are only cross-checked against
-it and never trusted on their own.
+- `seccomp_notif.pid` is a **TID** (thread id): `unotif.pid = task_pid_vnr(knotif->task)` in
+  `seccomp_notify_recv` (`kernel/seccomp.c`; `seccomp_unotify(2)` describes it as the thread ID
+  of the target thread that triggered the notification). `pid_vnr` is relative to the task's
+  active PID namespace.
+- `SCM_CREDENTIALS.pid` is a **TGID** (thread-group id, what `getpid()` returns): the kernel
+  fills it with `task_tgid_vnr(current)` when the worker calls `sendmsg` (`net/core/scm.c`;
+  unix(7): "PID of the sending process"). The measured handshake in §B.2 shows this value.
+- Both `pid_vnr` values are relative to the sender's active PID namespace. In this layout the
+  relay, the worker and every thread the worker later creates share the bwrap
+  `--unshare-pid` namespace (`harness.py:874`; relay launched at `harness.py:1455`), so
+  `process.pid` (relay's `Popen` handle), `SCM_CREDENTIALS.pid`, `seccomp_notif.pid` and
+  `/proc/<pid>` are in one PID namespace and numerically comparable. This is a **mandatory
+  real-bwrap CI gate** (§B.4, §E, §F, §G): if the two sides were ever in different PID
+  namespaces the values would not be comparable and the design must be re-derived, never
+  relaxed. It cannot be executed in this container (no real `bwrap`, no user namespaces) and
+  is marked **Not verified** here.
+- Single-thread invariant: the worker is single-threaded at filter install and until the
+  initial exec (`Threads: 1`, payload `pid == tid == cred.pid == process.pid`, §B.1/B.2).
+  For the only thread, `TID == TGID == os.getpid() == Popen.pid == validated cred.pid`.
+  `expected_tid` (the name kept from revision 3) is set to the validated
+  `SCM_CREDENTIALS.pid`, i.e. the worker's **TGID**, which equals its main-thread TID only
+  because of this invariant. The relay, the payload and the real-bwrap test must assert the
+  invariant explicitly (`gettid() == getpid()` in the worker at install; `Threads: 1` in
+  `/proc/self/status` before `execv`), not assume it silently.
+- The payload's `pid`/`tid` fields are only cross-checked against the kernel-filled value and
+  never trusted on their own.
 
-Processing one notification (`seccomp_notif`): validate `req.data.nr == execve`,
-`req.data.arch == native_arch`; call `SECCOMP_IOCTL_NOTIF_ID_VALID(req.id)` immediately before
-responding; if `ENOENT` the target died or its syscall was interrupted by a signal — drop the
-notification with no response (never `CONTINUE`). In `INITIAL_EXEC_PENDING` with
-`req.pid == expected_tid` and valid ID: **first set state = `DENY_ALL`**, then send
-`{id, val: 0, error: 0, flags: SECCOMP_USER_NOTIF_FLAG_CONTINUE}`. Marking `DENY_ALL` before
-sending consumes the single allowance even if `SEND` returns `ENOENT` or `EINPROGRESS`. Every
-other notification (state `DENY_ALL` or unexpected PID/TID/number/arch) gets
-`{id, val: 0, error: -EPERM, flags: 0}`.
+#### States
 
-Any unexpected PID/TID while still `INITIAL_EXEC_PENDING` is treated as a protocol violation:
-reply `-EPERM`, record `unexpected-notification`, kill the child and fail closed. With the
-single-thread check and the worker running no target code before exec, this cannot happen; if
-it does, the design assumption is broken and the run must not continue.
+State is a relay-local variable, initialized only after the handshake validates (§B.2). The
+target cannot read or write it (separate address space, non-dumpable relay, blocked
+`ptrace`/`process_vm_*`/`seccomp` syscalls, §B.4).
+
+| State | Meaning | Terminal? |
+|---|---|---|
+| `INITIAL_EXEC_PENDING` | Initial state after a validated handshake. The single `CONTINUE` allowance is unspent. | no |
+| `DENY_ALL` | The allowance has been consumed (set **before** sending `CONTINUE`). Every notification from any TID is answered `-EPERM`; no path back to `CONTINUE`. | yes (allow-wise) |
+| `ABORTED` | Protocol violation or setup failure: child must be killed, no `CONTINUE` may ever be sent, notification loop ends with a failed probe. | yes |
+
+#### Exact transitions (one `RECV` at a time)
+
+`ID_VALID` means `SECCOMP_IOCTL_NOTIF_ID_VALID(req.id)` succeeds; it is called immediately
+before every `SEND`. `EINTR` retries `RECV`/`SEND`/`ID_VALID` in bounded loops.
+
+| Current state | Condition on the received notification | Action (in this order) | Next state |
+|---|---|---|---|
+| `INITIAL_EXEC_PENDING` | `req.data.nr == execve`, `req.data.arch == native_arch`, `req.pid == expected_tid`, `ID_VALID` succeeds | 1. set `state = DENY_ALL`; 2. `SEND {id, val: 0, error: 0, flags: CONTINUE}`. If `SEND` returns `ENOENT` or `EINPROGRESS`: ignore, never retry `CONTINUE`. If `SEND` returns `EINVAL`/`ENOSYS` (`CONTINUE` unsupported on 5.0–5.4): fail closed as `seccomp-user-notif-unsupported`, kill child. | `DENY_ALL` (or `ABORTED` on unsupported `CONTINUE`) |
+| `INITIAL_EXEC_PENDING` | Any other notification: `req.pid != expected_tid`, wrong `nr` (any other `USER_NOTIF` syscall), wrong `arch`, or `ID_VALID` returns `ENOENT` (stale/interrupted/died) | Set `state = ABORTED` **before any reply**; if the ID is still valid `SEND {id, val: 0, error: -EPERM, flags: 0}`; record `unexpected-notification`; kill child; fail the probe. No `CONTINUE`. | `ABORTED` |
+| `DENY_ALL` | Any notification, any `req.pid` (leader or any thread TID), any `nr`/`arch` | Never `CONTINUE`. If `ID_VALID` succeeds: `SEND {id, val: 0, error: -EPERM, flags: 0}`. If `ID_VALID` returns `ENOENT` (or `SEND` returns `ENOENT`/`EINPROGRESS`): drop, no response. Remain here permanently. | `DENY_ALL` |
+| `ABORTED` | anything (if the loop is still running) | No `SEND` with `CONTINUE`; listener closed / child killed; exit loop with failure. | `ABORTED` |
+
+`execveat` is denied in the BPF filter (`SECCOMP_RET_ERRNO`, `harness.py:161-163`) and never
+produced a notification, so it cannot consume or bypass the allowance. `RECV` errors other
+than `EINTR` end the loop fail-closed (child killed); `ABORTED` is sticky.
+
+Invariant: **only the first notification from the expected worker, in state
+`INITIAL_EXEC_PENDING`, for the expected `execve` syscall and native architecture, with a valid
+notification id, may receive `SECCOMP_USER_NOTIF_FLAG_CONTINUE`. Every later notification for
+any syscall or any TID, including after the initial exec, receives `-EPERM` and never
+`CONTINUE`.** The relay never bases a decision on target-controlled pointers: no path, argv,
+envp, instruction pointer or `/proc/<pid>/mem` reads. Only kernel-filled notification metadata
+(`nr`, `arch`, `pid`, `id`) is checked.
+
+#### Proof: only the first notification from the expected worker can get `CONTINUE`
+
+1. **Single site.** `CONTINUE` is sent in exactly one row of the table: the transition
+   `INITIAL_EXEC_PENDING → DENY_ALL`, and only after all four guards hold (`nr`, `arch`,
+   `req.pid == expected_tid`, `ID_VALID`). There is no other `SEND` with `flags` containing
+   `SECCOMP_USER_NOTIF_FLAG_CONTINUE`; every other response is `-EPERM` or an error response
+   with `flags: 0`.
+2. **The worker identity is kernel-established.** The handshake (§B.2) is read from a socket
+   with `SO_PASSCRED` set before `Popen`; exactly one record must arrive, with kernel-filled
+   `cred.pid == process.pid` (the `Popen` child pid, i.e. its TGID in the shared PID namespace),
+   `cred.uid == os.getuid()`, `cred.gid == os.getgid()`. `expected_tid` is that value. Another
+   task cannot equal it while the worker lives (live TIDs/TGIDs are unique in the PID
+   namespace). If the worker dies before the first notification, the probe fails; no other
+   process inherits its listener fd (close-on-exec, closed before exec, relay non-dumpable).
+3. **Why the check cannot be only `req.pid`.** `req.pid` is a TID while `cred.pid` is a TGID;
+   they coincide only because the worker is single-threaded and the sender is the thread-group
+   leader (`TID == TGID == process.pid`). After the initial `execve` the new program runs in
+   the **same thread with the same TID**: a second `execve` from the main thread again has
+   `req.pid == expected_tid`. The design denies it only because the state was set to
+   `DENY_ALL` before the first `CONTINUE` was sent. Do not relax the state check to a PID
+   check.
+4. **First-only and no rollback.** The matching transition sets `state = DENY_ALL` *before*
+   `SEND`; the allowance cannot be re-armed. If `SEND` returns `ENOENT`/`EINPROGRESS` the state
+   stays `DENY_ALL` and `CONTINUE` is never retried. Thus at most one `CONTINUE` is sent for
+   the lifetime of the listener.
+5. **Any non-matching notification while pending aborts.** A wrong TID, wrong syscall/arch or
+   stale ID in `INITIAL_EXEC_PENDING` sets `ABORTED` before replying, kills the child and fails
+   the probe. The relay never "waits for the next notification" after a violation, so there is
+   no window in which a later notification could still match an open allowance.
+6. **Target cannot alter the decision.** The state is in the relay's address space; the target
+   cannot ptrace/read/write the relay (non-dumpable, `ptrace`/cross-memory syscalls blocked),
+   cannot open the relay's listener fd (close-on-exec, non-dumpable relay, fd not in target),
+   and cannot forge notification metadata (kernel fills `pid` from the task). `clone` without
+   `CLONE_THREAD` is denied by the filter and `clone3` returns `ENOSYS`, so no forked child can
+   race the single allowed call.
+
+#### After the initial exec: any TID, including pthreads, is always refused
+
+- There are no threads at filter install (`Threads: 1` checked before `NEW_LISTENER`; the
+  worker runs no target code before exec), so no pre-existing thread shares the filter.
+- The target may create threads after exec (`clone(CLONE_THREAD)` is not denied by the BPF
+  filter). `seccomp(2)`: filters are inherited by children/threads created with `clone(2)`,
+  and a filter installed with `NEW_LISTENER` has one shared listener for the filter; a
+  `clone(CLONE_THREAD)` task shares the same filter and therefore the same listener fd.
+- By the time target code runs, the relay has already set `state = DENY_ALL` (step 4 above).
+  For every thread — leader or pthread — the relay follows the `DENY_ALL` row: `-EPERM`, never
+  `CONTINUE`. A non-leader thread has `req.pid == its TID != TGID == expected_tid`, so it
+  would also fail the PID guard; the leader's second `execve` keeps `req.pid == expected_tid`
+  and is denied by the state. Both guards fail closed independently.
+- The main thread's TID survives `execve`, so a repeated `execve`/`fexecve`/wrapper `exec` in
+  the new image is a second notification with the same `req.pid`; it is denied by `DENY_ALL`.
+- If an unexpected-TID notification were ever observed while still `INITIAL_EXEC_PENDING`
+  (only possible if the single-thread invariant were broken), it moves the relay to `ABORTED`
+  and fails the probe; it never receives `CONTINUE` and never leaves the allowance pending.
 
 ### B.4 Races, failures and edge cases
 
 | Case | Behaviour / proof |
 |---|---|
-| Unexpected PID/TID | Only possible if a thread existed before install (blocked by `Threads: 1` check) or after the initial exec (threads inherit the filter and state is already `DENY_ALL`). Always `-EPERM` and fail closed. |
+| Unexpected PID/TID while `INITIAL_EXEC_PENDING` | Only possible if the single-thread invariant or handshake identity were broken. The relay sets `ABORTED` before replying, sends `-EPERM` if the id is valid, kills the child and fails the probe (§B.3). It never waits for a later notification with the allowance still pending. |
+| Second `execve` from the same main-thread TID after initial exec | After `execve` the main thread keeps its TID, so `req.pid == expected_tid` again. Denied only because `state` was set to `DENY_ALL` before the first `CONTINUE`; the state check must never be reduced to a PID check. |
+| pthread / `clone(CLONE_THREAD)` `execve` | Allowed to create the thread; threads inherit the filter and share its listener. `req.pid` is the new thread's TID (`task_pid_vnr`), which differs from the leader's TGID (`expected_tid`), and the state is already `DENY_ALL`. Always `-EPERM`; never `CONTINUE`. |
 | Duplicate notification or repeated ID | State flips to `DENY_ALL` before `SEND`; a second response gets `ENOENT`/`EINPROGRESS`, every new notification gets `-EPERM`. `EINPROGRESS` is ignored; it never turns into `CONTINUE`. |
 | Listener-fd transfer failure | Worker sees `sendmsg` error/partial send and exits without exec; relay gets no valid fd, kills child, reports failure. No target runs. |
 | Acknowledgement lost / timeout | Worker waits for `READY` (`recvmsg`, no flags, no ancdata, exact bytes) with a bounded deadline; absent/wrong ack means no exec, worker exits. Relay kills child on handshake failure. |
@@ -376,15 +518,16 @@ it does, the design assumption is broken and the run must not continue.
 | Truncated ancillary data (`MSG_CTRUNC`) | Control buffer smaller than the ancillaries sent: the kernel sets `MSG_CTRUNC` and may install a subset of fds (measured: 3 fds with room for credentials + 1 fd → `MSG_CTRUNC`, 1 fd installed; buffer for credentials only → `MSG_CTRUNC`, credentials cut to 8 bytes). The relay rejects any `MSG_CTRUNC`/`MSG_TRUNC` and closes every fd found in every `SCM_RIGHTS` record. |
 | Multiple, zero or extra fds | Two `SCM_RIGHTS` cmsgs in one `sendmsg` are merged into one record with 2 fds (measured); an empty `SCM_RIGHTS` cmsg sends no record (measured). The relay requires total fd count == 1 and rejects any other cmsg level/type (unknown types are `EINVAL` at send, measured). |
 | Invalid or repeated handshake message | The relay reads exactly one message and never skips one. Wrong pid (`SCM_CREDENTIALS.pid != process.pid`), wrong/duplicate-key payload, wrong length, or unexpected cmsg: kill child and fail (`cannot establish seccomp listener`); no `READY` is sent, so the worker never execs. |
-| Worker in a different PID namespace | Not the current layout: the relay and the worker share the bwrap PID namespace (`--unshare-pid`, `harness.py:874`). If bwrap flags ever changed so they differed, `SCM_CREDENTIALS` pid would be the sender-namespace number (kernel stores `pid_vnr` at send), the equality would fail closed, and the check must be re-derived — never relaxed. |
+| Worker in a different PID namespace (**mandatory real-bwrap CI gate**) | Not the current layout: the relay and the worker share the bwrap PID namespace (`--unshare-pid`, `harness.py:874`; relay launched at `harness.py:1455`). `SCM_CREDENTIALS.pid`, `seccomp_notif.pid` and `Popen.pid` are all `pid_vnr` values in that one namespace; if bwrap flags ever changed so they differed, the equality would fail closed and the check must be re-derived — never relaxed. The real-bwrap CI job must assert that relay and worker have the same `/proc/<pid>/ns/pid` inode and fail (not skip) if `bwrap`/PID namespaces are unavailable (`PQR_REQUIRE_BWRAP=1`, §E). Not verified in this container. |
+| Relative or PATH-resolved executable | Must never reach the filter: the command is validated as an absolute path before filter install and handshake, and the worker calls `os.execv` with that exact path. `os.execvp`/`execvpe`/`shutil.which` are forbidden on the confined path because `PATH` search can issue multiple `execve` calls and consume the one-shot allowance. Current HEAD uses `os.execvp` (`harness.py:1208-1211`) and must be replaced when implemented. |
 | Relay death | The kernel closes the relay's listener; a blocked or later `SECCOMP_RET_USER_NOTIF` syscall returns `ENOSYS` (documented seccomp(2) behaviour), so `execve` cannot run. The runner's existing timeout/process-group kill cleans up; fail closed, never allow. |
 | Listener close | Only the relay holds the listener after the handshake; closing it has the same `ENOSYS` effect. Target cannot close the relay's fd. |
 | Listener fd unreachable by target | Kernel sets close-on-exec; worker closes its copy before exec; handshake fd is closed before exec; `execv` targets a fresh image. The relay is non-dumpable (`_harden`, `harness.py:1178-1184`), so `/proc/<relay>/fd/N`, `pidfd_getfd` and ptrace access checks fail. Even if the target kills the relay, the listener closes and `execve` gets `ENOSYS` (fail closed). |
-| `EINTR` | Retry `RECV`/`SEND`/`ID_VALID` on `EINTR` in bounded loops. `RECV` returning `EINTR`/`ENOENT` means killed/interrupted target (or signal handler), not an allow. For `SEND`, re-check `ID_VALID` before a retry; if the ID became stale, drop. Never treat an interrupted initial notification as `CONTINUE`. |
-| Stale notification (`ID_VALID` → `ENOENT`) | PID/TID reuse cannot redirect the response: the kernel matches the notification cookie (`id`), and the relay always checks `ID_VALID` before `SEND`. If invalid, drop; the old target is dead and no new target process exists inside the sandbox. |
+| `EINTR` | Retry `RECV`/`SEND`/`ID_VALID` on `EINTR` in bounded loops. `RECV` returning `ENOENT` (or `None` after retries) while `INITIAL_EXEC_PENDING` means the initial call is lost/interrupted: set `ABORTED`, kill the child, fail; never `CONTINUE`. In `DENY_ALL`, `RECV`/`SEND` `EINTR`/`ENOENT` is not an allow and is dropped. Never treat an interrupted initial notification as `CONTINUE`. |
+| Stale notification (`ID_VALID` → `ENOENT`) | PID/TID reuse cannot redirect the response: the kernel matches the notification cookie (`id`), and the relay checks `ID_VALID` immediately before `SEND`. In `DENY_ALL` an invalid ID is dropped (old target dead; no new target process inside the sandbox). In `INITIAL_EXEC_PENDING` an invalid ID is a protocol failure: set `ABORTED`, kill the child, fail; no `CONTINUE`. |
 | Timeout | The relay services notifications while the launcher enforces the run timeout; a target blocked in `execve` is killed with the process group on timeout. A timed-out initial exec is a failed run, not a reproduced finding. |
 | No listener fd / old kernel | `seccomp` returning `EINVAL`/`ENOSYS`/`EPERM`, or `NOTIF_SEND` rejecting `CONTINUE` (`EINVAL`, kernel 5.0–5.4), is `seccomp-user-notif-unsupported`: fail closed with that explicit reason; no allow fallback and no ptrace fallback. |
-| Target threads / state changes | Target can create threads (`clone(CLONE_THREAD)` is allowed by the filter) only after the initial exec, when state is `DENY_ALL`; threads inherit the filter and every thread's `execve` hits the same listener and is denied. `seccomp`, `ptrace`, cross-process memory syscalls are in `BLOCKED` (`harness.py:95-98`), so the target cannot install/relax a filter, attach to the relay, or edit relay state. There is no shared memory between target and relay state. |
+| Target threads / state changes | Target can create threads (`clone(CLONE_THREAD)` is allowed by the filter) only after the initial exec, when state is `DENY_ALL`; threads inherit the filter and share its listener, `req.pid` is the calling thread's TID (`task_pid_vnr`) and differs from the leader's TGID, and every thread's `execve` hits the same listener and is denied with `-EPERM`. `seccomp`, `ptrace`, cross-process memory syscalls are in `BLOCKED` (`harness.py:95-98`), so the target cannot install/relax a filter, attach to the relay, or edit relay state. There is no shared memory between target and relay state. |
 | Target privileged actions | No `CONTINUE` is ever issued for a later syscall; `execveat` stays `-EPERM`; `fexecve`/`memfd_create` helpers either hit blocked syscalls or `execveat`/second `execve` and fail. |
 | Target path/argv injection | Relay never reads target memory or arguments for a decision; the only allowed call is the pinned worker's first `execve`. `seccomp_unotify(2)` warns `CONTINUE` is race-prone for policy; here the worker is single-threaded and blocked before executing any instruction, is non-dumpable, and lives in a PID namespace with only the trusted relay/worker. |
 
@@ -429,8 +572,14 @@ def _exec_worker_notif(command):
     _harden_worker()                       # PR_SET_DUMPABLE=0
     if _thread_count() != 1:               # read /proc/self/status Threads:
         _fail("cannot install listener filter: worker is not single-threaded")
-    if not os.path.isabs(command[0]):
+    if os.gettid() != os.getpid():         # TID == TGID is the identity invariant
+        _fail("cannot install listener filter: worker is not single-threaded")
+    exec_path = command[0]
+    if (not isinstance(exec_path, str) or not exec_path
+            or "\0" in exec_path or not exec_path.startswith("/")
+            or not os.path.isabs(exec_path)):
         _fail("confined exec requires an absolute executable path")
+    # No PATH lookup anywhere on this path: no execvp/execvpe, no shutil.which, no shell.
     listener_fd = install_process_filter_notif(True)  # NEW_LISTENER only, no TSYNC
     if listener_fd < 0:
         _fail("seccomp-user-notif-unsupported: %s" % last_error)
@@ -446,7 +595,14 @@ def _exec_worker_notif(command):
     if not _recv_ready(hs_sock, timeout=5.0):
         _fail("relay did not acknowledge seccomp listener")
     hs_sock.close()
-    os.execv(command[0], command)          # exactly one initial execve
+    # Re-check the invariants after READY, immediately before the single initial execve.
+    if _thread_count() != 1 or os.gettid() != os.getpid():
+        _fail("worker changed thread state before exec")
+    if not os.path.isabs(exec_path) or "\0" in exec_path:
+        _fail("confined exec requires an absolute executable path")
+    # os.execv takes the exact absolute path: one execve, no PATH search.
+    # (HEAD currently calls os.execvp in _exec_worker, harness.py:1208-1211; replace, do not port.)
+    os.execv(exec_path, [exec_path, *command[1:]])  # exactly one initial execve
 
 def _recv_ready(sock, timeout):
     end = time.monotonic() + timeout
@@ -554,30 +710,47 @@ def _relay_notif(argv, timeout):
         os.close(read_fd)
         _fail("cannot establish seccomp listener")
     parent_end.close()
-    expected_tid = process.pid                    # == validated SCM_CREDENTIALS pid
+    # Mandatory real-bwrap gate: relay and worker are in the same bwrap PID namespace
+    # (--unshare-pid), so process.pid == task_tgid_vnr == task_pid_vnr for the single
+    # worker thread. The real-bwrap CI test asserts equal /proc/<pid>/ns/pid inodes.
+    expected_tid = process.pid                    # == validated SCM_CREDENTIALS pid (TGID)
     # 2. selector over listener_fd and payload read_fd; initial timeout from limits
     while True:
         ready = selector.select(min(0.2, remaining))
         if listener_fd in ready:
             req = _notif_recv(listener_fd)          # EINTR retried; ENOENT -> None
             if req is None:
-                continue
-            ok_initial = (state == "INITIAL_EXEC_PENDING"
-                          and req.pid == expected_tid
-                          and req.data.nr == EXECVE_SYSCALL[machine]
-                          and req.data.arch == ARCH[machine])
-            if ok_initial:
-                state = "DENY_ALL"                  # consume token before SEND
-                if _id_valid(listener_fd, req.id):
-                    _notif_send(listener_fd, req.id, val=0, error=0,
-                                flags=SECCOMP_USER_NOTIF_FLAG_CONTINUE)
-                    # EINVAL here -> fail closed: seccomp-user-notif-unsupported
-            else:
                 if state == "INITIAL_EXEC_PENDING":
-                    _record_unexpected(req.pid)     # protocol violation: kill/fail
+                    state = "ABORTED"               # stale/lost initial notification
                     _kill_child()
+                    _fail("lost initial exec notification")
+                continue
+            if state == "INITIAL_EXEC_PENDING":
+                if (req.pid == expected_tid
+                        and req.data.nr == EXECVE_SYSCALL[machine]
+                        and req.data.arch == ARCH[machine]
+                        and _id_valid(listener_fd, req.id)):
+                    state = "DENY_ALL"              # consume before SEND; never re-armed
+                    try:
+                        _notif_send(listener_fd, req.id, val=0, error=0,
+                                    flags=SECCOMP_USER_NOTIF_FLAG_CONTINUE)
+                    except SeccompContinueUnsupported:  # EINVAL/ENOSYS (Linux 5.0-5.4)
+                        state = "ABORTED"
+                        _kill_child()
+                        _fail("seccomp-user-notif-unsupported")
+                    # SEND ENOENT/EINPROGRESS: ignore; state stays DENY_ALL, no retry.
+                else:
+                    state = "ABORTED"               # protocol violation: no CONTINUE ever
+                    _record_unexpected(req.pid)
+                    if _id_valid(listener_fd, req.id):
+                        _notif_send(listener_fd, req.id, val=0, error=-EPERM, flags=0)
+                    _kill_child()
+                    _fail("unexpected seccomp notification before initial exec")
+            elif state == "DENY_ALL":
+                # Every later notification, any TID (leader or pthread): never CONTINUE.
                 if _id_valid(listener_fd, req.id):
                     _notif_send(listener_fd, req.id, val=0, error=-EPERM, flags=0)
+            # state == "ABORTED": send nothing with CONTINUE; loop exits with failure.
         if read_fd in ready:
             # existing bounded payload collection; payload remains untrusted
             ...
@@ -593,6 +766,19 @@ sizes from `seccomp_unotify(2)` and treat `ENOENT`/`EINPROGRESS` as "target gone
 answered", never as an allow condition. A feature probe at startup should verify the kernel
 supports `NEW_LISTENER` + `CONTINUE` (not `uname` alone, because vendor backports exist), and
 mark old kernels unsupported.
+
+`seccomp_notif.pid` is the triggering **TID** (`task_pid_vnr(knotif->task)`), while
+`SCM_CREDENTIALS.pid` is the sender's **TGID** (`task_tgid_vnr(current)`). `expected_tid` is set
+from the latter; it equals the worker's main-thread TID only while the worker is single-threaded
+(`TID == TGID`), which the worker checks before installing the filter and re-checks before
+`execv`. After `execve` the main thread keeps that TID, so the `state == "DENY_ALL"` check is the
+only thing denying a repeated exec from the same TID. Every later thread (pthread) has a
+different TID and also hits `DENY_ALL`; both conditions deny independently. The **mandatory
+real-bwrap CI gate** (§E, §F, §G) must assert on a real bwrap host: relay and worker share the
+same `/proc/<pid>/ns/pid` inode, worker `gettid() == getpid()` at install, `SCM_CREDENTIALS.pid
+== Popen.pid`, `req.pid == expected_tid` for the first exec, `Threads: 1` before exec, and
+`-EPERM` for a second exec from the same TID and for a pthread's exec. Until that job is green,
+P1-C remains unverified.
 
 ### B.7 Ptrace fallback — threat analysis (do NOT implement)
 
@@ -917,9 +1103,10 @@ import xml.etree.ElementTree as ET
 
 MANDATORY = {
     "test_real_bwrap_sandbox_is_attested",
-    "test_real_bwrap_second_execve_denied",
+    "test_real_bwrap_pid_namespace_identity_gate",  # MANDATORY gate, revision 4
+    "test_real_bwrap_second_execve_denied",          # also same-TID replay
     "test_real_bwrap_execveat_and_fexecve_denied",
-    "test_real_bwrap_pthread_execve_denied",
+    "test_real_bwrap_pthread_execve_denied",         # TID != TGID, state DENY_ALL
     "test_real_bwrap_relay_death_fails_closed",   # when USER_NOTIF is implemented
 }
 
@@ -963,6 +1150,21 @@ assert actual isolation, not just `returncode == 0` (see F.8). Current fake/skip
 `bwrap_sandbox` in `tests/test_p1c_process_isolation.py` uses stub fallback when bwrap is
 absent; `PQR_REQUIRE_BWRAP=1` fails closed.
 
+**Mandatory real-bwrap CI gate for revision 4 (`test_real_bwrap_pid_namespace_identity_gate`,
+must be in `MANDATORY` and must fail — never skip — if real `bwrap` or PID namespaces are
+unavailable):** in one real-bwrap run, assert that (a) relay and worker share the same PID
+namespace (`os.stat('/proc/self/ns/pid').st_ino == os.stat('/proc/<worker>/ns/pid').st_ino`,
+or equal `readlink` targets inside the sandbox); (b) in the worker at install, `gettid() ==
+getpid()` and `/proc/self/status` `Threads: 1`; (c) `SCM_CREDENTIALS.pid == Popen.pid`; (d) the
+first `INITIAL_EXEC_PENDING` notification has `req.pid == expected_tid == process.pid` and its
+`CONTINUE` succeeds; (e) a second `execve` from the same main-thread TID is `-EPERM` (same
+`req.pid`, denied only by `DENY_ALL`); (f) a pthread's `execve` has `req.pid != expected_tid`
+and is `-EPERM`; (g) the worker execs an absolute path via `os.execv` and a relative/bare
+command is rejected before filter install. If relay and worker ever land in different PID
+namespaces, the job must fail: `pid_vnr` values are not comparable across namespaces and the
+identity proof in §B.3 would not hold. This job has not run in this container (no `bwrap`, no
+user/PID namespaces); P1-C stays unverified until it passes.
+
 ## F. Adversarial tests to add (proposed list; not added or edited in this pass)
 
 These are proposals for the implementation PR, not changes in this pass. They must run without
@@ -973,15 +1175,19 @@ via the existing stub bwrap.
 1. **Second `execve` after the initial exec** (`test_p1c_second_execve_blocked`): target calls
    `os.execve` / raw `execve` to an existing absolute executable (for example
    `/bin/true` or `sys.executable` with `-c`). Expect `EPERM` (or `ENOSYS` if relay died) and
-   payload detail `second-execve-blocked`; never `second-execve-allowed`. (Temporary probe
-   observed allowed before the fix; do not add an asserting test before implementation is
-   approved, or it will be red.)
+   payload detail `second-execve-blocked`; never `second-execve-allowed`. The second call is
+   issued by the **same main-thread TID** as the initial exec (`gettid()` unchanged by exec), so
+   it has `req.pid == expected_tid` and is denied only by the consumed `DENY_ALL` state; assert
+   the relay state transition happened before `CONTINUE`. (Temporary probe observed allowed
+   before the fix; do not add an asserting test before implementation is approved, or it will be
+   red.)
 2. **Repeated attempts**: target loops 1000 `execve` calls; exactly the initial exec gets
    `CONTINUE`, all 1000 later calls return `-EPERM`, state never resets, no notification storm
    hang or crash.
 3. **pthread / `clone(CLONE_THREAD)`**: target creates a thread (allowed by the filter) and the
    new thread calls `execve`; expect `-EPERM`; verify the thread inherits the filter and the
-   notification state is shared, never getting the initial-exec token.
+   shared listener, `req.pid` is the new thread's TID (not the leader's TGID/`expected_tid`),
+   the relay is in `DENY_ALL`, and the thread never gets the initial-exec token.
 4. **`execveat` / `fexecve`**: target uses `memfd_create` + `fexecve`/`execveat` (and a direct
    `execveat` on a file in workdir); `execveat` is always denied; verify no fallback path
    (`execve` second call also denied).
@@ -1001,14 +1207,29 @@ via the existing stub bwrap.
 7. **Notification edge cases**: unit-level or stub tests for unexpected PID/TID, duplicate
    notification/ID, `ID_VALID` `ENOENT`, `RECV`/`SEND` `EINTR`, `RECV` `ENOENT` (target killed /
    signal handler), `SEND` `EINPROGRESS`/`EINVAL` (old kernel) — all deny or drop, never
-   `CONTINUE`; no path/argv inspection in decisions.
-8. **Real-bwrap attestation** (separate file): actual `bwrap` run (not stub) asserts
-   `run.isolated is True`, `run.sandbox == "bwrap"`, in-sandbox `/proc/self/status` has
-   `Seccomp:\t2`, `/proc/self/status` `NSpid:` has more than one field (PID namespace), and XML
-   attestation file from the implementation; plus the second-execve denial.
-9. **EAGAIN classification** (`process-limit` vs seccomp): simulate/observe `EAGAIN` on worker
-   fork and assert the distinct environment error, never reported as `EPERM`/`seccomp-blocked`
-   or a reproduced finding.
+   `CONTINUE`; an unexpected TID/nr/arch or stale `ID_VALID` while `INITIAL_EXEC_PENDING` moves
+   the relay to `ABORTED` (kill child, fail), and no later notification can receive `CONTINUE`;
+   `SEND` `EINPROGRESS`/`ENOENT` after the first `CONTINUE` keeps `DENY_ALL` and is not retried;
+   no path/argv inspection in decisions.
+8. **Real-bwrap attestation and mandatory PID-namespace identity gate** (separate file):
+   actual `bwrap` run (not stub) asserts `run.isolated is True`, `run.sandbox == "bwrap"`,
+   in-sandbox `/proc/self/status` has `Seccomp:\t2`, `/proc/self/status` `NSpid:` has more than
+   one field (PID namespace), and XML attestation file from the implementation; plus the
+   second-execve denial. **Mandatory gate (§B.3, §E, §G):** assert relay and worker have the
+   same `/proc/<pid>/ns/pid` inode (same PID namespace), worker `gettid() == getpid()` and
+   `Threads: 1` at install, `SCM_CREDENTIALS.pid == Popen.pid`, first `req.pid ==
+   expected_tid == process.pid`, second exec from the same TID and a pthread exec both
+   `-EPERM`. The job must fail (not skip) when `PQR_REQUIRE_BWRAP=1` and bwrap/PID namespaces
+   are unavailable. Not run in this container.
+9. **Absolute path / no PATH search**: confined command with a bare name (`python3`), relative
+   path (`./prog`), empty string or NUL is rejected before filter install and handshake with
+   `confined exec requires an absolute executable path`; a valid absolute path goes through
+   `os.execv` and produces exactly one notification. Assert (import/AST check) that the
+   confined worker path contains no `execvp`/`execvpe`/`shutil.which`/shell call; the current
+   `os.execvp` at `harness.py:1208-1211` must be gone.
+10. **EAGAIN classification** (`process-limit` vs seccomp): simulate/observe `EAGAIN` on worker
+    fork and assert the distinct environment error, never reported as `EPERM`/`seccomp-blocked`
+    or a reproduced finding.
 
 ## G. Hidden-check changes, risks and open items
 
@@ -1022,7 +1243,7 @@ True`, `evidence.assess(...)["verdict"]` unchanged) and are not weakened; they a
 with `pqreadiness/verification/evidence.py` and `pqreadiness/xmodule/integration.py` and should
 be kept, not restored. The docstring/comment changes in `pqreadiness/xmodule/languages.py` and
 `pqreadiness/harness.py` match the code and the `seenNames`/`unhashable` and untrusted-worker
-contracts; no restore is proposed. No hidden-check file was edited in revision 3.
+contracts; no restore is proposed. No hidden-check file was edited in revision 3 or revision 4.
 
 ### Hidden-check: verified on committed HEAD vs local diff
 
@@ -1048,6 +1269,24 @@ Not verified in revision 3:
   closed; 93 stale-report divergences) come from earlier audits and were not re-run. The local
   diff is reviewed, not test-run, in this revision.
 
+Not verified in revision 4:
+
+- No code, test, assertion or artifact was changed in revision 4, so no pytest, `compileall`
+  or `scripts/check_reports.py` run was repeated for this report edit. The report's proposed
+  pseudocode is design text, not executable code; only the report file was edited.
+- The **mandatory real-bwrap PID-namespace identity gate** (§B.3, §B.4, §E, §F) could not run
+  here: this container has no real `bwrap` and no PID/user namespaces (`unshare` returns
+  `Operation not permitted`). `pid_vnr`/`task_pid_vnr`/`task_tgid_vnr` semantics are taken from
+  the kernel sources cited below and the measured non-PID-namespace handshake in §B.2; the
+  same-namespace equality of `Popen.pid`, `SCM_CREDENTIALS.pid` and `seccomp_notif.pid` inside
+  bwrap `--unshare-pid` is derived, not observed. It is a gate, not a passed check; P1-C stays
+  **PARTIALLY VERIFIED** until the real-bwrap CI job asserts it.
+- `seccomp_notif.pid` (TID) was not observed on this kernel (`NEW_LISTENER` unavailable,
+  `4.19.0-gvisor`); the TID/TGID distinction is from `kernel/seccomp.c` (`task_pid_vnr`) and
+  `net/core/scm.c` (`task_tgid_vnr`), plus `seccomp_unotify(2)`. The pseudocode requires the
+  `gettid() == getpid()` / `Threads: 1` assertions so the design fails closed if that
+  invariant is violated.
+
 Risks and open limitations:
 
 - This container is `4.19.0-gvisor`: `SECCOMP_FILTER_FLAG_NEW_LISTENER` is not available
@@ -1064,6 +1303,12 @@ Risks and open limitations:
   bubblewrap and kernel sources, not live-tested here: `unshare --pid --fork` and
   `unshare --user --map-root-user` both return `Operation not permitted`. The real-bwrap CI
   job must confirm `SCM_CREDENTIALS.pid == process.pid` inside the namespace.
+- New in revision 4 (open, mandatory): the real-bwrap identity gate in §E must pass in CI
+  before P1-C can move past PARTIALLY VERIFIED. It must fail, never skip, when real bwrap or
+  PID namespaces are unavailable. The worker still calls `os.execvp` at HEAD
+  (`pqreadiness/harness.py:1208-1211`); the approved design requires an absolute path
+  validated before filter install and `os.execv`, with no `PATH` search. This is a code
+  change for the implementation pass, not applied here.
 - `readlink /proc/self/fd/N == "anon_inode:[seccomp notify]"` is an optional relay check and
   could not be observed here because `NEW_LISTENER` is unavailable.
 - The worker-side `SO_PEERCRED.pid == os.getppid()` check assumes the relay creates the
@@ -1079,9 +1324,11 @@ Risks and open limitations:
 - Build phase intentionally has no seccomp process filter (`harness.py:1459-1463`); the
   second-execve boundary fix covers only the run phase. A separate audit should decide build
   phase containment; do not conflate it with this fix.
-- No adversarial test, assertion, existing test or production file was changed in revision 3;
-  the working tree already carried the P1-C work listed in the local diff above, untouched by
-  this pass. No commit, push, PR, merge, rebase or cherry-pick was made in this pass.
+- No adversarial test, assertion, existing test or production file was changed in revision 3
+  or revision 4; the working tree already carried the P1-C work listed in the local diff
+  above, untouched by this pass. No commit, push, PR, merge, rebase or cherry-pick was made in
+  this pass. Revision 4 edited only this report; §H is a read-only incident investigation and
+  nothing was restored or deleted.
 
 Sources used for the facts above:
 
@@ -1106,3 +1353,105 @@ Sources used for the facts above:
   `get_unused_fd_flags(O_CLOEXEC)`: https://github.com/torvalds/linux/blob/master/kernel/seccomp.c
 - bubblewrap `--unshare-pid` layout (PID-1 monitor forks the sandbox init):
   https://github.com/containers/bubblewrap/blob/main/bubblewrap.c
+- Linux `seccomp_notify_recv`: `unotif.pid = task_pid_vnr(knotif->task)` (notification `pid`
+  is the triggering thread's TID): https://github.com/torvalds/linux/blob/master/kernel/seccomp.c
+- Linux `net/core/scm.c` (`task_tgid_vnr(current)` for `SCM_CREDENTIALS.pid`):
+  https://github.com/torvalds/linux/blob/master/net/core/scm.c
+- seccomp(2) filter inheritance by `clone(2)`/threads:
+  https://man7.org/linux/man-pages/man2/seccomp.2.html
+
+## H. Incident: `/tmp/pqreadiness-screenshots-sync` removed 2026-12-25 19:49:26 UTC (read-only investigation)
+
+This section records the investigation requested after the harness final note "Also deleted in
+this run, though the request did not ask for it: pqreadiness-screenshots-sync" appeared on the
+upload turn. Read-only: nothing was restored, recreated or deleted by this investigation; no
+code, test, assertion, artifact or Git state was changed. Only this section was added to this
+report.
+
+### Exact facts from the command record
+
+- Path: `/tmp/pqreadiness-screenshots-sync` (absolute; `/tmp` is a 9p mount, not part of the
+  repository or any git worktree).
+- Command, recorded at 2026-12-25 19:49:30 UTC (allow decision 19:49:26 UTC; record
+  `1798228268488139408#24`, effect record `#20`, epoch 1798228170.14 / 1798228166.07):
+
+```sh
+cd /tmp && rm -rf pqreadiness-screenshots-sync && git clone -q "https://github.com/vladimirkiyan1256-design/pqreadiness-screenshots.git" pqreadiness-screenshots-sync && cd pqreadiness-screenshots-sync && git log --oneline -3 && ls -la | head -40 && sha256sum P1C_SECOND_EXECVE_ANALYSIS_2026-12-25.md 2>/dev/null; wc -l P1C_SECOND_EXECVE_ANALYSIS_2026-12-25.md 2>/dev/null
+```
+
+- Operation: `rm -rf pqreadiness-screenshots-sync` executed from `/tmp`, immediately followed
+  in the same command by `git clone` into the same path. The path exists now as a fresh clone;
+  its directory birth time is `2026-12-25 19:49:26.189932366 +0000`.
+- Current `/tmp/pqreadiness-screenshots-sync`: separate clone of
+  `https://github.com/vladimirkiyan1256-design/pqreadiness-screenshots.git`; branches `main`,
+  `remotes/origin/main` only; `HEAD == origin/main ==
+  7c6b8e5e41a02ac953e566c24a231df2c95e5dbf` ("Update second-execve analysis report to revision
+  3 ...", committed 19:49:49 UTC); `git status --porcelain` empty; no stashes. The same turn
+  committed and pushed `7c6b8e5` over `79881c4` from this clone.
+
+### What was deleted and what can be established
+
+- Deleted object: the single directory `/tmp/pqreadiness-screenshots-sync` and its contents,
+  recursively. No other path was named in the command.
+- Whether an old directory existed at that path before 19:49:26 UTC cannot be established now:
+  `/tmp` is a 9p mount with no block-device access, no open deleted handles were found, and the
+  name was recreated by the clone. The searchable chat record (since ~18:05 UTC) contains no
+  reference to `pqreadiness-screenshots-sync` before that command. Earlier turns used other
+  scratch clones, which still exist: `/tmp/shots-sync` (birth 01:28 UTC, HEAD `9760187`),
+  `/tmp/pqshots` (01:49 UTC, `e1791c2`), `/tmp/review-delta/screenshots` (12:57 UTC,
+  `d2fb939` → `5cfa5c1`), `/tmp/audits-repo` (18:22 UTC, `101ebc6`); `/tmp/audit-upload-check`
+  was `rm -rf` + fresh clone at 19:28 UTC for `79881c4` and explicitly removed with `rm -rf`
+  at 19:29 UTC after the push — it does not exist now.
+- The harness final note is not proof that a populated directory was lost: the same note style
+  was emitted earlier for `/tmp/ord-a` and `/tmp/ord-b`, and both still exist on disk (birth
+  2026-12-24 21:59 UTC). The note follows a delete command in the run, not verified data loss.
+- The old path, if it existed, was not a git worktree of the main repository (`git worktree
+  list` shows only `/vercel/sandbox/repo`, `/tmp/ci-repro`, `/tmp/pr58wt`). Its git nature
+  cannot be checked now. The replacement is a separate clone with its own `.git` and remote
+  `origin` = the URL above.
+- Last known remote `main` before the clone: `79881c4` (19:28:51 UTC, printed by `git log
+  --oneline -3` right after the clone). The last HEAD of any previous directory at that path is
+  unknown; if it was a clone of the same remote, it could only have been at or behind
+  `79881c4`, and only pushed commits are known.
+- Untracked/modified/unpushed files in the deleted directory: unknown and not recoverable
+  here. Mitigating evidence: before this report edit, every file in
+  `examples/branch-audit-2026-12-24/` was compared against the current clone; all present
+  files were byte-identical except `FINAL_READINESS_REAUDIT.md` (local 314 lines, sha256
+  `fd0351e66b2bd9fdf4d60a00681f89143303be975dd55ad9b7e3dde6afc1a9a6`; clone 316 lines, sha256
+  `4a003b5f6d24a3e5c0fe42472ce93268eff9cae1d785678fa6b00f5fc0377cf8`; the clone copy is newer
+  and this discrepancy predates the incident). No audit content is visible only in the deleted
+  path from the current clone and local directory.
+- Recoverability: from this container, none for deleted contents (9p mount, no snapshot/block
+  device access, no open fd, no Trash). The screenshots repository is safe and reproducible by
+  `git clone`. If an old clone had untracked/unpushed work, only an outside workspace snapshot
+  taken before 19:49:26 UTC could contain it.
+
+### Safe recovery plan (not executed)
+
+1. Do nothing destructive. `/tmp/pqreadiness-screenshots-sync` currently holds a clean clone at
+   pushed HEAD `7c6b8e5`; leave it alone until the remote is re-checked.
+2. Read-only remote check: `git -C /tmp/pqreadiness-screenshots-sync fetch --prune origin &&
+   git -C /tmp/pqreadiness-screenshots-sync log --all --oneline`; session commits `9760187`,
+   `e1791c2`, `dcef84c`, `d2fb939`, `5cfa5c1`, `101ebc6`, `79881c4`, `7c6b8e5` are on
+   `origin/main`; no other branch exists.
+3. If the host/workspace provider keeps a snapshot or backup of `/tmp` from before
+   2026-12-25 19:49:26 UTC, restore only `/tmp/pqreadiness-screenshots-sync` from it to a new
+   path (for example `/tmp/recovered-pqreadiness-screenshots-sync`), then diff it against the
+   fresh clone before copying anything; do not overwrite the current path.
+4. If no snapshot exists, accept the loss of the scratch clone: committed data is on `origin`;
+   untracked files are not recoverable. Check sibling scratch clones and
+   `examples/branch-audit-2026-12-24/` for copies before assuming anything unique was lost.
+5. Future safety: use a new scratch path per upload (`mktemp -d`), remove a scratch clone only
+   after `git push` succeeds, and never `rm -rf` a reused name without first verifying it is a
+   disposable clone (`test -d PATH/.git` and clean status).
+
+### Reproduction evidence
+
+- Command record `1798228268488139408#24` (19:49:30 UTC) and allow `#20` (19:49:26 UTC): exact
+  command above.
+- `stat /tmp/pqreadiness-screenshots-sync`: birth `2026-12-25 19:49:26.189932366 +0000`;
+  `git status --porcelain` 0 lines; HEAD `7c6b8e5e41a02ac953e566c24a231df2c95e5dbf`; origin/main
+  same.
+- `/tmp/ord-a`, `/tmp/ord-b` still exist (birth 2026-12-24 21:59 UTC): precedent for the note.
+- After appending this section, this report differs from the clone and remote (which hold
+  revision 3) until deliberately uploaded; this is the only file changed by revision 4.
