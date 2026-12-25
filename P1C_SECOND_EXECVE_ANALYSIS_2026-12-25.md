@@ -1,14 +1,15 @@
-# P1-C second-execve security analysis — updated 2026-12-25 (revision 7)
+# P1-C second-execve security analysis — updated 2026-12-25 (revision 8)
 
-Status: **P1-C PARTIALLY VERIFIED — design revision 7, not implemented; audit baseline
+Status: **P1-C PARTIALLY VERIFIED — design revision 8, not implemented; audit baseline
 HEAD `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`**. Do not merge B1–B6
 to `main`; P1A and P1B remain separate open security gates. Option 1 (seccomp `USER_NOTIF`)
 is approved as the architectural direction only; production implementation is **not**
-approved until an independent review accepts this revision. This revision changes no
-production code, tests, assertions, skips/xfails, reports, artifacts or Git state. Every
-code snippet below is design text marked NOT APPLIED. Hidden-check changes are analysed
-separately in `examples/branch-audit-2026-12-24/P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md`
-(table in §G).
+approved until an independent review accepts this revision. Revision 8 changes only
+this file: no production code, tests, assertions, skips/xfails, workflow, reports,
+artifacts, commits or Git state. Every code snippet below is design text marked NOT APPLIED.
+Hidden-check changes are analysed in `examples/branch-audit-2026-12-24/P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md`
+(table in §G); revision 8 adds the exact `pqreadiness/xmodule/languages.py` diff in
+§Revision 8 at the end of this file.
 
 **Audit baseline.** Every statement about existing code in this document is about HEAD
 `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` of `pqreadiness`. The unstaged working tree is not
@@ -942,7 +943,7 @@ Comparison of the proposed filter builder with the **actual HEAD filter**:
 | `fork`, `vfork` | allowed at HEAD | `SECCOMP_RET_ERRNO(EPERM)` |
 | `clone` | allowed at HEAD | allows only `CLONE_THREAD`, else `EPERM` |
 | `clone3` | allowed at HEAD | `ENOSYS` (`SECCOMP_RET_ERRNO(ENOSYS)`) |
-| `prlimit64` | pid 0, RLIMIT_CPU / RLIMIT_NPROC (lowering only), query (`new_limit == NULL`) allowed; other requests denied | identical rule (kept) |
+| `prlimit64` | pid 0 only (low word, `harness.py:833-834`); write (`new_limit != NULL`) allowed **only** for resource `RLIMIT_CPU` (`0`, `harness.py:835-836`); read-only query (`new_limit == NULL`, low and high words zero, `harness.py:837-840`) allowed for any resource; every other request denied. BPF checks the pointer only, never whether a value is lowered | identical rule: `PRLIMIT_WRITE_RESOURCES = (0,)`, query allowed for any resource, pid 0 only; no lowering check (see §B.6.0 rules and §Revision 8) |
 | `BLOCKED` list | x86_64 `(62, 101, 129, 200, 234, 297, 310, 311, 424)`; aarch64 `(117, 129, 130, 131, 138, 240, 270, 271, 424)` (`harness.py:786-789`) | identical `BLOCKED` tables and deny rule (kept) |
 | Default | `SECCOMP_RET_ALLOW` | `SECCOMP_RET_ALLOW` |
 
@@ -982,7 +983,7 @@ EXECVEAT_SYSCALL = {"x86_64": 322, "aarch64": 281}
 FORK_SYSCALL = {"x86_64": 57, "aarch64": None}
 VFORK_SYSCALL = {"x86_64": 58, "aarch64": None}
 CLONE_THREAD = 0x00010000
-PRLIMIT_WRITE_RESOURCES = (0, 6)  # RLIMIT_CPU, RLIMIT_NPROC (lowering only)
+PRLIMIT_WRITE_RESOURCES = (0,)    # RLIMIT_CPU only, exactly as HEAD harness.py:824,836; no lowering check
 
 PR_SET_NO_NEW_PRIVS = 38
 PR_GET_DUMPABLE = 3
@@ -1339,7 +1340,23 @@ def _build_process_filter(machine, deny_exec=False, notif_exec=False):
 ```
 
 Rules of the listing: arch check with deny on mismatch, x32/high-number deny, `prlimit64`
-limit (pid 0, RLIMIT_CPU/RLIMIT_NPROC lowering only, query allowed), `clone` allows only
+same policy as HEAD `_install_child_filter()` (`harness.py:823-842`): pid low word 0 only;
+a write (`new_limit != NULL`) is allowed only for resource 0 (`RLIMIT_CPU`); a read-only
+query (`new_limit == NULL`, both pointer words zero) is allowed for any resource; every
+other request (including `RLIMIT_NPROC` (6), `RLIMIT_AS` (9), `RLIMIT_NOFILE` (7),
+`RLIMIT_FSIZE` (1), `RLIMIT_CORE` (4)) is `DENY` (`EPERM`). The BPF program reads only the
+pointer word `args[2]`; it does **not** dereference `struct rlimit` and cannot check whether
+the requested limit is a lowering. That check is unnecessary because the kernel enforces
+the hard limit: `_apply_limits()` (`harness.py:1020-1034`, called by `_exec_worker` at
+`harness.py:1082` before the supervisor starts, while the filter is installed on the probe
+child later by `preexec_fn=_install_child_filter`, `harness.py:967`) sets soft == hard == value
+(`harness.py:1026`) or refuses to start when the existing hard limit exceeds the configured
+value (`harness.py:1027-1034`), with defaults from `_limits()` (`harness.py:1011-1018`,
+`RLIMIT_CPU` default 5 s) and the supervisor/probe environment (`harness.py:145-147, 695-700`).
+A target may lower `RLIMIT_CPU` (stricter, harmless) or set a value up to the inherited
+hard limit; raising above the hard limit is refused by the kernel (`EPERM`). The same
+HEAD comment states the intended policy (`harness.py:149-150`: "only allows RLIMIT_CPU").
+`clone` allows only
 `CLONE_THREAD` else `EPERM`, `clone3` → `ENOSYS`, `execveat` → `EPERM`, `fork`/`vfork` →
 `EPERM`, the `BLOCKED` syscalls deny, and `execve` is `SECCOMP_RET_USER_NOTIF` when
 `notif_exec=True` (or denied when `deny_exec=True`; the two flags are mutually exclusive).
@@ -2727,7 +2744,8 @@ asserted; no test may use `pytest.skip`/`xfail` when `PQR_REQUIRE_BWRAP=1`.
    the helper before the ioctl. `test_build_process_filter_notif_execve_returns_user_notif`:
    the builder with `notif_exec=True` pairs `BPF_JMP_JEQ_K` on `EXECVE_SYSCALL[machine]` with
    `BPF_RET_K`/`SECCOMP_RET_USER_NOTIF`; `execveat` stays `DENY`, `fork`/`vfork`/non-thread
-   `clone` stay `DENY`, `clone3` `ENOSYS`, `prlimit64` and `BLOCKED` entries unchanged.
+   `clone` stay `DENY`, `clone3` `ENOSYS`, `BLOCKED` entries unchanged; `prlimit64` is
+   pinned separately in item 12 (revision 8).
 9. **Relay dumpability and worker revalidation order (§B.4.1, §B.6.1)** —
    `test_relay_harden_sets_pr_set_dumpable_zero`: `_harden()` calls
    `prctl(PR_SET_DUMPABLE, 0)` and fails closed when the call fails (monkeypatched libc);
@@ -2773,6 +2791,50 @@ asserted; no test may use `pytest.skip`/`xfail` when `PQR_REQUIRE_BWRAP=1`.
    `test_exec_worker_notif_preserves_head_fd_commands`: under real bwrap, the notif worker
    still makes fd 3 the payload (`dup2(0, 3)` before stdin is redirected to `/dev/null`) and
    keeps HEAD's `_exec_worker` steps (`harness.py:1081-1101`) when not confined.
+12. **prlimit64 policy matches HEAD (revision 8, mandatory)** — the builder and the
+   installed filter must implement exactly HEAD `_install_child_filter()`
+   (`harness.py:823-842`): pid 0 only; write allowed only for resource 0 (`RLIMIT_CPU`);
+   read-only query allowed for any resource; every other request denied with `EPERM`.
+   Unit/adversarial tests (no real listener required):
+   - `test_build_process_filter_prlimit64_cpu_change_allowed`: `nr == PRLIMIT64[machine]`,
+     `args[0] == 0`, `args[1] == 0`, `args[2]` non-zero (`new_limit` pointer) → `ALLOW`;
+     also `args[2]` with only the high word non-zero → `ALLOW` (HEAD checks resource first).
+   - `test_build_process_filter_prlimit64_nproc_change_denied`: resource 6
+     (`RLIMIT_NPROC`), `args[0] == 0`, `args[2]` non-zero → `DENY` (`EPERM`). Parametrized
+     over every other resource in `{1: RLIMIT_FSIZE, 2: RLIMIT_DATA, 3: RLIMIT_STACK,
+     4: RLIMIT_CORE, 5: RLIMIT_RSS, 6: RLIMIT_NPROC, 7: RLIMIT_NOFILE, 8: RLIMIT_MEMLOCK,
+     9: RLIMIT_AS, 10: RLIMIT_LOCKS, 11: RLIMIT_SIGPENDING, 12: RLIMIT_MSGQUEUE,
+     13: RLIMIT_NICE, 14: RLIMIT_RTPRIO, 15: RLIMIT_RTTIME}` and both pointer words zero
+     → `ALLOW` (read-only query).
+   - `test_build_process_filter_prlimit64_query_allowed_for_any_resource`: a read-only query
+     (`args[2]` low == 0 and high == 0) is `ALLOW` for resource 0 and resource 6 and a
+     sample of other resources; this is the `getrlimit`/`prlimit(0, resource, NULL, ptr)`
+     path and does not change any limit.
+   - `test_build_process_filter_prlimit64_denies_nonzero_pid_and_high_word`: low word of
+     `args[0]` != 0 → `DENY`; for resource != 0, `args[2]` low == 0 but high != 0 → `DENY`
+     (not a NULL pointer).
+   - `test_build_process_filter_prlimit64_has_no_lowering_claim_or_check`: assert the
+     builder denies resource 6 writes regardless of what a lower/higher value would be
+     (the filter cannot inspect the `struct rlimit`), and that the only write resources
+     constant is `(0,)`; a positive control asserts the disassembly contains no memory
+     load from the `new_limit` pointer.
+   - `test_prlimit64_policy_matches_head_install_child_filter`: extract
+     `_install_child_filter()` from `git show HEAD:pqreadiness/harness.py` (or compare
+     against a committed copy of HEAD `harness.py:823-842`) and assert the same table:
+     allowed write resource set `{0}`, query allowed for every resource, pid 0 only.
+     If the comparison needs `git`, run it in the static checks (§F.3), not in the kernel
+     job.
+   - `test_installed_prlimit64_filter_enforces_head_policy` (adversarial, real kernel, no
+     listener): in a forked child first set known limits (for example `RLIMIT_CPU` soft/hard
+     `(100, 100)`, `RLIMIT_NPROC` `(64, 64)`), then install `_build_process_filter` (no
+     `NEW_LISTENER`; `deny_exec=False, notif_exec=False`), then call `prlimit64` directly:
+     lowering `RLIMIT_CPU` to `(50, 50)` succeeds; setting `RLIMIT_CPU` soft/hard above
+     the hard limit (`(200, 200)`) fails with `EPERM` (kernel hard-limit check, not
+     seccomp); changing `RLIMIT_NPROC` (resource 6), `RLIMIT_NOFILE` (7) and `RLIMIT_AS`
+     (9) fails with `EPERM` and `getrlimit` shows the old values; read-only query
+     (`new_limit == NULL`) for `RLIMIT_CPU`, `RLIMIT_NPROC` and `RLIMIT_AS` succeeds;
+     non-zero pid fails with `EPERM` from the filter. The test fails, never skips, when
+     seccomp filter installation is unavailable.
 
 ### F.2 Real-bwrap tests (`tests/test_p1c_real_bwrap.py`, mandatory, fail not skip)
 
@@ -2952,10 +3014,10 @@ Committed HEAD is `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`. `2c4fb51`, `76cd44
 
 | Item | File | Verified on committed HEAD | Verified only in the local diff |
 |---|---|---|---|
-| 1 | `pqreadiness/xmodule/languages.py` | The catchable-failure wording from `e470f59`: HEAD says Java/Kotlin emit the literal `unhashable` when a catchable digest operation fails and C/C++ also when hashing or buffer allocation fails. | The added docstring paragraph on `seenNames`, `duplicate-observation`, "a render failure or changed value cannot hide the duplicate", and typed `unhashable` in `observation_errors` (140 insertions / 18 deletions vs HEAD). This text exists only in the working tree. |
+| 1 | `pqreadiness/xmodule/languages.py` | The catchable-failure wording from `e470f59`: HEAD says Java/Kotlin emit the literal `unhashable` when a catchable digest operation fails and C/C++ also when hashing or buffer allocation fails. | The added docstring paragraph on `seenNames`, `duplicate-observation`, "a render failure or changed value cannot hide the duplicate", and typed `unhashable` in `observation_errors` (144 insertions / 19 deletions vs HEAD; exact diff in §Revision 8). This text exists only in the working tree. |
 | 2 | `tests/test_xmodule_integration.py` | Only change is `2c4fb51`; assertions at HEAD: `outcome == "inconclusive"`, `status == "needs-manual-review"`, `observations_verdict == "reproduced"` / `"not-reproduced"` preserved, `advisory is True`. | None: `git diff HEAD -- tests/test_xmodule_integration.py` is empty. |
 | 3 | `pqreadiness/harness.py` | `OBSERVATIONS_INTEGRITY = "untrusted-worker"` (`harness.py:72`), and the `finish_evidence` / `_parse_payload` / `_execute_probe` "untrusted testimony/data" wording from `76cd44c` and `2c4fb51`; filter/limit comments from `8d5dd00` and `e470f59`. | Nothing from the hidden-check items. The local diff (195 insertions / 71 deletions) is the P1-C relay/`--pqr-confine`/process-filter work; `git diff HEAD -- pqreadiness/harness.py` changes no `untrusted-worker` docstring. The separate hidden-check table says "and working tree" for `harness.py`; that part is not supported by the diff — item 3 is HEAD-verified only. |
-| 4 | `tests/test_languages.py` | Assertion changes from `76cd44c` plus the `advisory_outcome` helper from `196109c`. At HEAD: `test_generated_probe_runs_inside_real_sandbox` asserts `outcome == "inconclusive"`, `observations_trusted is False`, `observations_integrity == "untrusted-worker"`, `advisory is True`, protocol `pqreadiness-probe/2`, verdict `violation`; `test_changing_value_is_not_reproduced_inside_real_sandbox` asserts `outcome == "inconclusive"`, `status == "needs-manual-review"`, `advisory is True`, verdict `holds`. | 450 insertions, 0 deletions vs HEAD: new tests only (typed observation errors, `duplicate-observation`, `unhashable`); no existing assertion is removed or changed in the working tree. |
+| 4 | `tests/test_languages.py` | Assertion changes from `76cd44c` plus the `advisory_outcome` helper from `196109c`. At HEAD: `test_generated_probe_runs_inside_real_sandbox` asserts `outcome == "inconclusive"`, `observations_trusted is False`, `observations_integrity == "untrusted-worker"`, `advisory is True`, protocol `pqreadiness-probe/2`, verdict `violation`; `test_changing_value_is_not_reproduced_inside_real_sandbox` asserts `outcome == "inconclusive"`, `status == "needs-manual-review"`, `advisory is True`, verdict `holds`. | 451 insertions, 0 deletions vs HEAD: new tests only (typed observation errors, `duplicate-observation`, `unhashable`); no existing assertion is removed or changed in the working tree. |
 
 Not verified in revision 3:
 
@@ -3459,3 +3521,494 @@ cd /tmp && rm -rf pqreadiness-screenshots-sync && git clone -q "https://github.c
 - `/tmp/ord-a`, `/tmp/ord-b` still exist (birth 2026-12-24 21:59 UTC): precedent for the note.
 - After appending this section, this report differs from the clone and remote (which hold
   revision 3) until deliberately uploaded; this is the only file changed by revision 4.
+
+---
+
+## Revision 8: prlimit64 alignment and languages.py hidden-check audit (2026-12-25)
+
+Design-only revision: only `examples/branch-audit-2026-12-24/P1C_SECOND_EXECVE_ANALYSIS_2026-12-25.md` was edited in this pass. `HEAD` remains `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`. No production code, tests, workflow, report artifacts, commits, pushes, PRs or merges were made. The tracked files already modified before this pass (`git status --short`) were `.github/workflows/crypto-readiness.yml`, `.mlai/CONVENTIONS.md`, `pqreadiness/harness.py`, `pqreadiness/verification/evidence.py`, `pqreadiness/xmodule/graph.py`, `pqreadiness/xmodule/languages.py`, `tests/conftest.py`, `tests/test_languages.py`, `tests/test_python_supervisor.py`, `tests/test_xmodule_graph.py`, `tests/test_xmodule_integration.py`; untracked files also existed (including `tests/test_p1c_process_isolation.py`, `examples/branch-audit-2026-12-24/`, `examples/pqreadiness-out/`, `docs/`, `benchmark/`, `SP1_*`). They were left as found.
+
+### 8.1 Confirmed blocker fixed: `prlimit64` policy in the proposed filter
+
+Revision 7 got the `prlimit64` rule wrong in three places: §B.6.0's listing had `PRLIMIT_WRITE_RESOURCES = (0, 6)` with the comment "RLIMIT_CPU, RLIMIT_NPROC (lowering only)", the comparison table said "RLIMIT_CPU / RLIMIT_NPROC (lowering only)", and the rules paragraph repeated the same claim. That is not what HEAD does, and a filter that allowed writes to `RLIMIT_NPROC` would be a policy divergence from HEAD (the target could change the process-count limit that the harness deliberately sets to 64).
+
+HEAD `_install_child_filter()` (`harness.py:823-842`) is:
+
+```python
+    # pid 0 (the calling process; an explicit getpid() is denied like any
+    # other pid).  Changing a limit is allowed only for RLIMIT_CPU (0); a
+    # read-only query (new_limit == NULL) is allowed for any resource, so
+    # getrlimit() keeps working.
+    code = [Filter(0x20, 0, 0, 4),              # 0: load arch
+            Filter(0x15, 1, 0, native_arch),    # 1: native arch -> 3, else DENY (2)
+            Filter(0x06, 0, 0, DENY),           # 2
+            Filter(0x20, 0, 0, 0),              # 3: load nr
+            Filter(0x35, 9, 0, 0x40000000),     # 4: x32/high nr -> DENY (14)
+            Filter(0x15, 0, 10, prlimit),       # 5: other syscall -> blocked loop (16)
+            Filter(0x20, 0, 0, 16),             # 6: pid low
+            Filter(0x15, 0, 6, 0),              # 7: pid != 0 -> DENY (14)
+            Filter(0x20, 0, 0, 24),             # 8: resource low
+            Filter(0x15, 5, 0, 0),              # 9: RLIMIT_CPU -> ALLOW (15)
+            Filter(0x20, 0, 0, 32),             # 10: new_limit low
+            Filter(0x15, 0, 2, 0),              # 11: new_limit low != 0 -> DENY (14)
+            Filter(0x20, 0, 0, 36),             # 12: new_limit high
+            Filter(0x15, 1, 0, 0),              # 13: new_limit high == 0 -> ALLOW (15)
+            Filter(0x06, 0, 0, DENY),           # 14
+            Filter(0x06, 0, 0, ALLOW)]          # 15
+```
+
+The exact HEAD policy is therefore:
+
+- pid low 32 bits must be 0 (`harness.py:833-834`);
+- `resource == 0` (`RLIMIT_CPU`) is allowed unconditionally (`harness.py:835-836`), so a CPU limit write is allowed;
+- for every other resource, a read-only query is allowed only when both the low and high words of `new_limit` are 0 (`harness.py:837-840`), which is `new_limit == NULL` in `prlimit64(0, resource, NULL, old)`;
+- every other `prlimit64` call is `DENY` (`EPERM`), in particular every write to `RLIMIT_NPROC` (6) and all other resources;
+- there is **no lowering check**: the BPF program reads only the pointer values (`new_limit` low/high words at `seccomp_data.args[2]`). It cannot dereference the `struct rlimit` and HEAD does not claim to check whether a value is lowered. The comment at `harness.py:824-826` states the actual rule.
+
+The ceiling is enforced by the kernel hard limit, not by the filter. `_apply_limits()` (`harness.py:1020-1034`, called by `_exec_worker` at `harness.py:1082` before the supervisor starts) calls `setrlimit` with `(value, value)` (`harness.py:1026`), or, if that raises, verifies the existing soft and hard limits are finite and not above the configured value and raises otherwise (`harness.py:1027-1034`). Defaults come from `_limits()` (`harness.py:1011-1018`: `RLIMIT_CPU` default 5 s; probe environment around `harness.py:145-147, 695-700`). The child filter is installed later on the probe child by `preexec_fn=_install_child_filter` (`harness.py:967`), after the launcher and supervisor have already inherited those limits. A target may lower `RLIMIT_CPU` (stricter, harmless) or set a value up to the inherited hard limit; the kernel refuses raising above the hard limit (`EPERM`). This matches the HEAD comment at `harness.py:149-150` ("The supervisor child filter only allows RLIMIT_CPU; the launcher has already applied the other limits before exec").
+
+Revision 8 changes in this file:
+
+- §B.6.0 comparison table row `prlimit64` now states the exact HEAD rule (pid low word 0; write only `RLIMIT_CPU`; query any resource when both pointer words are zero; no lowering check) and the proposed rule as identical;
+- §B.6.0 constants block now has `PRLIMIT_WRITE_RESOURCES = (0,)` (RLIMIT_CPU only), replacing `(0, 6)`;
+- §B.6.0 rules paragraph now states the same rule, why BPF cannot check lowering, and the hard-limit role with exact HEAD lines;
+- §F.1 new mandatory item 12 specifies unit/adversarial tests for the policy and the HEAD comparison;
+- the rest of revision 7 (USER_NOTIF design, handshake, FD cleanup, aarch64 fail-closed, x86_64 policy, etc.) is unchanged.
+
+Comparison of the corrected `prlimit64` rule with HEAD:
+
+| Request (`pid` low word, `resource`, `new_limit` low/high) | HEAD `_install_child_filter()` | Proposed `_build_process_filter()` | Verdict |
+|---|---|---|---|
+| pid != 0 (any resource) | `DENY` (`harness.py:833-834`) | `DENY` (same pid check at args[0] low) | match |
+| pid 0, resource 0, `new_limit` pointer non-zero | `ALLOW` (`harness.py:835-836`) | `ALLOW` (`PRLIMIT_WRITE_RESOURCES = (0,)`) | match |
+| pid 0, resource 6 (`RLIMIT_NPROC`), pointer non-zero | `DENY` (`harness.py:835` fails, low != 0) | `DENY` | match (revision 7 was wrong) |
+| pid 0, resource != 0, pointer low != 0 | `DENY` (`harness.py:837-838`) | `DENY` | match |
+| pid 0, resource != 0, pointer low == 0, high == 0 | `ALLOW` (`harness.py:839-840`) | `ALLOW` (query) | match |
+| pid 0, resource != 0, pointer low == 0, high != 0 | `DENY` (`harness.py:840`, jump not taken → 14) | `DENY` | match |
+| pid 0, resource 0, any pointer (including high != 0) | `ALLOW` (resource checked first at `harness.py:836`) | `ALLOW` `(0,)` loop emits `JEQ resource` → `allow` before pointer load | match |
+| lowering vs raising | not inspected by BPF; hard limit blocks raising above hard (`_apply_limits`) | same; no lowering claim | match |
+
+Revision 8 does not claim that absence of a lowering check is a weakness: because the hard limit is set to the configured value (or verified not to exceed it) before the untrusted probe starts, the kernel is the ceiling for every resource, and `RLIMIT_NPROC` and other resources cannot be written at all by the target.
+
+### 8.2 `pqreadiness/xmodule/languages.py` hidden-check change: exact diff vs HEAD
+
+Working tree `pqreadiness/xmodule/languages.py` blob is `14b73198fc0c9ae92d5cd8b5a77a95ae2fe89b23`; HEAD `4e6d37f` blob is `1dacdec`. `git diff HEAD -- pqreadiness/xmodule/languages.py` is 307 lines, sha256 `588a166193b7daaa0a5a7f9ad060b8de2d8bc2acd2811635e4c87a7687444704`, 144 insertions / 19 deletions. This is the exact diff as it exists in the working tree during this audit (not applied by revision 8):
+
+```diff
+diff --git a/pqreadiness/xmodule/languages.py b/pqreadiness/xmodule/languages.py
+index 1dacdec..14b7319 100644
+--- a/pqreadiness/xmodule/languages.py
++++ b/pqreadiness/xmodule/languages.py
+@@ -11,12 +11,27 @@ Observation digests are SHA-256 (64 hex chars) over a domain-separated language
+ value representation (Go ``%#v``, Java ``String.valueOf``/``Arrays``, Kotlin
+ ``toString``/``java.util.Arrays``, C# ``Convert.ToString`` with recursive
+ arrays, JS ``JSON.stringify`` with ``String`` fallback, Rust ``{:?}``, raw bytes
+-for C/C++). Java and Kotlin emit the literal ``unhashable`` when a catchable
+-digest operation fails; C/C++ also when hashing or buffer allocation fails.  Property
++for C/C++). Java and Kotlin record each observation name in a per-call set,
++cleared in ``reset()``, before rendering or hashing its value: a repeated name,
++including one whose first render threw, is omitted from observations and
++recorded in the call's ``observation_errors`` map as ``duplicate-observation``.
++A render failure or changed value cannot hide the duplicate or cause a later
++value to be accepted as the observation.  A catchable digest-operation failure
++is reported there as ``unhashable`` (never as an observation value); C/C++
++also do when hashing or
++buffer allocation fails.  Render/``toString`` failures are not typed observation
++errors.
++``unhashable`` is an observation failure, not an observed value: ``evidence.assess``
++rejects it as an observation value and treats an ``observation_errors`` entry for
++a mandatory observation as ``insufficient`` (inconclusive), never as a violation
++or a held property.  Property
+ probes emit typed observations under protocol ``pqreadiness-probe/2`` with inputs,
+ target, property and per-call observations; the verification engine evaluates the
+ property and derives ``reproduced``/``not-reproduced`` from them, so the probe's own
+-outcome text is never trusted.  Digest collisions are computationally infeasible
++outcome text is never trusted.  Worker observations are untrusted testimony: the
++probe-level verdict is exposed only as the advisory ``observations_verdict``, and
++the record outcome stays ``inconclusive`` unless a trusted oracle verifies the
++provenance.  Digest collisions are computationally infeasible
+ under normal assumptions about SHA-256; the digest avoids including raw observed
+ values in reports, but it does not guarantee that low-entropy values cannot be inferred.
+ 
+@@ -627,6 +642,9 @@ public class __PqrProbe {
+     public static final String TARGET_NAME = __PQR_TARGET_NAME__;
+     public static final List<String[]> current = new ArrayList<>();
+     public static final List<List<String[]>> calls = new ArrayList<>();
++    public static final List<String> duplicates = new ArrayList<>();
++    public static final Set<String> seenNames = new LinkedHashSet<>();
++    public static final List<List<String>> callDuplicates = new ArrayList<>();
+     public static boolean started = false;
+     public static boolean reached = false;
+     public static String error = "";
+@@ -660,16 +678,22 @@ public class __PqrProbe {
+ 
+     public static void observe(String name, Object value) {
+         reached = true;
+-        String[] pair = new String[]{name, sha256(render(value))};
+-        for (String[] item : current) {
+-            if (item[0].equals(pair[0]) && item[1].equals(pair[1])) return;
++        if (!seenNames.add(name)) {
++            if (!duplicates.contains(name)) duplicates.add(name);
++            return;
+         }
+-        current.add(pair);
++        String digest = sha256(render(value));
++        current.add(new String[]{name, digest});
+     }
+ 
+     public static void reset() {
+-        if (started) calls.add(new ArrayList<>(current));
++        if (started) {
++            calls.add(new ArrayList<>(current));
++            callDuplicates.add(new ArrayList<>(duplicates));
++        }
+         current.clear();
++        duplicates.clear();
++        seenNames.clear();
+         started = true;
+     }
+ 
+@@ -686,7 +710,11 @@ public class __PqrProbe {
+     }
+ 
+     public static void write() {
+-        if (started) { calls.add(new ArrayList<>(current)); started = false; }
++        if (started) {
++            calls.add(new ArrayList<>(current));
++            callDuplicates.add(new ArrayList<>(duplicates));
++            started = false;
++        }
+         String outcome = "ok", detail = "";
+         if (!reached && !error.isEmpty()) { outcome = "error"; detail = error; }
+         else if (!reached) { outcome = "not-reached"; }
+@@ -707,14 +735,32 @@ public class __PqrProbe {
+         for (int i = 0; i < calls.size(); i++) {
+             if (i > 0) json.append(',');
+             json.append("{\\"inputs\\":{\\"call\\":").append(i).append("},\\"observations\\":{");
++            Set<String> dup = i < callDuplicates.size()
++                ? new LinkedHashSet<>(callDuplicates.get(i)) : new LinkedHashSet<>();
+             Map<String, String> seen = new LinkedHashMap<>();
+             for (String[] pair : calls.get(i)) seen.putIfAbsent(pair[0], pair[1]);
+             int j = 0;
+             for (Map.Entry<String, String> item : seen.entrySet()) {
++                if (dup.contains(item.getKey())) continue;
++                if (item.getValue().equals("unhashable")) continue;
+                 if (j++ > 0) json.append(',');
+                 json.append("\\"").append(escape(item.getKey())).append("\\":\\"")
+                     .append(escape(item.getValue())).append("\\"");
+             }
++            json.append("},\\"observation_errors\\":{");
++            int k = 0;
++            for (String name : dup) {
++                if (k++ > 0) json.append(',');
++                json.append("\\"").append(escape(name))
++                    .append("\\":\\"duplicate-observation\\"");
++            }
++            for (Map.Entry<String, String> item : seen.entrySet()) {
++                if (dup.contains(item.getKey())) continue;
++                if (!item.getValue().equals("unhashable")) continue;
++                if (k++ > 0) json.append(',');
++                json.append("\\"").append(escape(item.getKey()))
++                    .append("\\":\\"unhashable\\"");
++            }
+             json.append("}}");
+         }
+         json.append("]}");
+@@ -1031,6 +1077,9 @@ import java.lang.reflect.*
+ object __PqrProbe {
+     val current = ArrayList<Array<String>>()
+     val calls = ArrayList<ArrayList<Array<String>>>()
++    val duplicates = ArrayList<String>()
++    val seenNames = LinkedHashSet<String>()
++    val callDuplicates = ArrayList<ArrayList<String>>()
+     var started = false
+     var reached = false
+     var error = ""
+@@ -1063,16 +1112,22 @@ object __PqrProbe {
+ 
+     fun observe(name: String, value: Any?) {
+         reached = true
+-        val pair = arrayOf(name, sha256(render(value)))
+-        for (item in current) {
+-            if (item[0] == pair[0] && item[1] == pair[1]) return
++        if (!seenNames.add(name)) {
++            if (name !in duplicates) duplicates.add(name)
++            return
+         }
+-        current.add(pair)
++        val digest = sha256(render(value))
++        current.add(arrayOf(name, digest))
+     }
+ 
+     fun reset() {
+-        if (started) calls.add(ArrayList(current))
++        if (started) {
++            calls.add(ArrayList(current))
++            callDuplicates.add(ArrayList(duplicates))
++        }
+         current.clear()
++        duplicates.clear()
++        seenNames.clear()
+         started = true
+     }
+ 
+@@ -1091,7 +1146,11 @@ object __PqrProbe {
+     }
+ 
+     fun write() {
+-        if (started) { calls.add(ArrayList(current)); started = false }
++        if (started) {
++            calls.add(ArrayList(current))
++            callDuplicates.add(ArrayList(duplicates))
++            started = false
++        }
+         var outcome = "ok"
+         var detail = ""
+         if (!reached && error.isNotEmpty()) { outcome = "error"; detail = error }
+@@ -1111,11 +1170,30 @@ object __PqrProbe {
+                 if (i > 0) json.append(',')
+                 json.append("{\"inputs\":{\"call\":").append(i).append("},\"observations\":{")
+                 val call = calls[i]
++                val dup = if (i < callDuplicates.size) callDuplicates[i] else ArrayList<String>()
++                var firstObs = true
+                 for (j in call.indices) {
+-                    if (j > 0) json.append(',')
++                    if (call[j][0] in dup) continue
++                    if (call[j][1] == "unhashable") continue
++                    if (!firstObs) json.append(',')
++                    firstObs = false
+                     json.append("\"").append(escape(call[j][0]))
+                         .append("\":\"").append(escape(call[j][1])).append("\"")
+                 }
++                json.append("},\"observation_errors\":{")
++                var firstErr = true
++                for (name in dup) {
++                    if (!firstErr) json.append(',')
++                    firstErr = false
++                    json.append("\"").append(escape(name)).append("\":\"duplicate-observation\"")
++                }
++                for (j in call.indices) {
++                    if (call[j][0] in dup) continue
++                    if (call[j][1] != "unhashable") continue
++                    if (!firstErr) json.append(',')
++                    firstErr = false
++                    json.append("\"").append(escape(call[j][0])).append("\":\"unhashable\"")
++                }
+                 json.append("}}")
+             }
+             json.append("]}")
+@@ -1549,10 +1627,14 @@ static int __pqr_call_count = 0;
+ static int __pqr_call_len[__PQR_MAX_CALLS];
+ static char __pqr_call_digest[__PQR_MAX_CALLS][__PQR_MAX_PAIRS][65];
+ static char __pqr_call_name[__PQR_MAX_CALLS][__PQR_MAX_PAIRS][__PQR_NAME_LEN];
++static int __pqr_call_dup_len[__PQR_MAX_CALLS];
++static char __pqr_call_dup_name[__PQR_MAX_CALLS][__PQR_MAX_PAIRS][__PQR_NAME_LEN];
+ 
+ static int __pqr_current_len = 0;
+ static char __pqr_current_digest[__PQR_MAX_PAIRS][65];
+ static char __pqr_current_name[__PQR_MAX_PAIRS][__PQR_NAME_LEN];
++static int __pqr_current_dup_len = 0;
++static char __pqr_current_dup_name[__PQR_MAX_PAIRS][__PQR_NAME_LEN];
+ 
+ static void __pqr_sha_block(const unsigned char *p, unsigned int *h) {
+     static const unsigned int k[64] = {
+@@ -1632,8 +1714,21 @@ static void __pqr_observe(const char *name, const void *value, unsigned long lon
+         free(buf);
+     }
+     for (int i = 0; i < __pqr_current_len; i++) {
+-        if (strncmp(__pqr_current_name[i], name, __PQR_NAME_LEN - 1) == 0
+-                && strcmp(__pqr_current_digest[i], digest) == 0) return;
++        if (strncmp(__pqr_current_name[i], name, __PQR_NAME_LEN - 1) == 0) {
++            int known = 0;
++            for (int k = 0; k < __pqr_current_dup_len; k++) {
++                if (strncmp(__pqr_current_dup_name[k], name, __PQR_NAME_LEN - 1) == 0) {
++                    known = 1;
++                    break;
++                }
++            }
++            if (!known && __pqr_current_dup_len < __PQR_MAX_PAIRS) {
++                snprintf(__pqr_current_dup_name[__pqr_current_dup_len], __PQR_NAME_LEN,
++                         "%s", name);
++                __pqr_current_dup_len++;
++            }
++            return;
++        }
+     }
+     if (__pqr_current_len < __PQR_MAX_PAIRS) {
+         snprintf(__pqr_current_name[__pqr_current_len], __PQR_NAME_LEN, "%s", name);
+@@ -1642,6 +1737,13 @@ static void __pqr_observe(const char *name, const void *value, unsigned long lon
+     }
+ }
+ 
++static int __pqr_call_duplicate(int call, const char *name) {
++    for (int d = 0; d < __pqr_call_dup_len[call]; d++) {
++        if (strncmp(__pqr_call_dup_name[call][d], name, __PQR_NAME_LEN - 1) == 0) return 1;
++    }
++    return 0;
++}
++
+ static void __pqr_mark_inconclusive(const char *name, const char *reason) {
+     __pqr_reached = 1;
+     if (!__pqr_inconclusive[0]) {
+@@ -1690,11 +1792,27 @@ static void __pqr_finish(void) {
+         for (int i = 0; i < __pqr_call_count; i++) {
+             if (i) fputc(',', file);
+             fprintf(file, "{\\"inputs\\":{\\"call\\":%d},\\"observations\\":{", i);
++            int obs = 0;
+             for (int j = 0; j < __pqr_call_len[i]; j++) {
+-                if (j) fputc(',', file);
++                if (__pqr_call_duplicate(i, __pqr_call_name[i][j])) continue;
++                if (strcmp(__pqr_call_digest[i][j], "unhashable") == 0) continue;
++                if (obs++) fputc(',', file);
+                 fprintf(file, "\\"%s\\":\\"%s\\"",
+                         __pqr_call_name[i][j], __pqr_call_digest[i][j]);
+             }
++            fputs("},\\"observation_errors\\":{", file);
++            int err = 0;
++            for (int d = 0; d < __pqr_call_dup_len[i]; d++) {
++                if (err++) fputc(',', file);
++                fprintf(file, "\\"%s\\":\\"duplicate-observation\\"",
++                        __pqr_call_dup_name[i][d]);
++            }
++            for (int j = 0; j < __pqr_call_len[i]; j++) {
++                if (__pqr_call_duplicate(i, __pqr_call_name[i][j])) continue;
++                if (strcmp(__pqr_call_digest[i][j], "unhashable") != 0) continue;
++                if (err++) fputc(',', file);
++                fprintf(file, "\\"%s\\":\\"unhashable\\"", __pqr_call_name[i][j]);
++            }
+             fputs("}}", file);
+         }
+         fputs("]}\\n", file);
+@@ -1727,15 +1845,22 @@ int main(void) {
+     fcntl(3, F_SETFD, FD_CLOEXEC);
+     for (int i = 0; i < CALL_COUNT; i++) {
+         __pqr_current_len = 0;
++        __pqr_current_dup_len = 0;
+         CALL_LINE;
+         if (__pqr_call_count < __PQR_MAX_CALLS) {
+             int n = __pqr_current_len;
++            int dn = __pqr_current_dup_len;
+             __pqr_call_len[__pqr_call_count] = n;
++            __pqr_call_dup_len[__pqr_call_count] = dn;
+             for (int j = 0; j < n; j++) {
+                 memcpy(__pqr_call_digest[__pqr_call_count][j], __pqr_current_digest[j], 65);
+                 memcpy(__pqr_call_name[__pqr_call_count][j], __pqr_current_name[j],
+                        __PQR_NAME_LEN);
+             }
++            for (int j = 0; j < dn; j++) {
++                memcpy(__pqr_call_dup_name[__pqr_call_count][j], __pqr_current_dup_name[j],
++                       __PQR_NAME_LEN);
++            }
+             __pqr_call_count++;
+         }
+     }
+```
+
+`tests/test_languages.py` (working tree blob `79b3745682d3772c1ffad598d8962eb9cea395b4`, HEAD blob `f99376c`) adds 451 lines / 0 deletions: 18 new test functions, no existing assertion removed or weakened. New tests by line:
+
+| Line | Test function | Purpose |
+|---|---|---|
+| 282 | `test_unhashable_observations_in_both_calls_are_inconclusive` | C and C++ unhashable observation errors → `insufficient`, not reproduced |
+| 291 | `test_unhashable_observation_in_one_of_two_calls_is_inconclusive` | parametrized call 0/1; any unhashable mandatory observation → `insufficient` |
+| 301 | `test_unhashable_observations_never_hold_or_violate_other_properties` | typed observation errors cannot produce `holds`/`violation` |
+| 328 | `test_identical_sha256_digests_are_still_a_violation` | positive control: real digests still work |
+| 401 | `test_observation_error_in_mandatory_field_is_inconclusive` | typed error on mandatory property/variable → `insufficient` |
+| 417 | `test_observation_error_in_one_of_two_calls_with_other_real_digest_is_inconclusive` | error in one call, real digest in the other |
+| 428 | `test_observation_error_beats_identical_real_digests` | error cannot be hidden by matching digests |
+| 436 | `test_reserved_unhashable_value_is_rejected_by_contract` | literal `"unhashable"` is not a valid observation value |
+| 458 | `test_forged_or_malformed_error_status_is_rejected` | unknown/malformed error codes rejected |
+| 467 | `test_non_mapping_observation_errors_is_rejected` | non-dict `observation_errors` rejected |
+| 475 | `test_same_name_with_value_and_error_is_rejected` | same name cannot carry value and error |
+| 484 | `test_real_sha256_digests_remain_valid_with_typed_errors_supported` | positive control |
+| 496 | `test_observation_error_on_unknown_name_is_rejected` | error key must be a known observation name |
+| 505 | `test_observation_error_on_known_but_non_mandatory_name_is_rejected` | error key must be a mandatory observation |
+| 514 | `test_observation_error_on_mandatory_output_is_inconclusive` | mandatory `output` error → `insufficient` |
+| 530 | `test_duplicate_observation_error_is_inconclusive` | `duplicate-observation` → `insufficient` |
+| 848 | `test_duplicate_observation_name_is_reported_as_error` | C, C++, Java duplicate name (`_DUPLICATE_SOURCES` line 835); Kotlin case exists but skipped locally |
+| 989 | `test_duplicate_name_is_registered_before_render_and_hash` | Java/Kotlin scenarios (`_DUPLICATE_BEFORE_RENDER_SOURCES` line 865): `duplicate-precedes-render` (Java 867, Kotlin 929), `render-throws-on-repeat` (Java 882, Kotlin 942), `first-digest-fails` (Java 898, Kotlin 956), each with repeats 0/1 |
+
+### 8.3 languages.py behavior analysis (first render/hash failure, duplicate, unhashable)
+
+Per-language implementation in the working tree:
+
+| Language | Duplicate tracking | First failure order | Typed error output |
+|---|---|---|---|
+| Java | `seenNames` (`LinkedHashSet`, `languages.py:646`), `duplicates` (`:645`), `callDuplicates` (`:647`); `observe()` (`:679-687`) calls `seenNames.add(name)` (`:681`) before `sha256(render(value))` (`:685`); repeated name goes to `duplicates` and returns without rendering (`:682-683`) | first render throwing leaves name in `seenNames`; first `sha256` failure returns `"unhashable"` and name is in `seenNames`; repetition finds it | `write()` emits `observation_errors` (`:750`), `duplicate-observation` (`:752-756`), and `unhashable` for non-duplicate names (`:757-763`); duplicate name is skipped in observations (`:744`) |
+| Kotlin | `seenNames`/`duplicates`/`callDuplicates` (`languages.py:1080-1082`), `observe()` (`:1113-1121`) same order (`seenNames.add` at `:1115`, `render` at `:1119`); `reset()` clears both (`:1123-1132`) | same | `write()` (`:1148`) skips duplicate/unhashable in observations (`:1176-1177`) and emits `observation_errors` (`:1183`), `duplicate-observation` (`:1185-1189`), `unhashable` (`:1190-1196`) |
+| C and C++ (shared `_C_RUNTIME`) | `__pqr_current_name` + `__pqr_current_dup_name` (`languages.py:1630-1636`); `__pqr_observe()` (`:1703-1738`) computes digest (`:1707-1715`), then finds repeated name and records duplicate (`:1716-1732`); duplicate is per call (`__pqr_call_dup_name`, `:1630-1631`; copy to call arrays `:1860-1863`) | no render exceptions in C/C++; if buffer allocation/hash fails, `digest` is `"unhashable"` (`:1708`) and the name is still registered in `__pqr_current_name` (`:1733-1737`), so a later same-name observation is a duplicate | `__pqr_finish()` (`:1792-1817`) skips duplicate names in observations (`:1797-1798`), emits `observation_errors` (`:1803`), `duplicate-observation` (`:1805-1809`) then `unhashable` for non-duplicate names (`:1810-1815`) |
+
+Scenario check: first attempt at a name throws during render or fails hashing, later attempt uses the same name.
+
+- Java: `seenNames.add(name)` runs at `:681` before `render(value)` is evaluated at `:685`. A `toString()` exception therefore leaves `name` in `seenNames`; a later `observe(name, value)` returns at `:682-683` after adding `name` to `duplicates`, and the emitted call has `observation_errors: {"iv": "duplicate-observation"}` and no observation value. `sha256()` catches digest exceptions and returns `"unhashable"` (HEAD/working tree Java `sha256`), so a digest failure does not throw; the name is already in `seenNames`, the first attempt is stored as `(name, "unhashable")`, and a later same-name call records `duplicate-observation`. In `write()` the duplicate name is skipped in observations (`:744`), and its `unhashable` status is suppressed (`:758`) because the duplicate error is emitted instead (`:752-756`).
+- Kotlin: same structure (`:1113-1121`); `seenNames.add` precedes `render(value)`. The Kotlin tests exist but are skipped in this environment (no `kotlinc`), so Kotlin runtime behavior is **not verified here**; verified by Java (same algorithm) and code reading.
+- C/C++: `__pqr_observe()` never throws; a failure to allocate the hash buffer yields `digest = "unhashable"` (`:1708`) and the name is still stored in `__pqr_current_name` with that digest (`:1733-1737`), so a subsequent observation with the same name hits the name check (`:1716-1717`) and records `duplicate-observation` (`:1725-1730`). Null-pointer observations call `__pqr_mark_inconclusive` (`languages.py:1747-1756`), so the probe outcome is `inconclusive` and later values cannot make it conclusive. There is no test that injects a `malloc` failure into the C runtime; that path is verified by reading the code only.
+- `evidence.assess()` cross-check: `OBSERVATION_ERROR_CODES = {UNHASHABLE, DUPLICATE_OBSERVATION}` (`pqreadiness/verification/evidence.py:68-70`); an error status outside the allowlist is rejected (`:195`), an error key must be a mandatory observation name (`:207-220`), and any observation error on a mandatory observation or variable produces `verdict == "insufficient"`, never `holds` or `violation` (`:349-358` and tests 401, 417, 428, 514, 530). The protocol docstring (`pqreadiness/xmodule/languages.py:11-27`) matches this: a duplicate name is recorded as `duplicate-observation`, no value for that name is emitted, and a render/hash failure cannot hide the duplicate or let a later value be accepted.
+
+Is this bending behavior to a hidden check? No. The protocol requires one unambiguous value per mandatory observation name per call; if the same name occurs twice (different value, or once after a failed render/hash), either emitting both or keeping the first silently would let the probe present a value that was not uniquely observed. Recording `duplicate-observation` is the fail-closed behavior consistent with `evidence.assess()` and with the existing `unhashable` contract. The only behavioral change from HEAD is that HEAD's Java/Kotlin `observe()` deduplicated only on `(name, digest)` pairs and did not emit duplicate names/errors; the working tree records every repeated name as `duplicate-observation` before rendering/hashing, while keeping the first attempt's name registered even when it failed. No assertion was weakened: `tests/test_languages.py` only adds 18 new tests (451 insertions, 0 deletions vs HEAD).
+
+### 8.4 Checks actually run in this revision
+
+Only read-only/test commands; no files other than this report were changed by this pass.
+
+| Command | Result |
+|---|---|
+| `PYTHONDONTWRITEBYTECODE=1 timeout 120 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_languages.py -k 'duplicate'` (clean rerun with `set -o pipefail`) | `12 passed, 9 skipped, 211 deselected in 14.01s`, exit 0; skips: `toolchain for kotlin is unavailable (compiler/runtime missing or smoke test failed)` |
+| `PYTHONDONTWRITEBYTECODE=1 timeout 120 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_languages.py -k 'observation_error or unhashable'` | `24 passed, 208 deselected in 1.66s`, exit 0 |
+| Combined earlier run `-k 'duplicate or observation_error or unhashable'` | `35 passed, 9 skipped, 188 deselected` (the two clean runs above overlap in `test_duplicate_observation_error_is_inconclusive`; no Kotlin test executed in any run) |
+| `git diff HEAD --numstat -- pqreadiness/xmodule/languages.py tests/test_languages.py pqreadiness/harness.py tests/test_p1c_process_isolation.py` | `144 19 languages.py`; `451 0 tests/test_languages.py`; `197 72 harness.py`; `tests/test_p1c_process_isolation.py` produced no output because it is untracked (absent from HEAD, `git status --short` shows `?? tests/test_p1c_process_isolation.py`) |
+| `git diff HEAD -- pqreadiness/xmodule/languages.py` | 307 lines, sha256 `588a166193b7daaa0a5a7f9ad060b8de2d8bc2acd2811635e4c87a7687444704`; embedded verbatim in §8.2 |
+
+Not run in this revision: the full pytest suite, compileall, CI, real bwrap, or kernel `USER_NOTIF` execution. This is design-only; `pqreadiness/harness.py` was not changed in this pass, so the P1-C implementation remains unverified on a real `x86_64` kernel with bubblewrap.
+
+### 8.5 Revision 8 self-check
+
+Blocker-to-fix table:
+
+| # | Confirmed finding | Fix in revision 8 | Location in this file | Mandatory test / check |
+|---|---|---|---|---|
+| 1 | Revision 7 allowed `RLIMIT_NPROC` writes and claimed "lowering only" for `prlimit64`; HEAD `_install_child_filter()` (`harness.py:823-842`) allows writes only for `RLIMIT_CPU` and makes no lowering check | Restored exact HEAD rule: `PRLIMIT_WRITE_RESOURCES = (0,)`; query (`new_limit == NULL`) any resource; pid 0 only; documented pointer-only BPF and kernel hard-limit role | §B.6.0 table (see line index §8.6), constants block, rules paragraph; §8.1 above | §F.1 item 12: `test_build_process_filter_prlimit64_cpu_change_allowed`, `..._nproc_change_denied`, `..._query_allowed_for_any_resource`, `..._denies_nonzero_pid_and_high_word`, `..._has_no_lowering_claim_or_check`, `test_prlimit64_policy_matches_head_install_child_filter`, `test_installed_prlimit64_filter_enforces_head_policy` |
+| 2 | Hidden-check change in `pqreadiness/xmodule/languages.py` (144/19 vs HEAD) needed exact diff and behavior review | No code changed; exact diff embedded; scenario analysis added; tests run | §8.2, §8.3 | targets: `tests/test_languages.py` duplicate/unhashable/observation_error tests; actual runs in §8.4 (12 passed / 9 Kotlin skipped; 24 passed) |
+| 3 | Revision 7's other fixes must remain intact (USER_NOTIF handshake, one-shot `CONTINUE`, FD cleanup, fail-closed aarch64, x86_64-only policy) | No edits to those sections | revision 7 sections unchanged; §B.6.0 only `prlimit64` row/list updated | revision 7 tests/items remain as listed in §F.1/§F.2 |
+
+Policy comparison of every changed policy with HEAD:
+
+| Policy | HEAD `4e6d37f` | Revision 8 proposal | Verdict |
+|---|---|---|---|
+| `prlimit64` pid | low word must be 0 (`harness.py:833-834`) | same | match |
+| `prlimit64` write resource | only `RLIMIT_CPU` (0) (`harness.py:835-836`) | `PRLIMIT_WRITE_RESOURCES = (0,)` | match |
+| `prlimit64` query | `new_limit` low and high words 0, any resource (`harness.py:837-840`) | same | match |
+| `prlimit64` lowering check | none; BPF checks pointer only | none; hard limit enforced by `_apply_limits` (`harness.py:1020-1034`, called `:1082`) | match |
+| Other filter policies (execve, fork/clone, clone3, BLOCKED, arch) | as at HEAD | unchanged from revision 7 | match (revision 7) |
+| languages.py hidden-check implementation | HEAD blob `1dacdec` | working tree blob `14b7319` (not applied by this pass) | reviewed in §8.2/§8.3; no defect found in duplicate/unhashable handling |
+
+Remaining assumptions and open items:
+
+- No real-kernel / real-bwrap verification was run in this pass: this machine is the gVisor environment where `USER_NOTIF`/bwrap are unavailable; P1-C remains **PARTIALLY VERIFIED** and not closed. The proposed `prlimit64` filter and USER_NOTIF design still need the x86_64 real-bwrap CI job (`§E`/`§F.2`).
+- Kotlin toolchain is unavailable here (`9 skipped`), so Kotlin first-render/first-hash duplicate behavior is verified by code reading and Java tests only.
+- C/C++ `unhashable` on allocation failure (`languages.py:1707-1708`, registration `:1733-1737`) is verified by code reading; no malloc-failure injection test exists.
+- The hidden-check changes in the working tree (`languages.py`, `tests/test_languages.py`, `evidence.py`, etc.) are uncommitted and deliberately not committed or pushed by this pass.
+- P1-C implementation, workflow changes, test additions and report regeneration are out of scope for this design revision; no command was run that changed project code or tests.
+
+### 8.6 Location index for revision 8 edits in this file
+
+Line numbers in the final file (4014 lines total):
+
+| Item | Lines |
+|---|---|
+| Title and status (revision 8) | 1, 3 |
+| Status/scope paragraph mentioning the exact languages.py diff | 7-12 |
+| §B.6.0 `prlimit64` comparison table row | 946 |
+| §B.6.0 constants block (`PRLIMIT_WRITE_RESOURCES = (0,)`) | 986 |
+| §B.6.0 rules paragraph for `prlimit64` (exact HEAD rule, pointer-only BPF, hard limit) | 1342-1358 |
+| §F.1 mandatory item 12 (`prlimit64` unit/adversarial tests) | 2794-2837 |
+| §G hidden-check table rows corrected (languages.py 144/19, tests 451/0) | 3017, 3020 |
+| §Revision 8 heading | 3527 |
+| §8.1 confirmed blocker fixed: `prlimit64` | 3531 |
+| §8.2 exact `pqreadiness/xmodule/languages.py` diff vs HEAD (heading through test inventory) | 3593-3928; diff fence 3597-3905 (307 content lines) |
+| §8.3 languages.py behavior analysis | 3930-3947 |
+| §8.4 checks actually run | 3949-3961 |
+| §8.5 Revision 8 self-check | 3963-3990 |
+| §8.6 this location index | 3992-4014 |
+
+End of revision 8.
+
