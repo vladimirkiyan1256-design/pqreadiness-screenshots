@@ -1,52 +1,61 @@
 # Patch plan N1 — vulnerability cards complete and deduplicated, completeness enforced by `check_reports.py`
 
-Status: proposal only. Baseline `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` (`feat/stage6-dependency-reporting`, PR #65). No code, test or artifact was changed for this plan.
+Status: revised plan (review resolutions of 2026-12-25 applied). Not implemented; no source, test or artifact changed. Base commit `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`.
 
 ## 1. What is broken today (read from source at `4e6d37f`)
 
-- Canonical numbering is complete: `canonical._unique` (`pqreadiness/canonical.py:141-157`) calls `identity.unique_ids` (`pqreadiness/identity.py:34`) and turns a repeated base id into the same base id plus `-2` (numbered in order), adding `duplicate_of` on the entry (`:152`). `canonical_scan` (`:227-...)` applies `_unique` to asset findings (`:230`) and dependency findings (`:231`).
+- Canonical numbering is complete: `canonical._unique` (`pqreadiness/canonical.py:141-157`) calls `identity.unique_ids` (`pqreadiness/identity.py:34`) and turns a repeated base id into `base` plus `-2` (numbered in order), adding `duplicate_of` on the entry (`:152`). `canonical_scan` (`:227-276`) applies `_unique` to asset findings (`:230`) and dependency findings (`:231`).
 - Cards are not complete. Two independent id-dedup filters drop repeated sites:
-  1. `_asset_records` (`pqreadiness/reporting.py:255-268`) keeps only the first record per `id` (`if record.get("id") and record["id"] not in seen`, `:265-266`); the same filter exists in the `assets` fallback (`:274-277`).
-  2. `build_cards` (`:328-389`) re-deduplicates cards through `_add` (`:355-360`, `if key in seen: return`), including dependency records (`:364-368`) and promoted findings (`:369-371`).
-- Result at `4e6d37f`: scan/SARIF/VEX/snapshot carry 41 findings, `report.md` / `report.html` / `report.pdf` carry 39 cards. The dropped cards are the repeated-site findings `PQ-27703c1ff1cb1e3c-2` (`pqreadiness/verification/evidence.py`, sites 361 and 368) and `PQ-5e75a29d90f62c36-2` (`pqreadiness/xmodule/properties.py`, sites 181 and 199) — IDs from `FINAL_READINESS_REAUDIT.md`; confirm the exact strings from `pqreadiness-out/scan.json` before editing.
-- Cards also never carry `duplicate_of`; it exists only on scan entries (`canonical.py:152`). `CARD_FIELDS` (`reporting.py:18-...`) and `_card` (`:193-252`) do not include it.
-- Output wiring: `cli.write_outputs` builds cards at `:204-210` (`build_cards(result, dependency_findings=dep_findings, findings=analysis["findings"], hypotheses=..., verification=..., risk=...)`), passes them to `canonical_scan(..., cards=cards, sections=sections)` for `scan.json` at `:229-232` (`canonical.py:272-276` writes `vulnerability_cards = reporting.export_cards(cards)`) and to `to_markdown` / `to_html` at `:236-239`.
+  1. `_asset_records` (`pqreadiness/reporting.py:255-268`) keeps only the first record per `id` (`:265-266`); the same filter exists in the `assets` fallback (`:274-277`).
+  2. `build_cards` (`:328-389`) re-deduplicates cards through `_add` (`:355-360`), including dependency records (`:362-367`) and promoted findings (`:368-370`).
+- Result at `4e6d37f`: scan/SARIF/VEX/snapshot carry 41 findings, `report.md` / `report.html` / `report.pdf` carry 39 cards. Dropped: `PQ-27703c1ff1cb1e3c-2` and `PQ-5e75a29d90f62c36-2` (confirm exact strings from `pqreadiness-out/scan.json` before editing).
+- Cards never carry `duplicate_of` and have no field telling a finding card from a hypothesis/user card: `CARD_FIELDS` (`reporting.py:18-...`) and `_card` (`:193-252`) do not include either. Cards come from four streams in `build_cards`: asset findings (`result.findings`), dependency findings, verification-engine findings (`analysis["findings"]`, `cli.py:1558`), and hypothesis cards (`analysis["hypotheses"]` not promoted; status class `ai_hypothesis` unless the engine confirmed it). Verification findings and hypothesis cards are **not** part of `scan["findings"]` / `scan["dependencies"]`, so a naive `len(cards) == len(findings)` comparison is wrong.
+- Output wiring: `cli.write_outputs` builds cards at `:204-210`, passes them to `canonical_scan(..., cards=cards)` (`:229-232`; `canonical.py:272-276` writes `vulnerability_cards = reporting.export_cards(cards)`) and to `to_markdown` / `to_html` (`:236-239`).
 - Rendered card headings: `cards_markdown` (`:474-507`) writes `### {id} — {title}` under `## Карточки уязвимостей` (`:478, :482`); `cards_html` (`:516-557`) writes `<article class="vuln-card status-..." ...><h3>{id} — {title} <span class="status-badge" ...>` (`:528-532`).
-- `scripts/check_reports.py` cannot see the gap: `identity_differences` (`:719-833`) compares only scan/SARIF/VEX ids; `_metrics_markdown` (`:543-568`) and `_metrics_pdf` (`:570-615`) extract counters only; the committed-vs-fresh text comparisons compare two outputs of the same generator, so 39 cards against 41 findings passes. Main check flow: `check_reports` (`:862-942`), regeneration `generate` (`:835-844`).
+- `scripts/check_reports.py` cannot see the gap: `identity_differences` (`:719-833`) compares only scan/SARIF/VEX ids; `_metrics_markdown` (`:543-568`) and `_metrics_pdf` (`:570-615`) extract counters only; committed-vs-fresh text comparisons compare two outputs of the same generator, so 39 cards against 41 findings passes.
 
-## 2. Decisions
+## 2. Review resolutions (changed decisions)
 
-- **D1 One numbering rule for findings and cards.** Both `canonical_scan` and `build_cards` number the asset stream and the dependency stream with `identity.unique_ids` over the *same ordered list of base ids*:
-  - asset stream: every record from `result.findings` in order (no id-based pre-dedupe);
-  - dependency stream: every `dependency_findings` item in order (base id from `finding_id_for_dependency`, as today in `canonical.py`).
-  Extract a shared helper (for example `reporting.iter_asset_records(result)` returning all records without dedupe, and `canonical._unique` / `build_cards` both calling it and `identity.unique_ids`) so the two can never drift.
-- **D2 Repeated site becomes its own card.** The second card gets `id = base-2`, `duplicate_of = base`, and keeps its own `location` / `related_locations` / evidence of the second site. No finding is dropped from the report.
-- **D3 Dedupe only where ids are genuinely unique.** Remove id-based dedupe from `_asset_records` and from the asset/dependency loops in `build_cards`. Keep `_add` only for promoted `findings` and `hypotheses` streams (hypothesis id is unique), or dedupe only exact duplicate objects there.
-- **D4 `duplicate_of` in card output.** Add `"duplicate_of"` to `CARD_FIELDS` (`reporting.py:18`) with default `""` in `_card` (`:250-251`), so `export_cards` (`:589-593`) and `scan.json["vulnerability_cards"]` carry it. If `tests/schemas/` enumerates card fields, add the optional field without making it required for old data.
-- **D5 `check_reports.py` gets a card completeness check.** New `card_differences(...)` called from `check_reports()` right after `identity_differences(committed_json)` (`:862-942`), run on the committed documents and reported in the same Russian problem style as the rest of the script. Checks:
-  1. `scan.json` internal: `Counter(v["id"] for v in scan["vulnerability_cards"]) == Counter(f["id"] for f in scan["findings"])`; duplicates reported.
-  2. report text vs scan: ordered-insensitive multiset of card IDs extracted from `report.md`, `report.html`, `report.pdf` equals the ID multiset of `scan["findings"]` (and of `vulnerability_cards`). Missing and extra IDs are both errors.
+- **R1 — cards are classified by origin, not by count.** `_card(..., origin=...)` sets a new required card field `"origin"`, one of `"finding"` (asset scan findings), `"dependency"` (dependency findings), `"verification"` (verification-engine findings), `"hypothesis"` (unpromoted hypothesis cards). `export_cards` and `scan["vulnerability_cards"]` carry it.
+- **R2 — the completeness contract is per stream, not total equality.** `check_reports.py` enforces:
+  1. `Counter(id of cards with origin=="finding") == Counter(f["id"] for f in scan["findings"])`.
+  2. `Counter(id of cards with origin=="dependency") == Counter(d["id"] for d in scan["dependencies"])`.
+  3. Cards with origin `"verification"` and `"hypothesis"` are allowed extras; they are listed separately, have unique IDs, and **may not use any ID of a finding/dependency card** (a hypothesis card can never stand in for or hide a finding).
+  4. All card IDs are globally unique; repeated base IDs appear as `base`, `base-2`, … matching canonical numbering (`duplicate_of == base` on suffixed cards, `duplicate_of == ""` otherwise; `-N` only for N ≥ 2 and the per-base count matches the stream).
+  5. Every card is rendered: the multiset of card IDs extracted from `report.md`, `report.html` and `report.pdf` equals the multiset of **all** `scan["vulnerability_cards"]` IDs; missing and extra IDs are separate errors.
+- **R3 — O1 accepted:** strict ID comparison, with whitespace/line-break normalization for PDF text only. Missing or extra ID = error; a heading whose ID is malformed or unknown = error (never silently ignored).
+- **R4 — O2 accepted:** keep `duplicate_of` as a JSON field in cards and scan; a visible text label in the report is optional and not required (the `-2` suffix in the heading is the visible distinction).
+
+## 3. Decisions
+
+- **D1 One numbering rule for findings and cards.** Both `canonical_scan` and `build_cards` number the asset stream and the dependency stream with `identity.unique_ids` over the *same ordered list* of base ids: asset stream = every record from `result.findings` in order (no id-based pre-dedupe); dependency stream = every `dependency_findings` item in order. Shared helper (`reporting.iter_asset_records(result)`) consumed by both so they cannot drift. Verification findings are numbered with `unique_ids` over their own ordered list; they are a separate card origin and never change the finding/dependency numbering.
+- **D2 Repeated site becomes its own card.** The second card gets `id = base-2`, `duplicate_of = base`, `origin` of its stream, and keeps its own `location` / `related_locations` / evidence. No finding is dropped.
+- **D3 Dedupe only where ids are genuinely unique.** Remove id-based dedupe from `_asset_records` and from the asset/dependency/verification loops in `build_cards`; `_add` only guards against exact duplicate objects within the findings/hypotheses stream, never by dropping a distinct ID silently (a collision is handled by `unique_ids` for finding streams, and a hypothesis card colliding with a finding ID is an error at check time).
+- **D4 `duplicate_of` and `origin` in card output.** Add `"duplicate_of"` (default `""`) and `"origin"` to `CARD_FIELDS` (`reporting.py:18`) and `_card` (`:193-252`); `tests/schemas/` card schema gains two fields (`origin` required, `duplicate_of` with default `""`).
+- **D5 `check_reports.py` gets a card completeness check.** New `card_differences(...)` called from `check_reports()` right after `identity_differences(committed_json)` (`:862-942`), checking R2 items 1–5 on the committed documents and reporting in the script's Russian problem style; `--write` regenerates as today (`:835-844`).
 - **D6 Extraction rules (robust, tested):**
-  - Markdown: lines matching `^### (PQ-[0-9a-f]{16}(?:-\d+)?) — ` (the em dash U+2014) inside the cards section starting at `## Карточки уязвимостей`.
-  - HTML: extract from the raw markup **before** `normalize_html_markup` / `html_text` strip it — every `<article class="vuln-card ...">` followed by `<h3>(PQ-[0-9a-f]{16}(?:-\d+)?) — `; regex over the raw string, not the rendered text.
-  - PDF: `pdf_text(path)` (`:334`) -> normalized text; take IDs matching `PQ-[0-9a-f]{16}(?:-\d+)?` occurring after the "Карточки уязвимостей" section marker and at heading positions (`^` line start after whitespace), tolerating a wrapped title (the ID itself never contains spaces). During implementation, validate against a real `render(...)` output with the CI font; if the PDF layout ever splits an ID across lines, normalize line-break hyphenation before matching. Keep the extractor in one function with unit tests built from real generated text samples.
-  - Regex accepts only `PQ-` + 16 hex + optional `-N`; a malformed heading (e.g. typo in ID) is reported as a mismatch, never silently ignored.
-- **D7 Regeneration.** Because `pqreadiness/reporting.py`, `pqreadiness/canonical.py` and the generator change, the eight files in `pqreadiness-out/` must be rebuilt with `python scripts/check_reports.py --write` in a clean checkout (no untracked `examples/pqreadiness-out/report.html`, origin URL `https://github.com/vladimirkiyan1256-design/pqreadiness`) and committed together as CONVENTIONS require. Expected: `report.md`, `report.html`, `report.pdf` gain 2 cards (39 -> 41); `scan.json["vulnerability_cards"]` gains the matching 2 entries and `duplicate_of` on the `-2` cards; `sarif.json`, `vex.json`, `cbom.json` unchanged in content; `snapshot.json` only if it embeds card data (verify).
+  - Markdown: lines matching `^### (.+?) — ` (em dash U+2014) inside the cards section starting at `## Карточки уязвимостей`; the captured ID must be a known card ID.
+  - HTML: extract from raw markup **before** `normalize_html_markup` / `html_text` strip it: `<article class="vuln-card ...">` followed by `<h3>(.+?) — `; compare the unescaped ID.
+  - PDF: `pdf_text(path)` (`:334`) → normalized text: NBSP → space, collapse runs of whitespace inside a heading line, join a line-broken `PQ-[0-9a-f]{16}(?:-\d+)?` token (hyphen/newline inside the token is normalized; the token itself never contains whitespace); take heading-position tokens after the "Карточки уязвимостей" section marker. Validate against a real `render(...)` output with the CI font (Liberation Sans); if layout splits an ID, normalization must join it before matching, and the extractor unit tests are built from real generated text samples.
+  - A heading with an ID not present in `scan["vulnerability_cards"]` is an "extra/unknown" error; a scan card ID absent from the text is a "missing" error.
+- **D7 Regeneration.** `pqreadiness/reporting.py`, `pqreadiness/canonical.py` and the generator change, so the eight files in `pqreadiness-out/` must be rebuilt with `python scripts/check_reports.py --write` in a clean checkout (no untracked `examples/pqreadiness-out/report.html`, origin URL `https://github.com/vladimirkiyan1256-design/pqreadiness`) and committed together. Expected: `report.md`, `report.html`, `report.pdf` gain 2 finding cards (39 → 41); `scan.json["vulnerability_cards"]` goes 39 → 41 with `duplicate_of` and `origin`.
 
-## 3. Files and functions
+## 4. Files and functions
 
 | File | Change |
 |---|---|
-| `pqreadiness/reporting.py` | `CARD_FIELDS` (`:18`): add `"duplicate_of"`; `_card` (`:193-252`): copy `duplicate_of` (default `""`) from record; `_asset_records` (`:255-278`): remove id-dedupe, rename to `iter_asset_records` or keep name with new contract and docstring; new `_number_records(records)` applying `identity.unique_ids` to `id`s and setting `duplicate_of`; `build_cards` (`:328-389`): number asset stream and dependency stream identically to `canonical._unique`, drop `_add` dedupe for those streams, keep it for hypotheses/promoted findings only; `cards_markdown` (`:474-507`) / `cards_html` (`:516-557`): optionally show "duplicate of ..." text — not required for identity, decide when editing (D4 keeps data; rendering a short line is optional). |
-| `pqreadiness/canonical.py` | `_unique` (`:141-157`) stays the canonical implementation; factor the record-iteration used at `:230-231` into the shared helper so `build_cards` consumes the same list; `canonical_scan` (`:227-276`) unchanged in output shape except `vulnerability_cards` now also contains `duplicate_of` and 2 more entries. |
-| `pqreadiness/reporting.py` / `pqreadiness/cli.py` | No CLI change; `write_outputs` order (`:203-239`) already passes the same `cards` to scan and text renderers. |
-| `scripts/check_reports.py` | New extractors `card_ids_markdown`, `card_ids_html_markup`, `card_ids_pdf`, new `card_differences(committed_dir_docs, ...)`; call it from `check_reports()` (`:862-942`) after `identity_differences(committed_json)`. Keep `--write`/`generate` (`:835-844`) behaviour unchanged. |
-| `tests/schemas/` (if present for cards) | Add optional `duplicate_of` field. |
-| `docs/` (report format / cards description, if one exists) | Mention that every finding has exactly one card and repeated sites are suffixed `-2` with `duplicate_of`. |
+| `pqreadiness/reporting.py` | `CARD_FIELDS` (`:18`): add `duplicate_of`, `origin`; `_card` (`:193-252`): `origin` parameter, copy `duplicate_of`; `_asset_records` (`:255-278`): remove id-dedupe, expose `iter_asset_records`; `build_cards` (`:328-389`): number asset stream and dependency stream identically to `canonical._unique`, origin per stream, drop `_add` id-dedupe for those streams, keep hypothesis cards with `origin="hypothesis"`. |
+| `pqreadiness/canonical.py` | `_unique` (`:141-157`) reuses `identity.unique_ids`; share the record iteration with `build_cards`; `canonical_scan` output grows by 2 cards and gains `duplicate_of`/`origin`. |
+| `pqreadiness/cli.py` | No CLI change; `write_outputs` (`:203-239`) already passes the same `cards` to scan and renderers. |
+| `scripts/check_reports.py` | `card_ids_markdown`, `card_ids_html_markup`, `card_ids_pdf`, `card_differences`, called from `check_reports()` after `identity_differences`. |
+| `tests/schemas/` (cards) | Required `origin` enum; `duplicate_of` string default `""`. |
+| `docs/` (report format / cards description) | Every finding has exactly one card; repeated sites suffixed `-2` with `duplicate_of`; cards carry `origin`; verification/hypothesis cards are listed separately. |
 
-## 4. Algorithm
+## 5. Algorithm
 
 ```
+ORIGINS = ("finding", "dependency", "verification", "hypothesis")
+
 def number_records(records):
     ids = [str(r.get("id") or "") for r in records]
     for record, uid in zip(records, identity.unique_ids(ids)):
@@ -54,58 +63,65 @@ def number_records(records):
             record["duplicate_of"] = record["id"]
             record["id"] = uid
     return records
+
+def card_differences(scan, md_text, html_raw, pdf_text):
+    cards = scan["vulnerability_cards"]
+    by_origin = {o: [c for c in cards if c.get("origin") == o] for o in ORIGINS}
+    # 1-2 exact stream coverage
+    eq(by_origin["finding"], scan["findings"])
+    eq(by_origin["dependency"], scan["dependencies"])
+    # 3-4 uniqueness / no substitution / numbering
+    all_ids = [c["id"] for c in cards]
+    dup = duplicates(all_ids)                      # error per duplicate ID
+    find_ids = {f["id"] for f in scan["findings"]} | {d["id"] for d in scan["dependencies"]}
+    for c in by_origin["verification"] + by_origin["hypothesis"]:
+        if c["id"] in find_ids: error(f"карточка {c['id']} ({c['origin']}) подменяет находку")
+    for c in by_origin["finding"] + by_origin["dependency"]:
+        base, n = split_suffix(c["id"])            # "PQ-...-2" -> (base, 2)
+        if n == 1: dup_of_must_be_empty(c)
+        else:      dup_of_must_equal(c, base)
+    # 5 every card rendered in all three formats
+    for name, extracted in (("report.md", card_ids_markdown(md_text)),
+                            ("report.html", card_ids_html_markup(html_raw)),
+                            ("report.pdf", card_ids_pdf(pdf_text))):
+        eq(Counter(extracted), Counter(all_ids), name)   # missing and extra reported separately
 ```
-`canonical._unique` is the same algorithm on `entry["id"]`; replace both bodies with calls to this helper (single implementation). The order fed to `unique_ids` must be identical in `canonical_scan` and `build_cards`:
-1. `reporting.iter_asset_records(result)` -> `[r["id"] for r in ...]`;
-2. `dependency_findings` -> `[finding_id_for_dependency(item) for item in ...]`.
-`unique_ids` numbers repeats consecutively (`base`, `base-2`, `base-3` ...), so the 3rd identical site gets `-3` in both places.
 
-`card_differences` returns a list of human-readable lines, e.g.:
-`report.md: карточек 39, находок в scan.json 41; нет карточек: PQ-...-2, PQ-...-2`
-`report.html: карточка PQ-... повторяется 2 раза`
-`scan.json: vulnerability_cards содержит PQ-..., которого нет в findings`
-`report.pdf: карточек 41, находок в scan.json 41; лишние: ...`
-Each format is checked independently so a single dropped card in PDF does not mask Markdown/HTML.
-
-## 5. Tests
+## 6. Tests
 
 - `tests/test_identity.py`:
-  - extend `test_identical_sites_carry_one_id_per_finding_in_every_format` (`:82`): in addition to scan/SARIF/VEX IDs, assert `report.md` contains `### {base} — ` and `### {base}-2 — `, `report.html` contains `<h3>{base}-2 — `, committed/fresh `scan.json["vulnerability_cards"]` has both ids, the `-2` entry has `duplicate_of == base`, and both cards' `location` refer to their own site (lines differ). If the test renders PDF, assert the same IDs in PDF text; otherwise add a separate PDF test guarded like the existing font-dependent tests in the suite (CI has fonts).
-  - new `test_card_count_equals_finding_count_for_duplicate_sites`: 41 findings -> 41 cards (or the fixture's count: `len(cards) == len(findings)`).
-  - new `test_three_identical_sites_get_base_base_minus_2_base_minus_3` in scan and report cards.
-  - `test_unique_ids_numbers_repeats_in_order` (`:159`) unchanged.
-- `tests/test_report_consistency.py`:
-  - extend `test_every_format_reports_the_same_counters` (`:19`) / `test_findings_in_every_format_carry_stable_ids` (`:53`) with card counts matching finding counts in Markdown, HTML and PDF text.
-- `tests/test_check_reports.py`:
-  - update synthetic fixtures: `_scan_data` (`:130`) to include `vulnerability_cards` with ids equal to findings; `write_reports` (`:336`) to emit `### PQ-... — title` headings in `_markdown_text`, `<article class="vuln-card ..."><h3>PQ-... — title` in `_html_markup`, and heading lines in `_pdf_lines`; `_identity_docs` (`:821`) to cover card ids if it drives format checks.
-  - new tests: `test_card_missing_from_markdown_is_reported`, `test_card_missing_from_html_is_reported`, `test_card_missing_from_pdf_is_reported`, `test_extra_or_duplicated_card_is_reported`, `test_card_id_mismatch_against_scan_is_reported`, `test_scan_vulnerability_cards_must_match_findings`, `test_card_check_passes_with_equal_multisets_in_different_order`, `test_card_check_rejects_malformed_id_heading`, `test_markdown_card_extractor_ignores_non_card_headings`.
-  - existing `test_up_to_date_reports_pass` (`:393`) and all other check tests stay green with the updated fixture; do not weaken them.
-- `tests/test_phase10_reporting.py`, `tests/test_stage6_reporting.py`: verify card counts in existing fixtures; do not change assertions about counters except where a duplicate-site fixture now yields one more card (expected behaviour change).
+  - `test_every_finding_has_exactly_one_card` (new, synthetic scan with a repeated site): scan has `base` and `base-2`; cards have both with `origin="finding"`, `duplicate_of` `""` and `base`; `Counter` equality holds.
+  - Extend `test_identical_sites_carry_one_id_per_finding_in_every_format` (`:82`): assert `report.md` contains `### {base}-2 — `, `report.html` contains `<h3>{base}-2 — `, both `-2` IDs appear in the PDF text, `scan.json["vulnerability_cards"]` has both with the right `duplicate_of` and `origin`.
+  - `test_hypothesis_and_verification_cards_are_origin_tagged_and_separate`: cards with `origin="hypothesis"` and `"verification"` coexist with finding cards; finding Counter equality still holds; a hypothesis card whose ID equals a finding ID is rejected by `card_differences`.
+- `tests/test_check_reports.py` (new/extended):
+  - `card_differences` passes on a synthetic complete set; fails with "missing" when one card is dropped from md/html/pdf; fails with "extra" when an unknown heading is added; fails when a card is missing from `scan["vulnerability_cards"]` although its text heading exists; fails when a hypothesis card reuses a finding ID; fails on duplicate card IDs; fails on wrong `duplicate_of`.
+  - PDF normalization unit tests from real generated samples: wrapped line inside the cards section, NBSP between words, ID at line start, a broken `-2` token.
+  - `test_committed_reports_match_card_contract` — `card_differences` on the freshly generated reports passes after regeneration.
+- `tests/test_phase10_reporting.py`, `tests/test_stage6_reporting.py`: verify card counts and new fields in existing fixtures; counter assertions are updated only where the old count encoded the bug (39 cards vs 41 findings), not weakened; a case with hypotheses asserts separate origins.
+- No existing security assertion is weakened: identity uniqueness, SARIF/VEX/scan ID checks, tamper and audit tests stay intact.
 
-## 6. Architecture impact
+## 7. Architecture impact
 
-Cards stop being an ID-deduped subset and become a complete projection of findings, numbered by the same `identity.unique_ids` rule through one shared helper. `check_reports.py` closes the enforcement gap: a generator that drops or duplicates a card can no longer pass CI even when committed artifacts were regenerated from that generator.
+Card stream semantics are explicit (`origin`); `check_reports.py` enforces the finding-card contract independently of hypothesis/verification cards. Report format gains 2 cards; scan card schema gains `duplicate_of` and `origin`.
 
-## 7. Side effects and compatibility
+## 8. Side effects and compatibility
 
-- Report output grows by 2 cards (one for each duplicate site) at `4e6d37f`; PDF may gain pages; `report.md` / `report.html` / `report.pdf` bytes change.
-- `scan.json["vulnerability_cards"]` has 2 new entries and a new `duplicate_of` key (empty for non-duplicates); consumers that compare exact card dicts must accept the new key. `findings` entries are unchanged (they already carry `duplicate_of` via `canonical._unique`).
-- Committed `pqreadiness-out/` reports generated before this change fail the new check (`существующие отчёты: карточек 39, находок 41`) until regenerated — intended; the regeneration commit must include all eight artifacts.
-- `check_reports.py` now parses rendered text for card IDs; tests cover PDF/HTML layout so a future formatting change is caught at test time rather than silently disabling the check.
-- No scan detection change, no schema change beyond optional `duplicate_of`.
+- Committed reports generated before this change fail the new check (`cards 39, findings 41`) until regenerated; regenerate all eight artifacts in one commit (D7).
+- JSON consumers of `vulnerability_cards` see two new fields and up to N extra cards for repeated sites; no field is removed.
+- Report-only consumers see `-2` card headings (no visible duplicate label required).
 
-## 8. CI and acceptance criteria
+## 9. CI and acceptance criteria
 
-For the implementation commit (after approval to commit/regenerate):
+1. Targeted: `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_identity.py tests/test_check_reports.py tests/test_phase10_reporting.py tests/test_stage6_reporting.py`.
+2. Regenerate and verify: `.venv/bin/python scripts/check_reports.py --write && .venv/bin/python scripts/check_reports.py` — exit 0 on committed `pqreadiness-out/`.
+3. Count check on committed artifacts: `scan.json` findings count 41 == finding-origin cards count 41; `report.md` `### PQ-` heading count 41 and includes the two `-2` IDs; `report.html` `<h3>PQ-` count 41; PDF contains both `-2` IDs; `card_differences` reports no missing/extra.
+4. Full suite: `.venv/bin/python -m pytest -q -p no:cacheprovider` — no new failures.
+5. GitHub Actions `Crypto readiness` on the pushed SHA: "Run the test suite" and "Committed reports match the scanner" green.
+6. Evidence: (a) `card_differences` unit tests for missing/extra/substitution/duplicate_of; (b) extraction tests on real md/html/pdf output; (c) committed artifacts pass the new check; (d) hypothesis/verification cards proven not to mask a finding.
 
-1. Targeted: `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_identity.py tests/test_report_consistency.py tests/test_check_reports.py tests/test_phase10_reporting.py tests/test_stage6_reporting.py` — all pass.
-2. Regeneration in a clean checkout of the branch (per CONVENTIONS: origin URL `https://github.com/vladimirkiyan1256-design/pqreadiness`, no untracked `examples/pqreadiness-out/report.html`): `.venv/bin/python scripts/check_reports.py --write && .venv/bin/python scripts/check_reports.py` — exit 0, 8 files committed.
-3. Count check on committed artifacts: `scan.json` findings count == vulnerability_cards count == 41; `report.md` `### PQ-` headings count == 41 and include the two `-2` IDs; `report.html` `<h3>PQ-` count == 41; PDF contains both `-2` IDs.
-4. Full suite: `.venv/bin/python -m pytest -q -p no:cacheprovider` — no new failures (old committed-report fixture expectations updated only where card count intentionally changed).
-5. GitHub Actions `Crypto readiness` on the pushed SHA: "Run the test suite" and "Committed reports match the scanner" green; job `scan` `completed / success`.
-6. Acceptance evidence for N1: (a) 41 cards in md/html/pdf and in `scan.json["vulnerability_cards"]`; (b) synthetic missing/duplicate/mismatched card cases each make `check_reports.py` exit non-zero; (c) duplicate-site regression test shows `base` and `base-2` cards with distinct locations.
+## 10. Resolved choices
 
-## 9. Open choices for you
+- O1: compare card IDs strictly (PDF text normalized for whitespace/line breaks); missing or extra ID is an error.
+- O2: keep `duplicate_of` as a JSON field; visible text label optional.
 
-- O1: PDF card-ID extraction strictness — plan requires exact ID multiset from PDF text as from Markdown/HTML; fallback if real PDF wrapping proves unreliable is to compare PDF card count + set after whitespace normalization. Decide before implementation only if the real render test shows a problem.
-- O2: Render a visible "duplicate of <base>" line in card Markdown/HTML (plan keeps data in JSON/exports; rendering is optional).
+No open choices remain for this plan.

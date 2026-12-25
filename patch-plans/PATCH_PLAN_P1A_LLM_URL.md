@@ -1,126 +1,109 @@
 # Patch plan P1-A — LLM endpoint classification vs. actual key transmission
 
-Status: proposal only. Baseline `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` (`feat/stage6-dependency-reporting`, PR #65). No code, test or artifact was changed for this plan.
+Status: revised plan (review resolutions of 2026-12-25 applied). Not implemented; no source, test or artifact changed. Base commit `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`.
 
 ## 1. What is broken today (read from source at `4e6d37f`)
 
-Two separate defects, and they must stay separate fixes:
+- `is_local_client` (`pqreadiness/llm/discovery.py:300-306`) reads the self-declared `client.is_local` attribute first and trusts it; without the attribute it splits `base_url` by hand: `0.0.0.0` counts as local, `http://[::1]:11434/v1` splits to `[` and counts as external, and `http://localhost:<port>@127.0.0.1:<port>/v1` is classified from `localhost` while urllib sends the request (and the `Authorization` header) to `127.0.0.1` with `localhost:<port>` as userinfo.
+- `OpenAICompatibleClient` (`pqreadiness/llm/client.py:35-49`) accepts any `base_url`; `_request` (`:56-117`) uses `urlopen`, which reads `HTTP_PROXY`/`ALL_PROXY` from the environment and follows 3xx redirects with the `Authorization` header copied to the new location.
+- Consent is checked only in `run_mode` (`discovery.py:455-459`) and in `run_llm_discovery` (`pipeline.py:113-117`). `explain()` (`pqreadiness/llm/explain.py:131`) and `ExplainerAgent` (`pqreadiness/agents/stages.py:173-188`) call `llm_explanations` with no check at all; `cli.py:979` builds `client_from_env()` for `agent --explain` without any consent flag.
+- Test fakes declare `is_local=True` without an endpoint (`tests/test_phase6_llm.py:79`, `tests/test_llm_discovery.py:77`); `ReplayClient` (`pqreadiness/llm/evals.py:128-136`) does the same.
 
-1. **Classification trusts the wrong thing.** `is_local_client` (`pqreadiness/llm/discovery.py:300-306`) returns `bool(client.is_local)` first (lines 301-303), before looking at `base_url` at all. Only when `is_local` is missing does it split the string:
-   `base_url.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0].lower()` and check it against `{"localhost", "127.0.0.1", "[::1]", "::1", "0.0.0.0"}`.
-   Consequences (all present at `4e6d37f`):
-   - `http://localhost:11434@attacker.example/v1` splits to `localhost` → classified local, while `urllib` connects to `attacker.example` (userinfo handling disagrees between the gate's split and the HTTP client).
-   - `http://[::1]:11434/v1` splits to `[` → misclassified external (fail-safe direction, broken UX; already noted at `docs/AUDIT_BACKLOG.md:384`).
-   - Any object with `is_local=True` and any `base_url` is treated as local.
-   - `0.0.0.0` is treated as local.
+## 2. Review resolutions (changed decisions)
 
-2. **The gate is not applied on every path that can send data.**
-   - Gated: `run_mode` (`pqreadiness/llm/discovery.py:443-459`: `local = is_local_client(client)` at :455, refusal at :456-458) and `LLMEngine` (`:570-586`); `pipeline.py:101-131` (`external = client is not None and not is_local_client(client)` at :101, refusal at :123, passes `allow_external` to `DiscoveryAgent` at :131); CLI `scan --llm` passes `--llm-allow-external` (`cli.py:1519-1539`); `llm-eval --client env` passes `--allow-external` (`cli.py:929-959`).
-   - **Ungated:** `--explain` builds `client_from_env()` at `cli.py:979`, passes it through `agents/orchestrator.py:101` → `agents/stages.py:176-184` → `explain()` (`pqreadiness/llm/explain.py:187-197`), which calls `llm_explanations(findings, client, history)` with no `is_local_client` / `allow_external` check anywhere. A `PQREADINESS_LLM_BASE_URL=https://external.example/v1` + key sends findings to the external provider with no consent flag.
+- **R1 — `is_local=True` is no longer trusted when there is no `base_url`.** A client is local only when either (a) it has a non-empty `base_url` that passes `is_loopback_base_url`, or (b) it is an instance of `LocalLLMClient`, a marker base class defined in `pqreadiness/llm/client.py` whose contract is "no network I/O at all" (`complete()` answers in-process). A duck-typed object with an `is_local = True` attribute and no `base_url` is **external**. `ReplayClient` inherits `LocalLLMClient`; test fakes that mean to be local inherit it or carry a loopback `base_url`; external fakes carry neither.
+- **R2 — O1 and O2 accepted.** One explicit flag (`--llm-allow-external` / `allow_external=True`); no second confirmation for plain `http://`. The loopback set stays exact: `localhost`, `127.0.0.1`, `::1`.
+- **R3 — Proxy bypass and its negative test.** Loopback requests use `build_opener(ProxyHandler({}), _NoRedirect())`. The negative test (external endpoint, no consent, proxy env set) asserts zero requests reach the origin **and** zero requests reach the proxy.
+- **R4 — Redirects are refused.** `_NoRedirect` returns `None` from `redirect_request`, so any 3xx becomes an `HTTPError` and then `LLMError(retryable=False)`; the `Authorization` header is never replayed to another origin (an HTTP loopback stub can otherwise redirect to an external host).
+- **R5 — Every transmission path goes through one consent helper.** `require_consent(client, allow_external, action)` is called by `run_mode`, `run_llm_discovery`, `run_eval` (per case, before any call), and `explain()` / `ExplainerAgent`; `agent --explain` gains `--llm-allow-external` and exits 2 without it for an external client.
 
-3. **Transmission ignores proxy env for loopback.** `_request` builds `f"{self.base_url.rstrip('/')}/chat/completions"` (`pqreadiness/llm/client.py:77`) and calls `urllib.request.urlopen` (`:87`). `urllib` honors `HTTP_PROXY` / `ALL_PROXY`; a request classified "local" can be routed through a proxy that sees the `Authorization` header (see `examples/branch-audit-2026-12-24/SECURITY_AUDIT.md`, scenario 1).
+## 3. Decisions
 
-Requirement from review: classification and actual key transmission are separate concerns. The fix must make both read one parsed endpoint and be proven end-to-end that, with consent absent, the key is never transmitted anywhere (direct or proxy).
+- **D1 Endpoint grammar.** `parse_endpoint(base_url)` → `Endpoint(scheme, host, port, path)`. Only `http`/`https`; lowercase scheme and host; reject empty input, whitespace, control characters, backslashes, fragments, missing host, invalid ports (`parts.port` raises). Loopback = `host in {"localhost", "127.0.0.1", "::1"}`; `0.0.0.0` is external; `[::1]` works via `parts.hostname` and is formatted back as `[::1]:port` in `format_netloc`.
+- **D2 Userinfo**: any `username`/`password` or `@` in netloc is rejected for every scheme and every consent value (`LLMError(retryable=False)` at construction and in `parse_endpoint`).
+- **D3 Schemes**: only `http` and `https`; anything else is rejected.
+- **D4 Local classification (revised).**
+  ```
+  def is_local_client(client) -> bool:
+      base = getattr(client, "base_url", None)
+      if isinstance(base, str) and base.strip():
+          return is_loopback_base_url(base)
+      return isinstance(client, LocalLLMClient)
+  ```
+  The `is_local` attribute is never read. `LocalLLMClient` is a plain marker base class (`class LocalLLMClient: is_local = True` — the attribute exists only for introspection, `is_local_client` checks the class).
+- **D5 Transport.** `_request` re-parses `self.base_url` on every call (the attribute may be mutated), builds the URL from the parsed parts, uses `ProxyHandler({})` for loopback and `_NoRedirect` for all schemes. Proxies are still honoured for consented external endpoints (standard urllib behaviour).
+- **D6 Consent.** `require_consent` raises `LLMError(..., retryable=False)` before any transport call when `client is not None and not is_local_client(client) and not allow_external`. CLI messages keep the existing wording (`--llm-allow-external` / `allow_external=True`).
+- **D7 Error type and validation order.** `OpenAICompatibleClient(...)` validates `base_url` in `__post_init__`; `client_from_env()` validates via the constructor; missing `PQREADINESS_LLM_API_KEY` keeps its existing message. URL errors are `LLMError(retryable=False)`.
 
-## 2. Decisions (defaults chosen here)
-
-- **D1 Loopback set**: exact hostname in `{"localhost", "127.0.0.1", "::1"}` after `urllib.parse.urlsplit(url).hostname` (lowercased, IPv6 brackets stripped by the parser). Not local: `0.0.0.0`, `::`, any other `127.0.0.0/8` address (e.g. `127.0.0.2`, `127.1`), `::ffff:127.0.0.1`, `localhost.` (trailing dot), subdomains like `localhost.example.com`.
-- **D2 Userinfo**: any `username`/`password` or `@` in netloc is **rejected** for every scheme and every consent value. This is a hard input-validation error, not a classification question.
-- **D3 Schemes**: only `http` and `https`; reject anything else. Reject whitespace/control characters, backslashes, fragments, invalid ports (`parts.port` raising `ValueError`), empty hostname. External `http://` stays allowed with `allow_external=True` (LAN inference servers); loopback `http://` allowed without consent.
-- **D4 Classification**: when the client exposes a non-empty `base_url` string, classification is `is_loopback_base_url(base_url)` only. An explicit `client.is_local` attribute is consulted **only** when there is no `base_url`, and an explicit `is_local=True` with a non-loopback `base_url` never overrides the URL. Invalid URL → classified external.
-- **D5 Proxy bypass**: loopback endpoints use an opener with `urllib.request.ProxyHandler({})`, so the `Authorization` header cannot leave via an environment proxy. External endpoints keep default proxy behaviour (consent already required).
-- **D6 Consent for `--explain`**: add `--llm-allow-external` to the agent/explain command, default `False`; refuse an external client with the same message as `run_mode` when the flag is absent.
-- **D7 Error type**: `client_from_env()` and `OpenAICompatibleClient(...)` raise `LLMError(..., retryable=False)` for a rejected `base_url`; `is_local_client()` returns `False` (never raises) for invalid URLs.
-
-## 3. Files and functions
+## 4. Files and functions
 
 | File | Change |
 |---|---|
-| `pqreadiness/llm/client.py` | New `parse_endpoint(base_url: str) -> Endpoint` (dataclass: scheme, host, port, path) raising `LLMError(retryable=False)`; `is_loopback_base_url(base_url: str) -> bool`; validate in `OpenAICompatibleClient.__post_init__` (`:35-49`); `_request` (`:56-117`) builds the URL from the parsed parts and uses `build_opener(ProxyHandler({}))` for loopback; `client_from_env` (`:149-157`) validates via constructor. |
-| `pqreadiness/llm/discovery.py` | Rewrite `is_local_client` (`:300-306`) on top of `is_loopback_base_url` per D4. `run_mode` gate (`:455-459`) unchanged in shape. |
-| `pqreadiness/llm/__init__.py` | Export `parse_endpoint`, `is_loopback_base_url` (optional, for tests/CLI). |
-| `pqreadiness/llm/pipeline.py` | No logic change; relies on new `is_local_client`. Verify `:101-131`. |
-| `pqreadiness/llm/explain.py`, `pqreadiness/agents/stages.py`, `pqreadiness/agents/orchestrator.py`, `pqreadiness/cli.py` | Add `allow_external: bool = False` to `explain()` (`explain.py:187`); check `client is not None and not is_local_client(client) and not allow_external` before `llm_explanations`; thread the flag from `cli.py` `run_agent_command` (`:979`) through `Orchestrator` (`orchestrator.py:31,101`) and `ExplainerAgent` (`stages.py:176-184`); new CLI flag `--llm-allow-external` on that command. |
-| `README.md` (LLM section around `:342`), `docs/AUDIT_BACKLOG.md:384` | Document: userinfo URLs rejected; loopback set exact; `0.0.0.0` no longer local; env proxies bypassed for loopback; `--explain` requires consent for external endpoints. Mark backlog item :384 resolved if `[::1]` works after the change. |
+| `pqreadiness/llm/client.py` | `Endpoint`, `parse_endpoint`, `format_netloc`, `is_loopback_base_url`, `LocalLLMClient` marker, `_NoRedirect`; validate in `OpenAICompatibleClient.__post_init__` (`:35-49`); `_request` (`:56-117`) uses the parsed URL and loopback opener; `client_from_env` (`:149-157`) unchanged in shape. |
+| `pqreadiness/llm/discovery.py` | Rewrite `is_local_client` (`:300-306`) per D4; add `require_consent(client, allow_external, action)`; call it in `run_mode` (`:455-459`, same error text) and keep the `run_llm_discovery` blocked payload (`pipeline.py:113-117`). |
+| `pqreadiness/llm/evals.py` | `ReplayClient(LocalLLMClient)` (`:128`); `run_eval` computes consent once per client and records a blocked/error case without calling `client.complete`. |
+| `pqreadiness/llm/explain.py` | `explain(..., allow_external: bool = False)`; `require_consent(client, allow_external, "explain")` at the top of `explain` (`:187-192`) before `llm_explanations`. |
+| `pqreadiness/agents/stages.py`, `pqreadiness/agents/orchestrator.py`, `pqreadiness/cli.py` | Thread `allow_external` from the new `agent --explain --llm-allow-external` flag into `Orchestrator` (`:31,101`) and `ExplainerAgent` (`:176-184`); on refusal print `error: ...` and return 2 before building or calling the client with external denies. |
+| `pqreadiness/llm/__init__.py` | Export `parse_endpoint`, `is_loopback_base_url`, `LocalLLMClient`, `require_consent`. |
+| `pqreadiness/llm/pipeline.py` | No logic change beyond using the shared helper; `external = client is not None and not is_local_client(client)` (`:101`). |
+| `README.md`, `docs/AUDIT_BACKLOG.md:384` | Document userinfo rejection, exact loopback set, `0.0.0.0` external, loopback proxy bypass, no redirects, `agent --explain` consent flag. |
 
-## 4. Algorithm
+## 5. Algorithm
 
 ```
 def parse_endpoint(base_url):
     s = str(base_url or "").strip()
     if not s or any(ord(c) < 0x20 or c in "\\ " for c in s): reject
-    parts = urlsplit(s)                       # may raise ValueError -> reject
+    parts = urlsplit(s)                              # ValueError -> reject
     if parts.scheme.lower() not in {"http", "https"}: reject
-    if parts.username is not None or parts.password is not None or "@" in parts.netloc: reject
+    if "@" in parts.netloc or parts.username is not None or parts.password is not None: reject
     if parts.fragment: reject
-    host = parts.hostname                      # raises/derives per urlsplit
+    host = parts.hostname                            # lowercased, brackets stripped
     if not host: reject
-    port = parts.port                          # ValueError -> reject
-    return Endpoint(scheme.lower(), host.lower(), port, parts.path)
+    port = parts.port                                # ValueError -> reject
+    return Endpoint(parts.scheme.lower(), host.lower(), port, parts.path)
 ```
-`is_loopback_base_url(s)`: try `parse_endpoint`; on error return `False`; return `host in {"localhost", "127.0.0.1", "::1"}`.
-
-`is_local_client(client)`:
+Request URL: `urlunsplit((ep.scheme, format_netloc(ep), ep.path.rstrip("/") + "/chat/completions", "", ""))`.
 ```
-base = getattr(client, "base_url", None)
-if isinstance(base, str) and base:
-    return is_loopback_base_url(base)
-flag = getattr(client, "is_local", None)
-if flag is not None:
-    return bool(flag)          # duck-typed test clients without base_url
-return False                   # fail closed
 ```
-`_request`:
-```
-ep = parse_endpoint(self.base_url)        # re-validate on every call (base_url may be mutated)
-url = urlunsplit((ep.scheme, format_netloc(ep), ep.path.rstrip("/") + "/chat/completions", "", ""))
-opener = build_opener(ProxyHandler({})) if is_loopback_base_url(self.base_url) else build_opener()
-with opener.open(request, timeout=self.timeout) as response: ...
-```
-HTTP status/retry/JSON parsing and secret redaction stay as they are.
+`is_loopback_base_url(s)`: `parse_endpoint`;
+`host in {"localhost", "127.0.0.1", "::1"}`; parse error → `False`.
 
-## 5. Tests (new and updated)
+## 6. Tests
 
-`tests/test_llm_discovery.py`:
-- `test_is_local_client_classifies_only_exact_loopback` — parametrized local: `http://127.0.0.1:11434/v1`, `http://localhost:11434/v1`, `http://[::1]:11434/v1`, `https://LOCALHOST/v1`; non-local/invalid: `http://localhost:11434@attacker.example/v1`, `http://user:pw@127.0.0.1:11434/v1`, `http://127.0.0.1.attacker.example/`, `http://localhost.attacker.example/`, `http://127.0.0.2/`, `http://127.1/`, `http://[::ffff:127.0.0.1]/`, `http://0.0.0.0:11434/`, `ftp://localhost/`, `http://localhost:99999/`, `http:///v1`, `http://localhost\\@attacker.example/`, `http://localhost:11434/v1 @attacker.example`.
-- `test_explicit_local_flag_cannot_override_remote_base_url` — client with `is_local=True` and `base_url="https://external.example/v1"` is external; a bare fake with `is_local=True` and no `base_url` stays local.
-- `test_external_provider_requires_consent` (`:234`) stays and extends to the userinfo URL: `run_mode(..., allow_external=False)` raises before any request is attempted.
-- **End-to-end proof of transmission** `test_key_reaches_only_the_url_the_gate_classified`:
-  1. Start two `http.server` stubs on `127.0.0.1` ephemeral ports: `origin` (answers a valid chat completion, records `Authorization` and body) and `attacker` (records every request, answers the same).
-  2. `client = OpenAICompatibleClient(api_key="test-key", base_url=f"http://localhost:{origin_port}@127.0.0.1:{attacker_port}/v1", model=...)` must raise at construction (D2) — assert `attacker.requests == []` and `origin.requests == []`.
-  3. Without construction rejection the raw classification of that string would be local (small control assertion on `is_local_client`-style split to document the pre-fix path); with the fix no socket is opened.
-  4. Positive case: `http://127.0.0.1:{origin_port}/v1` + `allow_external=False` → `run_mode` succeeds, `origin` receives exactly one `Authorization: Bearer test-key`, `attacker` receives nothing.
-  5. Gate refusal with an external stub: `https://`/`http://127.0.0.1` is loopback, so use a client without `base_url` and `is_local=False` (or a stub with a non-loopback host that is never resolved) → `run_mode(..., allow_external=False)` raises and neither stub sees a request.
-- `test_loopback_request_bypasses_env_proxy` — stub `HTTP_PROXY`/`ALL_PROXY=http://127.0.0.1:<proxy_port>`, send to loopback origin via the client; assert proxy captured no request containing the key and origin received it. Set env with `monkeypatch.setenv`, never touch real network.
-- `test_explain_requires_consent_for_external_client` — `cli.py:979` path with external fake client and no flag → refuses; with `--llm-allow-external` → calls `llm_explanations`.
-- `test_audit_log_has_no_prompt_or_secret` (`:284`) must still pass.
-
-`tests/test_llm.py`: construction rejects userinfo/malformed URLs with `LLMError(retryable=False)`; `client_from_env()` propagates; missing-key message unchanged.
-
+`tests/test_llm.py` / `tests/test_llm_discovery.py`:
+- Classification matrix: `localhost`, `127.0.0.1`, `[::1]` → local; `0.0.0.0`, `127.0.0.2`, external host → external; malformed URL → external; `is_local=True` object **without** `base_url` and not a `LocalLLMClient` → **external**; `LocalLLMClient` subclass without `base_url` → local; `ReplayClient` → local; any client with a loopback `base_url` → local (loopback wins over class).
+- Construction rejects userinfo (`http://user:pass@127.0.0.1:11434/v1`, `http://localhost:11434@127.0.0.1:9/v1`), non-http schemes, whitespace/controls, backslashes, fragments, bad ports with `LLMError(retryable=False)`; `client_from_env()` propagates; missing-key message unchanged.
+- e2e loopback-stub tests (one stub origin on 127.0.0.1, one attacker stub and one proxy stub on 127.0.0.1, all on ephemeral ports):
+  1. local loopback endpoint, key set: key arrives at the origin; proxy stub receives nothing (`HTTP_PROXY=http://127.0.0.1:<proxy>`); stub proxy request count == 0.
+  2. external endpoint (a non-loopback name in `base_url`, requests intercepted) without consent: `run_mode` raises before transport; origin stub and proxy stub receive **zero** requests while `PQREADINESS_LLM_API_KEY` is set.
+  3. `llm-eval --client env` with external endpoint and no `--allow-external`: zero requests; with the flag, requests go to the stub.
+  4. `agent --explain` external client, no flag: exit 2, zero requests; with `--llm-allow-external`: calls `llm_explanations`.
+  5. Redirect: loopback origin answers 302 to attacker stub; client raises `LLMError` and attacker receives zero requests.
+- Existing security assertions stay: `test_audit_log_has_no_prompt_or_secret` (`:284`) and the consent-refusal assertions in `tests/test_llm_discovery.py` are kept (message text unchanged). Only fakes whose intent is "local in-process client" are changed to inherit `LocalLLMClient`; no assertion is weakened or removed. `tests/test_stage3_llm.py`, `tests/test_phase6_llm.py`, `tests/test_integration_smoke.py` fakes get the marker or a loopback `base_url`.
 All new tests use loopback stubs only (no internet, no DNS for non-loopback hosts).
 
-## 6. Architecture impact
+## 7. Architecture impact
 
-One policy function (`parse_endpoint` / `is_loopback_base_url`) is the single source of truth read by both the consent gate and the transport. The `LLMClient` protocol is unchanged; duck-typed fakes without `base_url` keep working. No new module, no new command; `--llm-allow-external` on the agent/explain command mirrors the existing `scan --llm` flag.
+One policy (`parse_endpoint` / `is_loopback_base_url`) and one gate (`require_consent`) are the single source of truth. The `LLMClient` protocol is unchanged; local in-process clients are identified by the `LocalLLMClient` class, not by an attribute. No new module, no new command; `--llm-allow-external` on the agent command mirrors `scan --llm`.
 
-## 7. Side effects and compatibility
+## 8. Side effects and compatibility
 
-- Previously "working" userinfo URLs and `0.0.0.0` base URLs are now rejected or require consent. Document in README.
-- Loopback calls stop using environment proxies (`ProxyHandler({})`); this is intended.
-- `--explain` against an external endpoint now needs explicit consent.
-- No scan/SARIF/VEX/CBOM schema change and no report format change; committed reports in `pqreadiness-out/` should not change. Still run `python scripts/check_reports.py` after implementation and regenerate only if the check reports a mismatch.
+- Duck-typed clients with `is_local=True` and no `base_url` now need `LocalLLMClient` (in-repo: `ReplayClient` and test fakes) or a loopback `base_url`.
+- Userinfo URLs and `0.0.0.0` now require explicit consent / are rejected; loopback calls ignore environment proxies; redirects from the LLM endpoint are refused.
+- No scan/SARIF/VEX/CBOM/report change; run `python scripts/check_reports.py` after implementation.
 
-## 8. CI and acceptance criteria
+## 9. CI and acceptance criteria
 
-For the implementation commit (after your approval to commit/push):
+1. Targeted: `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_llm.py tests/test_llm_discovery.py tests/test_agents.py tests/test_stage3_llm.py tests/test_phase6_llm.py`.
+2. Full suite: `.venv/bin/python -m pytest -q -p no:cacheprovider` — no new failures.
+3. `.venv/bin/python scripts/check_reports.py` exits 0 against committed `pqreadiness-out/`.
+4. GitHub Actions `Crypto readiness` on the pushed SHA: job `scan` green, including "Run the test suite" and "Committed reports match the scanner".
+5. Evidence: (a) classification matrix including the untrusted `is_local=True` object; (b) e2e zero-request tests for origin and proxy without consent; (c) redirect refusal; (d) `agent --explain` consent; (e) docs no longer call `0.0.0.0` or userinfo URLs local.
 
-1. Targeted: `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_llm.py tests/test_llm_discovery.py tests/test_agents.py` — all pass.
-2. Full suite: `.venv/bin/python -m pytest -q -p no:cacheprovider` — no new failures (baseline: 1820 passed in run 51624819215; local venv may skip bwrap/toolchain tests depending on environment).
-3. Reports: `.venv/bin/python scripts/check_reports.py` exits 0 against committed `pqreadiness-out/`.
-4. GitHub Actions `Crypto readiness` on the pushed SHA: `completed / success`; job `scan` steps "Run the test suite" and "Committed reports match the scanner" green.
-5. Acceptance evidence for P1-A: (a) unit classification matrix; (b) e2e loopback-stub test showing zero requests to the attacker/proxy with consent absent and key present at the origin in the allowed case; (c) `--explain` consent test; (d) no config/docs text still telling users that `0.0.0.0` or userinfo URLs are local.
+## 10. Resolved choices
 
-## 9. Open choices for you
+- O1: explicit `--llm-allow-external` only (no second flag for plain `http://`).
+- O2: strict loopback set `localhost`, `127.0.0.1`, `::1`.
 
-- O1: Should external plain `http://` require a second confirmation beyond `--llm-allow-external`? Plan keeps it allowed with the existing flag (D3).
-- O2: Should `127.0.0.0/8` all count as loopback? Plan keeps only `127.0.0.1` to stay strict (D1).
+No open choices remain for this plan.
