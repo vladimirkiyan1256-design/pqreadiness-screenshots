@@ -1,5 +1,7 @@
 # FINAL_READINESS_REAUDIT — independent readiness re-audit of PR #65
 
+> Update 2026-12-25: P1-C is implemented in the working tree and re-audited in `P1C_REAUDIT_2026-12-25.md`; that report supersedes the P1-C section below. Local P1-C tests pass 25/25 and the full suite passes `1832 passed, 72 skipped`. Real bubblewrap remains unverified in this container (`bwrap` absent, user namespaces blocked).
+
 Date: 2026-12-24.
 Target: `HEAD` = `origin/feat/stage6-dependency-reporting` = `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` (PR #65).
 Base: `origin/main` = `49633f8a879384337abcc40682b173998ece16b1`.

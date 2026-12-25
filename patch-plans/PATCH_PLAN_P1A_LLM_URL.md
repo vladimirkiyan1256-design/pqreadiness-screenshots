@@ -1,6 +1,6 @@
 # Patch plan P1-A — LLM endpoint classification vs. actual key transmission
 
-Status: revised plan (review resolutions of 2026-12-25, follow-up review clarifications of 2026-12-25, and the raw-string delimiter fix of 2026-12-25 applied). Not implemented; no source, test or artifact changed. Base commit `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`.
+Status: revised plan (review resolutions of 2026-12-25, follow-up review clarifications of 2026-12-25, the raw-string delimiter fix of 2026-12-25, the whitespace-strictness fix of 2026-12-25, and the full Cc control-character fix of 2026-12-25 applied). Not implemented; no source, test or artifact changed. Base commit `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`.
 
 ## 1. What is broken today (read from source at `4e6d37f`)
 
@@ -20,7 +20,7 @@ Status: revised plan (review resolutions of 2026-12-25, follow-up review clarifi
 
 ## 3. Decisions
 
-- **D1 Endpoint grammar.** `parse_endpoint(base_url)` → `Endpoint(scheme, host, port, path)`. Only `http`/`https`; lowercase scheme and host; reject empty input, whitespace, control characters, backslashes, any raw `#` (including a bare trailing `#`), any raw `?` before the first `#` (including a bare trailing `?`) — R6 — missing host, invalid ports (`parts.port` raises). Loopback = `host in {"localhost", "127.0.0.1", "::1"}`; `0.0.0.0` is external; `[::1]` works via `parts.hostname` and is formatted back as `[::1]:port` in `format_netloc`.
+- **D1 Endpoint grammar.** `parse_endpoint(base_url)` → `Endpoint(scheme, host, port, path)`. Only `http`/`https`; lowercase scheme and host; reject empty input, any character with Unicode general category `Cc` (every control character: C0 `U+0000`–`U+001F` including NUL/TAB/LF/CR/ESC, and C1 `U+007F`–`U+009F` including DEL `U+007F` and NEL `U+0085`) — checked with `unicodedata.category(c) == "Cc"`, not `ord(c) < 0x20`; any character for which `str.isspace()` is true (Unicode whitespace in the raw string, leading, trailing or inner, e.g. space, TAB/LF/CR, U+0085, U+00A0 NBSP, U+2028, U+3000; the input is never stripped, trimmed or normalized before validation) — the forbidden set is the union `Cc ∪ isspace() ∪ {"\\"}`; backslashes; any raw `#` (including a bare trailing `#`); any raw `?` before the first `#` (including a bare trailing `?`) — R6; missing host; invalid ports (`parts.port` raises). Loopback = `host in {"localhost", "127.0.0.1", "::1"}`; `0.0.0.0` is external; `[::1]` works via `parts.hostname` and is formatted back as `[::1]:port` in `format_netloc`.
 - **D2 Userinfo**: any `username`/`password` or `@` in netloc is rejected for every scheme and every consent value (`LLMError(retryable=False)` at construction and in `parse_endpoint`).
 - **D3 Schemes**: only `http` and `https`; anything else is rejected.
 - **D4 Local classification (revised).**
@@ -53,8 +53,9 @@ Status: revised plan (review resolutions of 2026-12-25, follow-up review clarifi
 
 ```
 def parse_endpoint(base_url):
-    s = str(base_url or "").strip()
-    if not s or any(ord(c) < 0x20 or c in "\\ " for c in s): reject
+    s = str(base_url or "")                          # no .strip(): whitespace is rejected, not normalized (D1)
+    if not s or any(c.isspace() or unicodedata.category(c) == "Cc" or c == "\\"
+                    for c in s): reject                  # Cc covers C0 0x00-0x1F and C1 0x7F-0x9F (D1)
     q = s.find("?")                                  # raw delimiters, not urlsplit fields (R6)
     h = s.find("#")
     if h != -1 and (q == -1 or h < q): reject("fragment is not allowed")
@@ -82,6 +83,15 @@ Request URL: `urlunsplit((ep.scheme, format_netloc(ep), ep.path.rstrip("/") + "/
   - rejected as fragment (message mentions fragment; the `?` inside the fragment is not reported as a query): `http://127.0.0.1:11434/v1#frag`, `http://127.0.0.1:11434/v1#`, `http://127.0.0.1:11434/v1#frag?x=1`.
   - accepted and parsed: `http://127.0.0.1:11434/v1` → path `/v1`; `http://127.0.0.1:11434/v1%3Fx=1` → path `/v1%3Fx=1` (`%3F` is not a delimiter); `http://[::1]:11434/v1` → host `::1`.
   - the same rejected URLs through `OpenAICompatibleClient(base_url=..., api_key="k")` raise `LLMError(retryable=False)`; `is_loopback_base_url("http://127.0.0.1:11434/v1?")` and `is_loopback_base_url("http://127.0.0.1:11434/v1#")` are `False`; `client_from_env()` with `PQREADINESS_LLM_BASE_URL=http://127.0.0.1:11434/v1?` propagates the error.
+- `test_parse_endpoint_rejects_whitespace_without_stripping` (new; the leading- and trailing-space cases fail on a `.strip()`-first implementation, so they pin the fix):
+  - rejected with `LLMError(retryable=False)`, message mentions whitespace: `" http://127.0.0.1:11434/v1"` (leading space), `"http://127.0.0.1:11434/v1 "` (trailing space), `"\thttp://127.0.0.1:11434/v1"`, `"http://127.0.0.1:11434/v1\n"`, `"http://127.0.0.1:11434 /v1"` (inner space), `"http://127.0.0.1:11434/v1\u00a0"` (non-ASCII whitespace).
+  - `is_loopback_base_url(" http://127.0.0.1:11434/v1")` and `is_loopback_base_url("http://127.0.0.1:11434/v1 ")` are `False`; the same values through `OpenAICompatibleClient(base_url=..., api_key="k")` raise `LLMError(retryable=False)`; `client_from_env()` with `PQREADINESS_LLM_BASE_URL=" http://127.0.0.1:11434/v1"` propagates the error.
+  - raw `?`/`#` handling stays as specified above: bare trailing `?`/`#` are rejected, and `#frag?x=1` is classified as a fragment.
+- `test_parse_endpoint_rejects_all_cc_control_characters` (new; `\x7f`, `\x80`, `\x9f` and the other C1/Cc cases fail on a rule limited to `c.isspace() or ord(c) < 0x20`, so they pin the Cc check):
+  - rejected with `LLMError(retryable=False)`, message mentions control character or whitespace: DEL `\x7f` (in the host, path and trailing position), C1 controls `\x80`, `\x81`, `\x85` (NEL), `\x9f`, and the ordinary ASCII/C0 controls `\x00` (NUL), `\x01`, `\x07` (BEL), `\x08` (BS), `\x09` (TAB), `\x0b` (VT), `\x0c` (FF), `\x0d` (CR), `\x1b` (ESC), `\x1f` (US), each embedded in `http://127.0.0.1:11434/v1` (e.g. `"http://127.0.0.1:11434/v1\x7f"`, `"http://127.0.0.1\x8011434/v1"`, `"http://127.0.0.1:11434/v\x1b1"`).
+  - `is_loopback_base_url(...)` is `False` for every one of those values; `OpenAICompatibleClient(base_url=..., api_key="k")` raises `LLMError(retryable=False)`; `client_from_env()` with `PQREADINESS_LLM_BASE_URL=http://127.0.0.1:11434/v1\x7f` propagates the error.
+  - every character in `U+0000–U+001F` and `U+007F–U+009F` (65 code points: 32 C0 + 33 C1) is rejected by a table-driven loop; accept cases are unchanged (`http://127.0.0.1:11434/v1`, `http://127.0.0.1:11434/v1%3Fx=1` → path `/v1%3Fx=1`, `http://[::1]:11434/v1` → host `::1`), proving percent-encoded `%3F` is still not a delimiter and no stripping or normalization was introduced.
+  - raw `?`/`#` classification is unchanged: bare trailing `?`/`#` rejected, `?` before `#` is a query, and `?` inside a fragment (`#frag?x=1`) is classified as a fragment.
 - e2e loopback-stub tests (one stub origin on 127.0.0.1, one attacker stub and one proxy stub on 127.0.0.1, all on ephemeral ports):
   1. local loopback endpoint, key set: key arrives at the origin; proxy stub receives nothing (`HTTP_PROXY=http://127.0.0.1:<proxy>`); stub proxy request count == 0.
   2. external endpoint (a non-loopback name in `base_url`, requests intercepted) without consent: `run_mode` raises before transport; origin stub and proxy stub receive **zero** requests while `PQREADINESS_LLM_API_KEY` is set.
@@ -107,7 +117,7 @@ One policy (`parse_endpoint` / `is_loopback_base_url`) and one gate (`require_co
 2. Full suite: `.venv/bin/python -m pytest -q -p no:cacheprovider` — no new failures.
 3. `.venv/bin/python scripts/check_reports.py` exits 0 against committed `pqreadiness-out/`.
 4. GitHub Actions `Crypto readiness` on the pushed SHA: job `scan` green, including "Run the test suite" and "Committed reports match the scanner".
-5. Evidence: (a) classification matrix including the untrusted `is_local=True` object; (b) e2e zero-request tests for origin and proxy without consent; (c) redirect refusal; (d) `agent --explain` consent; (e) raw query/fragment delimiter matrix incl. bare trailing `?` and `#`; (f) docs no longer call `0.0.0.0` or userinfo URLs local.
+5. Evidence: (a) classification matrix including the untrusted `is_local=True` object; (b) e2e zero-request tests for origin and proxy without consent; (c) redirect refusal; (d) `agent --explain` consent; (e) raw query/fragment delimiter matrix incl. bare trailing `?` and `#`, leading/trailing whitespace rejection without stripping, and full Unicode `Cc` rejection including `\x7f`, `\x85` and C0/C1 controls; (f) docs no longer call `0.0.0.0` or userinfo URLs local.
 
 ## 10. Resolved choices
 
