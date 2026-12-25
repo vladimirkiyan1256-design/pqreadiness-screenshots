@@ -1,4 +1,4 @@
-# P1-C second-execve security analysis — updated 2026-12-25 (revision 2)
+# P1-C second-execve security analysis — updated 2026-12-25 (revision 3)
 
 Status: **P1-C PARTIALLY VERIFIED**. Do not merge B1–B6 to `main`; P1A and P1B remain
 separate open security gates. Option 1 (seccomp `USER_NOTIF`) is approved as the architectural
@@ -6,6 +6,23 @@ direction only; implementation is **not** approved yet. This revision changes no
 code, tests, assertions, skips/xfails, reports, artifacts or Git state. Every diff below is a
 proposal, not applied. Hidden-check changes are analysed separately in
 `examples/branch-audit-2026-12-24/P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md` (table in §G).
+
+Revision 3 changes, compared with revision 2 (only this report was edited):
+
+- §B.2 handshake sender authentication is corrected: `SO_PEERCRED` on a pre-`Popen` socketpair
+  reports the socketpair creator (the relay), not the worker, so it cannot authenticate the
+  handshake message. The design now uses `SO_PASSCRED` on the relay end plus the
+  kernel-filled `SCM_CREDENTIALS` record that `recvmsg` returns; `SO_PEERCRED` is kept only as
+  a worker-side check that the inherited socket was created by its parent.
+- §B.2 adds a throwaway Linux reproduction (run outside the repository, in `/tmp`, not
+  committed) comparing `SO_PEERCRED` with `SCM_CREDENTIALS` on a socketpair created before
+  `fork`; its source and real output are pasted there. It was run on this container's kernel
+  `4.19.0-gvisor` as uid 1000 with `CapEff: 0`.
+- §B.3, §B.4, §B.6 and §F.6 are aligned with that handshake (expected TID comes from the
+  validated `SCM_CREDENTIALS` pid; new edge cases: missing/placeholder credentials, truncated
+  ancillary data, 0/2 fds, merged `SCM_RIGHTS` records, extra cmsg types).
+- §G now separates hidden-check conclusions verified on committed HEAD from those verified only
+  in the local (unstaged) diff, and lists what was not verified in this revision.
 
 ## A. What happens now on a second `execve`
 
@@ -88,37 +105,233 @@ or to ptrace (see B.7).
 ### B.2 Handshake worker ↔ relay
 
 The worker must not exec until the relay holds a validated listener and has acknowledged it;
-otherwise an initial exec could run with no supervisor of the notification.
+otherwise an initial exec could run with no supervisor of the notification. The relay must also
+know that the listener fd came from the worker process it spawned: the sender is authenticated
+by the kernel-filled `SCM_CREDENTIALS` record (`SO_PASSCRED`), never by `SO_PEERCRED` (see
+"Why not `SO_PEERCRED`" below).
 
-1. `_relay` creates an `AF_UNIX` `SOCK_SEQPACKET` socketpair before `Popen`; sets close-on-exec
-   on both ends; passes the worker end in `pass_fds` and exports its fd number in
-   `PQR_HANDSHAKE_FD`. The relay closes its copy of the worker end after `Popen`.
-2. `_exec_worker` keeps only fds 0, 1, 2, 3 (existing protocol channel) and the handshake fd
-   open; it validates the handshake fd is the inherited socket (and closes every other fd). It
-   applies limits, performs the single-thread/dumpable checks of B.1, builds the filter with
+Revision 3 replaces the revision-2 `SO_PEERCRED` check. `SO_PEERCRED` on a socketpair created
+by the relay before `Popen` reports the credentials in effect when the socketpair was made —
+the relay's own pid, not the worker's. Measured (repro below): relay pid 11915, worker pid
+11916, `SO_PEERCRED` = `(11915, 1000, 1000)` on **both** ends before and after the worker's
+`sendmsg`. So `SO_PEERCRED.pid == process.pid` could never pass (a live worker would be killed
+and the design would never run), and comparing it with the relay's pid would validate nothing
+about who sent the message.
+
+1. `_relay` creates an `AF_UNIX` `SOCK_SEQPACKET | SOCK_CLOEXEC` socketpair before `Popen`, and
+   immediately sets `SO_PASSCRED = 1` on its own end (`setsockopt`), before any child exists.
+   It passes the worker end in `pass_fds` and its fd number in `PQR_HANDSHAKE_FD`, then closes
+   its copy of the worker end right after `Popen`. The flag must be set before `Popen` (here:
+   before any message can be sent): a plain message sent before the receiver has `SO_PASSCRED`
+   is still delivered after the flag is set, with a placeholder `SCM_CREDENTIALS`
+   `(0, overflowuid, overflowgid)` — measured `(0, 65534, 65534)` on Linux 4.19 — never a
+   valid credential.
+2. `_exec_worker` keeps only fds 0, 1, 2, 3 (existing protocol channel) and the handshake
+   socket: it dups the inherited handshake fd to a fixed slot (fd 4) and closes everything
+   else. It validates fd 4 before installing the filter — `fstat` says socket, `SO_TYPE ==
+   SOCK_SEQPACKET`, and `SO_PEERCRED.pid == os.getppid()` (the socketpair creator is the relay,
+   which is the worker's parent; this checks the inherited socket, not any message). It applies
+   limits, performs the single-thread/dumpable checks of B.1, builds the filter with
    `execve → SECCOMP_RET_USER_NOTIF`, keeps `execveat → EPERM`, keeps fork/vfork/non-thread
    `clone` denied and `clone3 → ENOSYS`, and calls
    `seccomp(SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_NEW_LISTENER, &program)`.
 3. The call must return a non-negative listener fd. The worker verifies `FD_CLOEXEC` is set on
    it, then sends it to the relay with `sendmsg`/`SCM_RIGHTS` over the handshake socket together
-   with a short payload `{v: 1, pid: os.getpid(), tid: os.gettid()}`. If `sendmsg` fails or does
-   not send the full payload, the worker closes the fds and fails closed without exec.
+   with a short payload `{v: 1, pid: os.getpid(), tid: os.gettid()}`. The worker does **not**
+   attach `SCM_CREDENTIALS`: with `SO_PASSCRED` set on the relay end, the kernel attaches the
+   sender's credentials itself — sender's PID (thread-group id), real user ID, real group ID
+   (unix(7)). If `sendmsg` fails or does not send the full payload, the worker closes the fds
+   and fails closed without exec.
 4. The worker closes **its copy** of the listener fd and waits for the relay's acknowledgement
-   on the handshake socket, with a bounded timeout (e.g. 5 s; poll/read). Only exact `b"READY"`
-   is accepted. On timeout, EOF, short read or wrong bytes, the worker fails closed without
-   exec (closes fds, exits non-zero).
-5. The relay waits for the handshake fd with a timeout, receives the `SCM_RIGHTS` message, and
-   validates: exactly one fd; `SO_PEERCRED` pid equals `process.pid` and euid equals the relay's
-   euid; payload pid/tid match; the fd is close-on-exec (and optionally `readlink
-   /proc/self/fd/N` is a seccomp-notify anon inode). Any mismatch: kill the child, close fds, and
-   fail the probe (`cannot establish seccomp listener`). The relay retains the listener fd,
-   sends `b"READY"`, closes the handshake socket, and enters the notification loop.
+   on the handshake socket, with a bounded timeout (e.g. 5 s; `select`/`poll` + `recvmsg`). It
+   requires `msg_flags == 0` (no `MSG_TRUNC`/`MSG_CTRUNC`), no ancillary data, and exactly
+   `b"READY"`. On timeout, EOF, short read, extra bytes or wrong bytes, the worker fails closed
+   without exec (closes fds, exits non-zero).
+5. The relay waits for the handshake socket with a bounded deadline (`select`/`poll`) and reads
+   exactly one message with `recvmsg(256, CMSG_SPACE(4) + CMSG_SPACE(12), MSG_CMSG_CLOEXEC)`:
+   one fd slot plus 12 bytes for `struct ucred`. Validation, before trusting anything:
+   - `MSG_CTRUNC` or `MSG_TRUNC` set: reject. With a too-small control buffer the kernel can
+     install a subset of fds and truncate the credential record (measured: 3 fds with room for
+     credentials + 1 fd gives `MSG_CTRUNC` and 1 installed fd; an even smaller buffer leaves an
+     8-byte `SCM_CREDENTIALS` record). Close every fd found in any `SCM_RIGHTS` record.
+   - Ancillary records: only `(SOL_SOCKET, SCM_RIGHTS)` and exactly one
+     `(SOL_SOCKET, SCM_CREDENTIALS)` of 12 bytes are accepted. Any other level/type, a second
+     credentials record, or a wrong length: reject.
+   - Credentials: `struct ucred` is `(pid, uid, gid)`. Require `pid > 0`,
+     `pid == process.pid` (the kernel-filled TGID of the sender), `uid == os.getuid()`,
+     `gid == os.getgid()`. The relay and the worker share the bwrap PID namespace
+     (`--unshare-pid`, `harness.py:874`; bwrap puts the relay under its PID-1 monitor), and the
+     kernel stores the sender's TGID with `pid_vnr` at send time (net/core/scm.c), so the value
+     equals `Popen.pid` (derived from kernel source and the bwrap layout; not live-tested here
+     because this container has no PID namespaces, §G). The payload's `pid` is only
+     cross-checked against this value.
+   - File descriptors: the total number of fds across **all** `SCM_RIGHTS` records must be
+     exactly 1. The kernel merges several `SCM_RIGHTS` records from one `sendmsg` into one
+     record (measured: two cmsgs of 1 fd → one record with 2 fds), so "one cmsg" is not enough;
+     an empty `SCM_RIGHTS` record delivers no cmsg at all (measured: `sendmsg` succeeds, 0 fds).
+     On any rejection close all received fds.
+   - Payload: exact data length, ASCII JSON object without duplicate keys, exactly the keys
+     `v`, `pid`, `tid`; `v == 1`; `pid == tid == cred.pid == process.pid` (integers, not bools).
+   - The fd has `FD_CLOEXEC` set (via `MSG_CMSG_CLOEXEC`), and optionally `readlink
+     /proc/self/fd/N` is `anon_inode:[seccomp notify]` (mainline kernels create the listener
+     with `anon_inode_getfile("seccomp notify", …)` and `O_CLOEXEC`; not runtime-verified here
+     because `NEW_LISTENER` is unavailable on this kernel).
+   The relay reads exactly one message and never skips one to wait for a later message. On any
+   mismatch: kill the child, close received fds and the handshake socket, and fail the probe
+   (`cannot establish seccomp listener`). On success it sets `expected_tid = cred.pid`, retains
+   the listener fd, sends `b"READY"` (checking the send length), closes the handshake socket,
+   and enters the notification loop.
 6. The worker then performs the initial exec. To guarantee there is exactly one initial
    `execve`, the command must be an absolute path and the worker must use `os.execv(command[0],
    command)` (or verified absolute `command[0]`); `execvp` PATH search would issue a new
    `execve` per PATH entry on `ENOENT` and consume the one-time allowance incorrectly. A script
    whose interpreter is loaded by the kernel is still one `execve`; an `env`/shell wrapper that
    calls `exec` is a second `execve` and is denied.
+
+#### Why not `SO_PEERCRED`; kernel checks and measured behaviour
+
+- `SO_PEERCRED` returns the credentials that were in effect at the call to `connect(2)` or
+  `socketpair(2)` (unix(7)). On a socketpair created by the relay before `Popen`, that is the
+  relay itself. The relay's end and the worker's end both report the relay's pid; the value
+  never changes when the worker sends (measured below).
+- `SO_PASSCRED` + `SCM_CREDENTIALS`: with the option set on the receiving socket, the kernel
+  attaches the sending process's `{pid, uid, gid}` to each message received (unix(7): "sender's
+  PID, real user ID, and real group ID"). A sender that supplies `SCM_CREDENTIALS` itself is
+  checked by the kernel: uid/gid must be its real, effective or saved ids, and pid its own
+  TGID, unless it has `CAP_SYS_ADMIN` in the user namespace of the PID namespace
+  (`scm_check_creds`, mainline net/core/scm.c:49-59; unix(7)). Measured as uid 1000 with `CapEff: 0`:
+  explicit `pid = ppid` → `EPERM`, explicit `uid = 0` → `EPERM`. The worker has no capabilities
+  (bwrap here does not unshare the user namespace; `NoNewPrivs: 1`), and it does not send
+  `SCM_CREDENTIALS` at all.
+- Worker-side `SO_PEERCRED.pid == os.getppid()` is a valid sanity check on the inherited socket
+  (creator = parent relay), and nothing more. It does not authenticate any message.
+- Rejected alternative: an abstract-namespace listening socket plus worker `connect()` would
+  make `SO_PEERCRED` identify the connecting peer, but it needs a socket name, an `accept()`
+  and a connect order before the filter is installed, with no benefit over `SO_PASSCRED`.
+
+| Probe (repro below) | Observed | Consequence for the design |
+|---|---|---|
+| `socketpair` before fork; `SO_PASSCRED` on the relay end; worker later sends | relay pid 11915, worker pid 11916; `SO_PEERCRED` = `(11915, 1000, 1000)` on the relay end and on the worker end, before and after the worker's `sendmsg` | `SO_PEERCRED` is the creator's (relay's) identity; it cannot authenticate the sender |
+| worker sends `b"plain"` + 1 fd without `SCM_CREDENTIALS` | `('CREDENTIALS', (11916, 1000, 1000)), ('RIGHTS', 1)` | kernel fills sender TGID/real uid/gid; equals `process.pid` |
+| explicit `SCM_CREDENTIALS` from worker: own pid, ppid, uid 0 | own pid accepted (`(11916, 1000, 1000)`); ppid and uid 0 → `[Errno 1] Operation not permitted` | kernel validates sender-supplied credentials; the worker need not supply them |
+| worker exits; relay reads | `b''`, flags `0x0`, `('CREDENTIALS', (0, 65534, 65534))` | EOF with `SO_PASSCRED` carries placeholder credentials; reject `pid <= 0` and empty data |
+| `b"early"` sent before receiver sets `SO_PASSCRED`, read after | delivered, `('CREDENTIALS', (0, 65534, 65534))` | never rely on a late `setsockopt`; set it right after `socketpair()`, before `Popen` |
+| two `SCM_RIGHTS` cmsgs (1 fd + 1 fd) in one `sendmsg` | one `('RIGHTS', 2)` record | check the total fd count == 1, not the cmsg count |
+| `SCM_RIGHTS` with 0 fd bytes | `sendmsg` succeeds; receiver sees no `RIGHTS` record | a zero-fd message is possible (total fd count 0) → reject |
+| unknown cmsg `(SOL_SOCKET, 0x7fff)` | `[Errno 22] Invalid argument` at `sendmsg` | kernel rejects unknown cmsg types at send; the receiver still rejects them |
+| 3 fds, control buffer sized for credentials + 1 fd | flags `0x8` (`MSG_CTRUNC`), `('RIGHTS', 1)` installed | on `MSG_CTRUNC` an fd may already be installed → close all received fds and reject |
+| 2 fds, control buffer sized for credentials + 2 fds | flags `0x0`, `('RIGHTS', 2)` | fd-count check rejects 2 fds |
+| credentials present, control buffer 0 | flags `0x8` (`MSG_CTRUNC`), no ancdata | reject on `MSG_CTRUNC` |
+
+The overflow ids `65534` are this host's `overflowuid`/`overflowgid`; the check must not depend
+on those numbers: require `pid > 0`, `pid == process.pid`, `uid == os.getuid()`, and
+`gid == os.getgid()`, so placeholder credentials fail on any host.
+
+#### Reproduction (throwaway; run outside the repository, not committed)
+
+Run in `/tmp/p1c-cred-repro/repro.py` with `python3 -u repro.py` on this container:
+`Linux 4.19.0-gvisor x86_64`, uid 1000, `CapEff: 0`, `NoNewPrivs: 1`, `Seccomp: 2`, `gcc`
+present. `unshare --pid --fork` and `unshare --user --map-root-user` both return `Operation not
+permitted`; `bwrap` is not installed. The PID values in the output are from that run.
+
+```python
+import array, os, socket, struct
+U = struct.Struct("iII")  # struct ucred: pid_t, uid_t, gid_t
+def pc(s): return U.unpack(s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, U.size))
+def show(tag, anc):
+    out = []
+    for lvl, typ, data in anc:
+        if typ == socket.SCM_RIGHTS: out.append(("RIGHTS", len(data) // 4))
+        elif typ == socket.SCM_CREDENTIALS:
+            out.append(("CREDENTIALS", U.unpack(data) if len(data) == 12 else ("short", len(data))))
+        else: out.append(("other", lvl, typ))
+    print("  ", tag, out, flush=True)
+def recv(s, ctl, tag):
+    data, anc, flags, _ = s.recvmsg(64, ctl, socket.MSG_CMSG_CLOEXEC)
+    print(tag, "data=%r flags=0x%x" % (data, flags), flush=True); show("anc", anc)
+    for l, t, d in anc:
+        if t == socket.SCM_RIGHTS:
+            for fd in array.array("i", d): os.close(fd)
+BIG = socket.CMSG_SPACE(4 * 8) + socket.CMSG_SPACE(12) + 64
+
+# 1. socketpair created by relay before fork; SO_PASSCRED set before fork/Popen
+relay, worker = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
+relay.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+print("relay pid %d  SO_PEERCRED(relay end) before fork = %s" % (os.getpid(), pc(relay)), flush=True)
+pid = os.fork()
+if pid == 0:
+    relay.close()
+    print("worker pid %d ppid %d  SO_PEERCRED(worker end) = %s" % (os.getpid(), os.getppid(), pc(worker)), flush=True)
+    worker.sendmsg([b"plain"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [worker.fileno()]))])
+    for tag, cred in [("own", (os.getpid(), os.getuid(), os.getgid())),
+                      ("ppid", (os.getppid(), os.getuid(), os.getgid())),
+                      ("uid0", (os.getpid(), 0, os.getgid()))]:
+        try:
+            worker.sendmsg([b"explicit-" + tag.encode()], [(socket.SOL_SOCKET, socket.SCM_CREDENTIALS, U.pack(*cred))])
+            print("worker send explicit SCM_CREDENTIALS %-4s -> ok" % tag, flush=True)
+        except OSError as e:
+            print("worker send explicit SCM_CREDENTIALS %-4s -> %s" % (tag, e), flush=True)
+    os._exit(0)
+worker.close()
+recv(relay, BIG, "relay recv plain+1fd")
+recv(relay, BIG, "relay recv explicit-own")
+recv(relay, BIG, "relay recv after worker exit (EOF)")
+print("relay pid %d  SO_PEERCRED(relay end) after worker sendmsg = %s" % (os.getpid(), pc(relay)), flush=True)
+os.waitpid(pid, 0)
+
+# 2. plain message sent before receiver sets SO_PASSCRED, read after
+a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
+b.send(b"early"); a.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+recv(a, socket.CMSG_SPACE(12), "late SO_PASSCRED (sent before flag):")
+
+# 3. ancillary-data edge cases (same process; identity is not the point here)
+a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
+a.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+b.sendmsg([b"two"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [b.fileno()])),
+                     (socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [b.fileno()]))])
+recv(a, BIG, "two SCM_RIGHTS cmsgs (1 fd + 1 fd):")
+try: print("0-fd SCM_RIGHTS sendmsg ->", b.sendmsg([b"zero"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, b"")]), flush=True)
+except OSError as e: print("0-fd SCM_RIGHTS sendmsg ->", e, flush=True)
+recv(a, BIG, "recv of 0-fd SCM_RIGHTS message:")
+try: print("unknown cmsg (SOL_SOCKET, 0x7fff) sendmsg ->", b.sendmsg([b"u"], [(socket.SOL_SOCKET, 0x7fff, b"\0\0\0\0")]), flush=True)
+except OSError as e: print("unknown cmsg (SOL_SOCKET, 0x7fff) sendmsg ->", e, flush=True)
+b.sendmsg([b"3fd"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [b.fileno()] * 3))])
+recv(a, 52, "3 fds, control buffer sized for cred + exactly 1 fd:")
+b.sendmsg([b"2fd"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [b.fileno()] * 2))])
+recv(a, 56, "2 fds, control buffer sized for cred + exactly 2 fds:")
+b.send(b"creds-only"); recv(a, 0, "message with creds, control buffer = 0:")
+```
+
+Real output (exit status 0):
+
+```text
+relay pid 11915  SO_PEERCRED(relay end) before fork = (11915, 1000, 1000)
+worker pid 11916 ppid 11915  SO_PEERCRED(worker end) = (11915, 1000, 1000)
+relay recv plain+1fd data=b'plain' flags=0x0
+worker send explicit SCM_CREDENTIALS own  -> ok
+   anc [('CREDENTIALS', (11916, 1000, 1000)), ('RIGHTS', 1)]
+relay recv explicit-own data=b'explicit-own' flags=0x0
+   anc [('CREDENTIALS', (11916, 1000, 1000))]
+worker send explicit SCM_CREDENTIALS ppid -> [Errno 1] Operation not permitted
+worker send explicit SCM_CREDENTIALS uid0 -> [Errno 1] Operation not permitted
+relay recv after worker exit (EOF) data=b'' flags=0x0
+   anc [('CREDENTIALS', (0, 65534, 65534))]
+relay pid 11915  SO_PEERCRED(relay end) after worker sendmsg = (11915, 1000, 1000)
+late SO_PASSCRED (sent before flag): data=b'early' flags=0x0
+   anc [('CREDENTIALS', (0, 65534, 65534))]
+two SCM_RIGHTS cmsgs (1 fd + 1 fd): data=b'two' flags=0x0
+   anc [('CREDENTIALS', (11915, 1000, 1000)), ('RIGHTS', 2)]
+0-fd SCM_RIGHTS sendmsg -> 4
+recv of 0-fd SCM_RIGHTS message: data=b'zero' flags=0x0
+   anc [('CREDENTIALS', (11915, 1000, 1000))]
+unknown cmsg (SOL_SOCKET, 0x7fff) sendmsg -> [Errno 22] Invalid argument
+3 fds, control buffer sized for cred + exactly 1 fd: data=b'3fd' flags=0x8
+   anc [('CREDENTIALS', (11915, 1000, 1000)), ('RIGHTS', 1)]
+2 fds, control buffer sized for cred + exactly 2 fds: data=b'2fd' flags=0x0
+   anc [('CREDENTIALS', (11915, 1000, 1000)), ('RIGHTS', 2)]
+message with creds, control buffer = 0: data=b'creds-only' flags=0x8
+   anc []
+```
 
 ### B.3 State machine and invariant
 
@@ -130,6 +343,9 @@ Invariant: **only the first notification from the expected PID/TID, in state
 error response (`-EPERM`) and never `CONTINUE`.** The relay never inspects or bases any decision
 on target-controlled pointers: no path, argv, envp, instruction pointer or `/proc/<pid>/mem`
 reads. Only notification metadata already filtered and pinned by the BPF filter is checked.
+The expected PID/TID is `expected_tid`, set from the validated `SCM_CREDENTIALS` pid of the
+handshake (`process.pid`, B.2); the payload's `pid`/`tid` fields are only cross-checked against
+it and never trusted on their own.
 
 Processing one notification (`seccomp_notif`): validate `req.data.nr == execve`,
 `req.data.arch == native_arch`; call `SECCOMP_IOCTL_NOTIF_ID_VALID(req.id)` immediately before
@@ -153,7 +369,14 @@ it does, the design assumption is broken and the run must not continue.
 | Unexpected PID/TID | Only possible if a thread existed before install (blocked by `Threads: 1` check) or after the initial exec (threads inherit the filter and state is already `DENY_ALL`). Always `-EPERM` and fail closed. |
 | Duplicate notification or repeated ID | State flips to `DENY_ALL` before `SEND`; a second response gets `ENOENT`/`EINPROGRESS`, every new notification gets `-EPERM`. `EINPROGRESS` is ignored; it never turns into `CONTINUE`. |
 | Listener-fd transfer failure | Worker sees `sendmsg` error/partial send and exits without exec; relay gets no valid fd, kills child, reports failure. No target runs. |
-| Acknowledgement lost / timeout | Worker waits for `READY` with a bounded deadline; absent/wrong ack means no exec, worker exits. Relay kills child on handshake failure. |
+| Acknowledgement lost / timeout | Worker waits for `READY` (`recvmsg`, no flags, no ancdata, exact bytes) with a bounded deadline; absent/wrong ack means no exec, worker exits. Relay kills child on handshake failure. |
+| Sender identity (`SO_PEERCRED`) | Never used to authenticate a message. On a pre-`Popen` socketpair `SO_PEERCRED` is the creator's (relay's) pid on both ends (measured); `SO_PEERCRED.pid == process.pid` never holds. The worker checks `SO_PEERCRED.pid == os.getppid()` once on its inherited socket (creator = parent relay), nothing more. |
+| Missing / placeholder `SCM_CREDENTIALS` | A message sent before `SO_PASSCRED` was set, or read at EOF, arrives with `(0, overflowuid, overflowgid)` (measured `(0, 65534, 65534)`). The relay requires one 12-byte record with `pid == process.pid > 0`, `uid == os.getuid()`, `gid == os.getgid()`; otherwise kill child and fail closed. `SO_PASSCRED` is set right after `socketpair()`, before `Popen`, so no worker message can precede it. |
+| Sender-supplied (forged) `SCM_CREDENTIALS` | Kernel `scm_check_creds` (net/core/scm.c:49-59; unix(7)): uid/gid must be the sender's real/effective/saved ids and pid its own TGID unless it holds `CAP_SYS_ADMIN` in the PID namespace's user namespace. Measured as uid 1000, `CapEff: 0`: explicit `pid = ppid` and explicit `uid = 0` → `EPERM`. The worker has no capabilities (bwrap here does not unshare the user namespace; `NoNewPrivs: 1`) and does not send `SCM_CREDENTIALS` at all. |
+| Truncated ancillary data (`MSG_CTRUNC`) | Control buffer smaller than the ancillaries sent: the kernel sets `MSG_CTRUNC` and may install a subset of fds (measured: 3 fds with room for credentials + 1 fd → `MSG_CTRUNC`, 1 fd installed; buffer for credentials only → `MSG_CTRUNC`, credentials cut to 8 bytes). The relay rejects any `MSG_CTRUNC`/`MSG_TRUNC` and closes every fd found in every `SCM_RIGHTS` record. |
+| Multiple, zero or extra fds | Two `SCM_RIGHTS` cmsgs in one `sendmsg` are merged into one record with 2 fds (measured); an empty `SCM_RIGHTS` cmsg sends no record (measured). The relay requires total fd count == 1 and rejects any other cmsg level/type (unknown types are `EINVAL` at send, measured). |
+| Invalid or repeated handshake message | The relay reads exactly one message and never skips one. Wrong pid (`SCM_CREDENTIALS.pid != process.pid`), wrong/duplicate-key payload, wrong length, or unexpected cmsg: kill child and fail (`cannot establish seccomp listener`); no `READY` is sent, so the worker never execs. |
+| Worker in a different PID namespace | Not the current layout: the relay and the worker share the bwrap PID namespace (`--unshare-pid`, `harness.py:874`). If bwrap flags ever changed so they differed, `SCM_CREDENTIALS` pid would be the sender-namespace number (kernel stores `pid_vnr` at send), the equality would fail closed, and the check must be re-derived — never relaxed. |
 | Relay death | The kernel closes the relay's listener; a blocked or later `SECCOMP_RET_USER_NOTIF` syscall returns `ENOSYS` (documented seccomp(2) behaviour), so `execve` cannot run. The runner's existing timeout/process-group kill cleans up; fail closed, never allow. |
 | Listener close | Only the relay holds the listener after the handshake; closing it has the same `ENOSYS` effect. Target cannot close the relay's fd. |
 | Listener fd unreachable by target | Kernel sets close-on-exec; worker closes its copy before exec; handshake fd is closed before exec; `execv` targets a fresh image. The relay is non-dumpable (`_harden`, `harness.py:1178-1184`), so `/proc/<relay>/fd/N`, `pidfd_getfd` and ptrace access checks fail. Even if the target kills the relay, the listener closes and `execve` gets `ENOSYS` (fail closed). |
@@ -189,11 +412,20 @@ with `_SECCOMP_SOURCE`; constants come from the kernel headers / existing pins (
 ```python
 # Proposed worker path (_exec_worker when confine=True) — NOT APPLIED
 def _exec_worker_notif(command):
-    handshake_fd = int(os.environ["PQR_HANDSHAKE_FD"])
+    hs = int(os.environ["PQR_HANDSHAKE_FD"])
+    if hs in (0, 1, 2, 3):                 # 3 becomes the payload pipe below
+        _fail("invalid handshake fd")
     _apply_limits()
-    # fd 3 is the existing payload pipe; keep 0..3 and handshake_fd, close the rest.
-    os.dup2(0, 3)
-    # keep handshake_fd; redirect 0 to /dev/null and 1 to stderr as today
+    os.dup2(0, 3)                          # fd 3 is the existing payload pipe (stdin=pipe)
+    os.dup2(hs, 4, inheritable=False)      # fixed handshake slot, close-on-exec
+    os.closerange(5, 65536)                # closes the inherited hs if hs >= 5
+    hs_sock = socket.socket(fileno=4)      # 0 is redirected to /dev/null as today
+    st = os.fstat(4)
+    peer = struct.unpack("iII", hs_sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    if (not stat.S_ISSOCK(st.st_mode)
+            or hs_sock.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) != socket.SOCK_SEQPACKET
+            or peer[0] != os.getppid()):   # socketpair creator must be the parent relay
+        _fail("invalid handshake socket")
     _harden_worker()                       # PR_SET_DUMPABLE=0
     if _thread_count() != 1:               # read /proc/self/status Threads:
         _fail("cannot install listener filter: worker is not single-threaded")
@@ -204,23 +436,125 @@ def _exec_worker_notif(command):
         _fail("seccomp-user-notif-unsupported: %s" % last_error)
     if not (fcntl.fcntl(listener_fd, fcntl.F_GETFD) & fcntl.FD_CLOEXEC):
         _fail("seccomp listener fd lacks close-on-exec")
-    if not _send_fd(handshake_fd, listener_fd, {
-            "v": 1, "pid": os.getpid(), "tid": os.gettid()}):
+    payload = json.dumps({"v": 1, "pid": os.getpid(), "tid": os.gettid()}).encode("ascii")
+    # SCM_RIGHTS only. SO_PASSCRED on the relay end makes the kernel attach SCM_CREDENTIALS.
+    sent = hs_sock.sendmsg([payload], [(socket.SOL_SOCKET, socket.SCM_RIGHTS,
+                                        array.array("i", [listener_fd]))])
+    if sent != len(payload):
         _fail("cannot transfer seccomp listener to relay")
     os.close(listener_fd)                  # relay now owns the only copy
-    if _recv_ack(handshake_fd, timeout=5.0) != b"READY":
+    if not _recv_ready(hs_sock, timeout=5.0):
         _fail("relay did not acknowledge seccomp listener")
-    os.close(handshake_fd)
+    hs_sock.close()
     os.execv(command[0], command)          # exactly one initial execve
+
+def _recv_ready(sock, timeout):
+    end = time.monotonic() + timeout
+    while True:
+        left = end - time.monotonic()
+        if left <= 0 or not select.select([sock], [], [], left)[0]:
+            return False
+        try:
+            data, anc, flags, _ = sock.recvmsg(16, 0)
+        except InterruptedError:
+            continue
+        return flags == 0 and not anc and data == b"READY"
+```
+
+```python
+# Proposed relay helpers — NOT APPLIED
+_UCRED = struct.Struct("iII")              # struct ucred: pid, uid, gid (12 bytes)
+_HS_CTL = socket.CMSG_SPACE(4) + socket.CMSG_SPACE(_UCRED.size)  # 1 fd slot + creds
+
+class _HandshakeError(Exception):
+    pass
+
+def _reject_duplicate_keys(pairs):
+    if len(pairs) != len({k for k, _ in pairs}):
+        raise _HandshakeError("duplicate key in handshake payload")
+    return dict(pairs)
+
+def _recv_listener_fd(sock, process, deadline):
+    """One message, fully validated; closes every received fd on failure."""
+    fds = []
+    try:
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0 or not select.select([sock], [], [], left)[0]:
+                raise _HandshakeError("handshake timeout")
+            try:
+                data, anc, flags, _ = sock.recvmsg(256, _HS_CTL, socket.MSG_CMSG_CLOEXEC)
+                break
+            except InterruptedError:
+                continue
+        creds = None
+        for level, ctype, cdata in anc:
+            if (level, ctype) == (socket.SOL_SOCKET, socket.SCM_RIGHTS):
+                if len(cdata) % 4:
+                    raise _HandshakeError("malformed SCM_RIGHTS record")
+                fds.extend(array.array("i", cdata))
+            elif (level, ctype) == (socket.SOL_SOCKET, socket.SCM_CREDENTIALS):
+                if creds is not None or len(cdata) != _UCRED.size:
+                    raise _HandshakeError("malformed SCM_CREDENTIALS record")
+                creds = _UCRED.unpack(cdata)
+            else:
+                raise _HandshakeError("unexpected ancillary data")
+        if flags & (socket.MSG_CTRUNC | socket.MSG_TRUNC):
+            raise _HandshakeError("truncated handshake message")
+        if creds is None:
+            raise _HandshakeError("missing SCM_CREDENTIALS")
+        pid, uid, gid = creds
+        if pid <= 0 or pid != process.pid:
+            raise _HandshakeError("sender is not the spawned worker")
+        if uid != os.getuid() or gid != os.getgid():
+            raise _HandshakeError("sender uid/gid mismatch")
+        if len(fds) != 1:
+            raise _HandshakeError("expected exactly one listener fd")
+        try:
+            payload = json.loads(data.decode("ascii"), object_pairs_hook=_reject_duplicate_keys)
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise _HandshakeError("payload is not ASCII JSON: %s" % exc)
+        if (not isinstance(payload, dict) or set(payload) != {"v", "pid", "tid"}
+                or any(type(v) is not int for v in payload.values())
+                or payload["v"] != 1 or payload["pid"] != pid or payload["tid"] != pid):
+            raise _HandshakeError("payload does not match the authenticated worker")
+        if not (fcntl.fcntl(fds[0], fcntl.F_GETFD) & fcntl.FD_CLOEXEC):
+            raise _HandshakeError("listener fd lacks close-on-exec")
+        return fds.pop()
+    finally:
+        for fd in fds:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
 ```
 
 ```python
 # Proposed relay side — NOT APPLIED
 def _relay_notif(argv, timeout):
     state = "INITIAL_EXEC_PENDING"
-    expected_tid = None
     listener_fd = None
-    # 1. spawn worker, receive SCM_RIGHTS fd, validate SO_PEERCRED/payload, send READY
+    parent_end, worker_end = socket.socketpair(
+        socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
+    parent_end.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)   # BEFORE Popen
+    read_fd, write_fd = os.pipe()                  # existing payload channel
+    env = dict(os.environ, PQR_HANDSHAKE_FD=str(worker_end.fileno()))
+    process = subprocess.Popen(                    # plus cwd/preexec/limits args as today
+        [sys.executable, "-s", "-B", _launcher_path(), "--pqr-exec", "--pqr-confine", *argv],
+        stdin=write_fd, pass_fds=(write_fd, worker_end.fileno()), env=env)
+    os.close(write_fd)
+    worker_end.close()
+    try:
+        listener_fd = _recv_listener_fd(parent_end, process, time.monotonic() + 5.0)
+        if parent_end.send(b"READY") != len(b"READY"):
+            raise _HandshakeError("short READY send")
+    except Exception:
+        _kill_child(process)
+        parent_end.close()
+        os.close(read_fd)
+        _fail("cannot establish seccomp listener")
+    parent_end.close()
+    expected_tid = process.pid                    # == validated SCM_CREDENTIALS pid
     # 2. selector over listener_fd and payload read_fd; initial timeout from limits
     while True:
         ready = selector.select(min(0.2, remaining))
@@ -247,7 +581,7 @@ def _relay_notif(argv, timeout):
         if read_fd in ready:
             # existing bounded payload collection; payload remains untrusted
             ...
-        if child exited and not pending_notifications:
+        if _child_exited() and not pending_notifications:
             break
     # collect payload, validate with the existing _parse(), return as today
 ```
@@ -655,9 +989,15 @@ via the existing stub bwrap.
    or later `execve` / close the listener; target must fail with `ENOSYS` (or be killed by
    timeout), never execute a second program; result is failed/not-reproduced, no confirmed
    finding.
-6. **Handshake failure**: no listener fd / bad SCM_RIGHTS / wrong peer credential / missing
-   `READY` acknowledgement / timeout; worker must not exec and the probe must fail closed with
-   `cannot establish seccomp listener`, not start the target.
+6. **Handshake failure**: no listener fd / 0 or 2 fds / two `SCM_RIGHTS` cmsgs merged into 2
+   fds / extra or unknown cmsg / `MSG_CTRUNC` / missing or placeholder `SCM_CREDENTIALS`
+   (`pid=0`, measured) / `SCM_CREDENTIALS` pid not equal to `process.pid` (send from another
+   process, or from a grandchild that inherited the worker end) / `SCM_CREDENTIALS` uid or gid
+   different from the relay's / payload mismatch or duplicate keys / missing `READY`
+   acknowledgement / timeout. `SO_PEERCRED` must not be accepted as identity: a probe that
+   fakes `SO_PEERCRED` on the worker end to match `process.pid` must still be rejected (it is
+   the relay's pid). Worker must not exec and the probe must fail closed with `cannot establish
+   seccomp listener`, not start the target.
 7. **Notification edge cases**: unit-level or stub tests for unexpected PID/TID, duplicate
    notification/ID, `ID_VALID` `ENOENT`, `RECV`/`SEND` `EINTR`, `RECV` `ENOENT` (target killed /
    signal handler), `SEND` `EINPROGRESS`/`EINVAL` (old kernel) — all deny or drop, never
@@ -673,16 +1013,40 @@ via the existing stub bwrap.
 ## G. Hidden-check changes, risks and open items
 
 The four changes made around hidden acceptance failures are analysed in a separate table in
-`examples/branch-audit-2026-12-24/P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md`. Summary: the
-existing assertions in `tests/test_xmodule_integration.py` (commit `2c4fb51`) and
-`tests/test_languages.py` (commit `76cd44c`) encode the untrusted-worker trust boundary
-(`observations_integrity == "untrusted-worker"`, `advisory is True`, `observations_verdict`
-preserved) and are not weakened; they are consistent with `pqreadiness/verification/evidence.py`
-and `pqreadiness/xmodule/integration.py` and should be kept, not restored. The docstring/comment
-changes in `pqreadiness/xmodule/languages.py` (commit `e470f59` and working tree) and
-`pqreadiness/harness.py` (commit `76cd44c`, `2c4fb51`, `8d5dd00` and working tree) match the
-code and the `seenNames`/`unhashable` and untrusted-worker contracts; no restore is proposed.
-No hidden-check files were edited in this pass.
+`examples/branch-audit-2026-12-24/P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md`. Conclusions are
+unchanged from revision 2: the existing assertions in `tests/test_xmodule_integration.py`
+(commit `2c4fb51`) and `tests/test_languages.py` (commit `76cd44c`) encode the untrusted-worker
+trust boundary (`outcome == "inconclusive"`, `status == "needs-manual-review"`,
+`observations_integrity == "untrusted-worker"`, `observations_verdict` preserved, `advisory is
+True`, `evidence.assess(...)["verdict"]` unchanged) and are not weakened; they are consistent
+with `pqreadiness/verification/evidence.py` and `pqreadiness/xmodule/integration.py` and should
+be kept, not restored. The docstring/comment changes in `pqreadiness/xmodule/languages.py` and
+`pqreadiness/harness.py` match the code and the `seenNames`/`unhashable` and untrusted-worker
+contracts; no restore is proposed. No hidden-check file was edited in revision 3.
+
+### Hidden-check: verified on committed HEAD vs local diff
+
+Committed HEAD is `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`. `2c4fb51`, `76cd44c`, `e470f59`,
+`8d5dd00` and `196109c` are ancestors of HEAD (`git merge-base --is-ancestor <commit> HEAD`).
+"Local diff" means the unstaged working tree against HEAD (`git diff HEAD -- <path>`).
+
+| Item | File | Verified on committed HEAD | Verified only in the local diff |
+|---|---|---|---|
+| 1 | `pqreadiness/xmodule/languages.py` | The catchable-failure wording from `e470f59`: HEAD says Java/Kotlin emit the literal `unhashable` when a catchable digest operation fails and C/C++ also when hashing or buffer allocation fails. | The added docstring paragraph on `seenNames`, `duplicate-observation`, "a render failure or changed value cannot hide the duplicate", and typed `unhashable` in `observation_errors` (140 insertions / 18 deletions vs HEAD). This text exists only in the working tree. |
+| 2 | `tests/test_xmodule_integration.py` | Only change is `2c4fb51`; assertions at HEAD: `outcome == "inconclusive"`, `status == "needs-manual-review"`, `observations_verdict == "reproduced"` / `"not-reproduced"` preserved, `advisory is True`. | None: `git diff HEAD -- tests/test_xmodule_integration.py` is empty. |
+| 3 | `pqreadiness/harness.py` | `OBSERVATIONS_INTEGRITY = "untrusted-worker"` (`harness.py:72`), and the `finish_evidence` / `_parse_payload` / `_execute_probe` "untrusted testimony/data" wording from `76cd44c` and `2c4fb51`; filter/limit comments from `8d5dd00` and `e470f59`. | Nothing from the hidden-check items. The local diff (195 insertions / 71 deletions) is the P1-C relay/`--pqr-confine`/process-filter work; `git diff HEAD -- pqreadiness/harness.py` changes no `untrusted-worker` docstring. The separate hidden-check table says "and working tree" for `harness.py`; that part is not supported by the diff — item 3 is HEAD-verified only. |
+| 4 | `tests/test_languages.py` | Assertion changes from `76cd44c` plus the `advisory_outcome` helper from `196109c`. At HEAD: `test_generated_probe_runs_inside_real_sandbox` asserts `outcome == "inconclusive"`, `observations_trusted is False`, `observations_integrity == "untrusted-worker"`, `advisory is True`, protocol `pqreadiness-probe/2`, verdict `violation`; `test_changing_value_is_not_reproduced_inside_real_sandbox` asserts `outcome == "inconclusive"`, `status == "needs-manual-review"`, `advisory is True`, verdict `holds`. | 450 insertions, 0 deletions vs HEAD: new tests only (typed observation errors, `duplicate-observation`, `unhashable`); no existing assertion is removed or changed in the working tree. |
+
+Not verified in revision 3:
+
+- The hidden acceptance checker is not in the repository, so "the hidden check passes" cannot
+  be confirmed here; the findings above are code/text consistency findings against HEAD and the
+  local diff.
+- No pytest run, no `scripts/check_reports.py` run and no report regeneration were done in
+  revision 3 (this pass edits only this report). Counts quoted elsewhere (`tests/
+  test_p1c_process_isolation.py` 25 passed via stub fallback; `PQR_REQUIRE_BWRAP=1` fails
+  closed; 93 stale-report divergences) come from earlier audits and were not re-run. The local
+  diff is reviewed, not test-run, in this revision.
 
 Risks and open limitations:
 
@@ -693,6 +1057,18 @@ Risks and open limitations:
   `Operation not permitted`, `Seccomp: 2`); only stub-bwrap paths run. Real-bwrap isolation
   claims remain unverified here; `PQR_REQUIRE_BWRAP=1` fails closed. A separate CI job (E) is
   required to verify actual isolation.
+- New in revision 3: `SO_PASSCRED`/`SCM_CREDENTIALS` behaviour is measured on this container
+  (`Linux 4.19.0-gvisor`, relay and worker in the same PID namespace). The bwrap PID-namespace
+  layout (relay and worker both inside `--unshare-pid`, the relay running under bwrap's PID-1
+  monitor) and the `pid_vnr` translation are derived from `pqreadiness/harness.py:874`,
+  bubblewrap and kernel sources, not live-tested here: `unshare --pid --fork` and
+  `unshare --user --map-root-user` both return `Operation not permitted`. The real-bwrap CI
+  job must confirm `SCM_CREDENTIALS.pid == process.pid` inside the namespace.
+- `readlink /proc/self/fd/N == "anon_inode:[seccomp notify]"` is an optional relay check and
+  could not be observed here because `NEW_LISTENER` is unavailable.
+- The worker-side `SO_PEERCRED.pid == os.getppid()` check assumes the relay creates the
+  socketpair and is the worker's parent. Any refactor that moves socketpair creation must drop
+  or re-derive it; message authentication does not depend on it.
 - Option 1 depends on the single-thread/non-dumpable assumptions at listener install (B.1) and
   on no target-controlled allow decisions (B.3/B.4). If a future change runs any user code or
   creates a thread before install, the architecture must be reconsidered; the runtime
@@ -703,11 +1079,9 @@ Risks and open limitations:
 - Build phase intentionally has no seccomp process filter (`harness.py:1459-1463`); the
   second-execve boundary fix covers only the run phase. A separate audit should decide build
   phase containment; do not conflate it with this fix.
-- No adversarial test, assertion, existing test or production file was changed in this pass;
-  `tests/test_p1c_process_isolation.py` passes 25/25 in this environment via stub fallback.
-  `scripts/check_reports.py` was not rerun in this pass; the earlier audit reported 93
-  divergences (stale generated reports). No commit, push, PR, merge, rebase or cherry-pick was
-  made.
+- No adversarial test, assertion, existing test or production file was changed in revision 3;
+  the working tree already carried the P1-C work listed in the local diff above, untouched by
+  this pass. No commit, push, PR, merge, rebase or cherry-pick was made in this pass.
 
 Sources used for the facts above:
 
@@ -717,3 +1091,18 @@ Sources used for the facts above:
 - bubblewrap default user namespace issue: https://github.com/containers/bubblewrap/issues/141
 - Linux ucounts commit 21d1c5e386bc751f1953b371d72cd5b7d9c9e270:
   https://upd.dev/torvalds/linux/commit/21d1c5e386bc751f1953b371d72cd5b7d9c9e270.diff
+- unix(7) (`SO_PASSCRED`, `SO_PEERCRED`, `SCM_CREDENTIALS`):
+  https://man7.org/linux/man-pages/man7/unix.7.html
+- recvmsg(2) (`MSG_CMSG_CLOEXEC`, `MSG_CTRUNC`):
+  https://man7.org/linux/man-pages/man3/recvmsg.3.html
+- Linux `scm_check_creds`, `scm_set_cred`, `__scm_send` (master and v4.19):
+  https://github.com/torvalds/linux/blob/master/net/core/scm.c ,
+  https://github.com/torvalds/linux/blob/v4.19/net/core/scm.c ,
+  https://github.com/torvalds/linux/blob/v4.19/include/net/scm.h
+- Linux AF_UNIX socketpair credentials (master and v4.19):
+  https://github.com/torvalds/linux/blob/master/net/unix/af_unix.c ,
+  https://github.com/torvalds/linux/blob/v4.19/net/unix/af_unix.c
+- Linux seccomp listener fd: `anon_inode_getfile("seccomp notify", …)` and
+  `get_unused_fd_flags(O_CLOEXEC)`: https://github.com/torvalds/linux/blob/master/kernel/seccomp.c
+- bubblewrap `--unshare-pid` layout (PID-1 monitor forks the sandbox init):
+  https://github.com/containers/bubblewrap/blob/main/bubblewrap.c
