@@ -1,0 +1,248 @@
+diff --git a/pqreadiness/xmodule/languages.py b/pqreadiness/xmodule/languages.py
+--- a/pqreadiness/xmodule/languages.py
++++ b/pqreadiness/xmodule/languages.py
+@@ -11,9 +11,15 @@
+ value representation (Go ``%#v``, Java ``String.valueOf``/``Arrays``, Kotlin
+ ``toString``/``java.util.Arrays``, C# ``Convert.ToString`` with recursive
+ arrays, JS ``JSON.stringify`` with ``String`` fallback, Rust ``{:?}``, raw bytes
+-for C/C++). Java and Kotlin report a catchable digest-operation failure in the
+-call's ``observation_errors`` map with the ``unhashable`` error code (never as an
+-observation value); C/C++ also do when hashing or buffer allocation fails.
++for C/C++). Java and Kotlin record each observation name in a per-call set,
++cleared in ``reset()``, before rendering or hashing its value: a repeated name,
++including one whose first render threw, is omitted from observations and
++recorded in the call's ``observation_errors`` map as ``duplicate-observation``,
++so a render failure or changed value neither hides the duplicate nor replaces
++the first.  A catchable digest-operation failure is reported there as
++``unhashable`` (never as an observation value); C/C++ also do when hashing or
++buffer allocation fails.  Render/``toString`` failures are not typed observation
++errors.
+ ``unhashable`` is an observation failure, not an observed value: ``evidence.assess``
+ rejects it as an observation value and treats an ``observation_errors`` entry for
+ a mandatory observation as ``insufficient`` (inconclusive), never as a violation
+@@ -633,6 +639,7 @@
+     public static final List<String[]> current = new ArrayList<>();
+     public static final List<List<String[]>> calls = new ArrayList<>();
+     public static final List<String> duplicates = new ArrayList<>();
++    public static final Set<String> seenNames = new LinkedHashSet<>();
+     public static final List<List<String>> callDuplicates = new ArrayList<>();
+     public static boolean started = false;
+     public static boolean reached = false;
+@@ -667,13 +674,11 @@
+ 
+     public static void observe(String name, Object value) {
+         reached = true;
+-        String digest = sha256(render(value));
+-        for (String[] item : current) {
+-            if (item[0].equals(name)) {
+-                if (!duplicates.contains(name)) duplicates.add(name);
+-                return;
+-            }
++        if (!seenNames.add(name)) {
++            if (!duplicates.contains(name)) duplicates.add(name);
++            return;
+         }
++        String digest = sha256(render(value));
+         current.add(new String[]{name, digest});
+     }
+ 
+@@ -684,6 +689,7 @@
+         }
+         current.clear();
+         duplicates.clear();
++        seenNames.clear();
+         started = true;
+     }
+ 
+@@ -1068,6 +1074,7 @@
+     val current = ArrayList<Array<String>>()
+     val calls = ArrayList<ArrayList<Array<String>>>()
+     val duplicates = ArrayList<String>()
++    val seenNames = LinkedHashSet<String>()
+     val callDuplicates = ArrayList<ArrayList<String>>()
+     var started = false
+     var reached = false
+@@ -1101,13 +1108,11 @@
+ 
+     fun observe(name: String, value: Any?) {
+         reached = true
+-        val digest = sha256(render(value))
+-        for (item in current) {
+-            if (item[0] == name) {
+-                if (name !in duplicates) duplicates.add(name)
+-                return
+-            }
++        if (!seenNames.add(name)) {
++            if (name !in duplicates) duplicates.add(name)
++            return
+         }
++        val digest = sha256(render(value))
+         current.add(arrayOf(name, digest))
+     }
+ 
+@@ -1118,6 +1123,7 @@
+         }
+         current.clear()
+         duplicates.clear()
++        seenNames.clear()
+         started = true
+     }
+ 
+diff --git a/tests/test_languages.py b/tests/test_languages.py
+--- a/tests/test_languages.py
++++ b/tests/test_languages.py
+@@ -862,6 +862,154 @@
+     assert evidence.assess(result)["verdict"] == "insufficient"
+ 
+ 
++_DUPLICATE_BEFORE_RENDER_SOURCES = {
++    "java": {
++        "changing-value": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  static final class Flaky {\n"
++            "    int renders = 0;\n"
++            "    public String toString() {\n"
++            "      renders++;\n"
++            "      return \"value-\" + renders;\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Flaky iv = new Flaky();\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 11, "encrypt"),
++        "render-throws-on-repeat": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  static final class Flaky {\n"
++            "    int renders = 0;\n"
++            "    public String toString() {\n"
++            "      renders++;\n"
++            "      if (renders > 1) throw new IllegalStateException(\"render exploded\");\n"
++            "      return \"value\";\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Flaky iv = new Flaky();\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 12, "encrypt"),
++        "first-digest-fails": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    java.security.Security.removeProvider(\"SUN\");\n"
++            "    String iv = \"value\";\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 5, "encrypt"),
++        "first-render-throws-then-repeat": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  static final class Once {\n"
++            "    public String toString() {\n"
++            "      throw new IllegalStateException(\"render exploded\");\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Once iv = new Once();\n"
++            "    for (int i = 0; i < 2; i++) {\n"
++            "      try {\n"
++            "        return plain;\n"
++            "      } catch (RuntimeException ignored) {\n"
++            "        continue;\n"
++            "      }\n"
++            "    }\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 11, "encrypt"),
++    },
++    "kotlin": {
++        "changing-value": (
++            "demo.kt",
++            "class Flaky {\n"
++            "    private var renders = 0\n"
++            "    override fun toString(): String {\n"
++            "        renders++\n"
++            "        return \"value-\" + renders\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Flaky()\n"
++            "    return plain\n"
++            "}\n", 10, "encrypt"),
++        "render-throws-on-repeat": (
++            "demo.kt",
++            "class Flaky {\n"
++            "    private var renders = 0\n"
++            "    override fun toString(): String {\n"
++            "        renders++\n"
++            "        if (renders > 1) throw IllegalStateException(\"render exploded\")\n"
++            "        return \"value\"\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Flaky()\n"
++            "    return plain\n"
++            "}\n", 11, "encrypt"),
++        "first-digest-fails": (
++            "demo.kt",
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    java.security.Security.removeProvider(\"SUN\")\n"
++            "    val iv = byteArrayOf(1,2,3,4,5,6,7,8)\n"
++            "    return plain\n"
++            "}\n", 4, "encrypt"),
++        "first-render-throws-then-repeat": (
++            "demo.kt",
++            "class Once {\n"
++            "    override fun toString(): String {\n"
++            "        throw IllegalStateException(\"render exploded\")\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Once()\n"
++            "    for (i in 0 until 2) {\n"
++            "        try {\n"
++            "            return plain\n"
++            "        } catch (exc: RuntimeException) {\n"
++            "            continue\n"
++            "        }\n"
++            "    }\n"
++            "    return plain\n"
++            "}\n", 10, "encrypt"),
++    },
++}
++
++
++@pytest.mark.parametrize("language", sorted(_DUPLICATE_BEFORE_RENDER_SOURCES))
++@pytest.mark.parametrize(
++    "scenario", sorted(_DUPLICATE_BEFORE_RENDER_SOURCES["java"]))
++@pytest.mark.parametrize("repeats", [2, 3])
++def test_duplicate_name_is_registered_before_render_and_hash(
++        tmp_path, language, scenario, repeats):
++    _require_toolchain(language)
++    filename, source, line, function = (
++        _DUPLICATE_BEFORE_RENDER_SOURCES[language][scenario])
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"] * repeats,
++                 {"plain": "x"}, language)
++    program = {
++        "java": languages.java_program,
++        "kotlin": languages.kotlin_program,
++    }[language](test, str(tmp_path))
++    result = _run_direct(program, tmp_path / "work")
++    assert result.get("protocol") == evidence.PROTOCOL
++    for call in result["calls"]:
++        assert call["observations"] == {}
++        assert call["observation_errors"] == {
++            "iv": evidence.DUPLICATE_OBSERVATION}
++    assert _probe_outcome(result) == "inconclusive"
++    assert evidence.assess(result)["verdict"] == "insufficient"
++
++
+ @pytest.mark.parametrize("language", sorted(DYNAMIC_SOURCES))
+ def test_changing_value_is_not_reproduced_inside_real_sandbox(tmp_path, language):
+     _require_sandbox()
