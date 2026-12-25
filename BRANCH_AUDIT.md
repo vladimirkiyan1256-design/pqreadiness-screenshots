@@ -111,3 +111,39 @@ PR #64: CI run `51371982035` (`pull_request`, head `774dd17`) — job «scan» `
 
 - Проверено: полный pytest на 8 чистых checkout'ах (таблица §2), `check_reports.py` на чистом клоне `7159caf`, сравнение форматов `pqreadiness-out/*` main↔tip, self-scan main/tip, GitHub API PR/checks, `git merge-base`/`rev-list` топология, поиск секретов/бинарников, `pyproject.toml`.
 - Не проверено: динамические пробы с реальными toolchains и bubblewrap (локально 63 skipped); CI-прогоны на всех промежуточных ветках (CI запускался только для #64, #65 и части PR — история check-run не выгружалась для всех); llm-eval с API-ключом; сборка PDF-сравнение визуально.
+
+## 7. Статус на 2026-12-24: PR #65 наравне с остальными ветками
+
+PR #65 (`feat/stage6-dependency-reporting`, head `7159caf`, база `main` `49633f8`, fast-forward, 273 коммита, 168 файлов, +46511/−537) проверялся тем же набором, что и прочие ветки (§2–§4): полный pytest, `check_reports.py`, формат `pqreadiness-out/*`, self-scan, топология, секреты, зависимости, CI-статус. Результаты:
+
+- В чистом checkout `7159caf`: `1 failed, 1748 passed, 63 skipped` — `tests/test_stage6_reporting.py::test_benchmark_configs_enable_pdf` (B1); `check_reports.py` — 12 расхождений (B2).
+- После локальных исправлений B1/B2 (в рабочем дереве, не закоммичены): полный pytest — **1750 passed, 63 skipped in 153.52s, exit 0**; `check_reports.py` в чистом клоне `/tmp/regen` (GitHub origin, полная история) — **exit 0, «8 файлов, 41 находок»**; в рабочем дереве — exit 1 (27 vs 28) из-за untracked `examples/pqreadiness-out/report.html` (в чистый клон не попадает).
+- Изменение теста (B1): путь к конфигам заменён с untracked `benchmark/bounty-2026-12/configs/` на tracked `tests/fixtures/benchmark_configs/`; 4 fixtures добавлены в репозиторий; контракт теста сохранён (`len(configs) == 4`, `--pdf` в `flags` и `command` каждого); ни одна проверка не удалена и не ослаблена.
+- Содержательные находки PR #64/#65 (trust boundary, seccomp/BPF, prlimit, backlog suppression) остаются как в §4; новых не выявлено.
+- Решения по всем веткам: `BRANCH_DECISIONS.md`; порядок интеграции: `MAIN_INTEGRATION_CHECKLIST.md`.
+- Ссылки на remote повторно сверены: 55 `refs/heads` не изменились с момента §1, поэтому таблица §2 применима к текущим головам.
+
+## 8. Спецпроверка файлов, изменённых после hidden acceptance check
+
+Проверены 4 файла из истории ветки; diff'ы просмотрены по коммитам (`git show`), тесты перепрогнаны 2026-12-24: `pytest tests/test_stage6_reporting.py tests/test_python_supervisor.py tests/test_languages.py tests/test_xmodule_integration.py` — **214 passed, 43 skipped, exit 0**.
+
+1. **`pqreadiness/xmodule/languages.py`** (docstring, `e470f59`). Текст сужен до фактического поведения: Java и Kotlin пишут `unhashable` при пойманном сбое digest-операции, C/C++ — также при сбое хеширования или выделения буфера. Код проб не менялся; утверждение о том, что собственный outcome пробы не доверяется (verdict выводит verification engine), сохранено. Других изменений этого файла после hidden-check нет.
+2. **`tests/test_xmodule_integration.py`** (`2c4fb51`). Ассерты `record["outcome"] == "reproduced"/"not-reproduced"` заменены на `"inconclusive"`, но добавлены `observations_verdict` / `observations_trusted is False` / `advisory is True` / `integrity == "untrusted-worker"`; проверки отсутствия утечки секретов и `needs-manual-review` сохранены. Гарантия не ослаблена: доверие к worker-наблюдениям явно запрещено и закреплено, причина восстановлена через `observations_verdict`.
+3. **`pqreadiness/harness.py`** (`e470f59`, `8d5dd00`, `7ee7243`, `414a976`). В `e470f59` `_become_non_dumpable()` стал fail-closed: `prctl(PR_SET_DUMPABLE)` с `use_errno=True`, ненулевой результат/исключение → `_error("supervisor: cannot become non-dumpable: ...")` и запуск child не происходит. Комментарии/контракт приведены в соответствие с fail-closed моделью; `main()` стал проверять ошибку hardening. Дополнительно закрыты arch-check BPF-фильтра и проверка `prlimit64` (только `pid==0`, `RLIMIT_CPU` для записи). Гарантии усилены: ошибка hardening блокирует worker; тесты `tests/test_python_supervisor.py` проверяют это (28 тестов проходят в текущем дереве; в целевом прогоне 214 passed включает их).
+4. **`tests/test_languages.py`** (`76cd44c`). `_probe_outcome` теперь читает advisory-вердикт из `evidence.assess(...)`, а не `evidence.outcome`; `test_generated_probe_runs_inside_real_sandbox` вместо одного `outcome == "reproduced"` проверяет 5 условий (`outcome=inconclusive`, `observations_trusted=False`, `observations_integrity=untrusted-worker`, `advisory=True`, `protocol=pqreadiness-probe/2`, `verdict=violation`), второй тест — симметрично (`needs-manual-review`, `verdict=holds`). Ни один ассерт не ослаблен, число проверок выросло; `_run_direct` переведён на разбор framed stdout как в проде.
+
+**Вывод:** все четыре изменения соответствуют реальной модели «worker-наблюдения — недоверенные, hardening fail-closed»; существующие гарантии не ослаблены. Отдельный файл `pqreadiness/xmodule/graph.py` и `tests/test_xmodule_graph.py` в рабочем дереве изменены вне этих коммитов (посторонние незакоммиченные правки) — в PR #65 их включать не нужно.
+
+## 9. Свежие проверки 2026-12-24 (этот прогон)
+
+| Проверка | Результат |
+|---|---|
+| `git ls-remote origin` vs зеркало | 55 heads + pull refs совпадают; `main` `49633f8`, PR #65 `7159caf` |
+| Полный pytest в `/vercel/sandbox/repo` (рабочее дерево с незакоммиченными B1/B2 + посторонним тестом) | **1750 passed, 63 skipped in 153.52s, exit 0** |
+| `pytest tests/test_stage6_reporting.py` | **11 passed, exit 0** |
+| `scripts/check_reports.py` в чистом клоне `/tmp/regen` (B1/B2, полная история, GitHub origin) | **exit 0, «8 файлов, 41 находок», excluded 27** |
+| Полный pytest в чистом клоне `/tmp/regen` (7159caf + B1/B2, без посторонних правок) | **1749 passed, 63 skipped in 151.89s, exit 0** |
+| `scripts/check_reports.py` в рабочем дереве | exit 1: 27 vs 28 — untracked `examples/pqreadiness-out/report.html` |
+| check-runs GitHub: `fc2fd2b`, `0e339c1`, `379b48c`, `6b50ed1`, `774dd17` | `scan` = **success** |
+| check-run GitHub: `7159caf` (PR #65) | `scan` = **failure** (до исправлений B1/B2) |
+| `git merge-tree --write-tree main <archive-branch>` для 4 архивных | rc 0 (текстовых конфликтов нет; всё равно Archive) |

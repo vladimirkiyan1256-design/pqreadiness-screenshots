@@ -1,88 +1,107 @@
 # INTEGRATION_PLAN
 
-План интеграции веток в `main` по итогам аудита. Ничего не выполнялось: это только план. Все SHA/имена — из `/tmp/pq-audit/mirror` и GitHub API на 2026-12-24.
+Read-only audit, 2026-12-24 (UTC). Recommended sequence for landing remote-branch work into `main`, with SHA and file evidence.
+No commit, push, merge or branch deletion was performed by this audit; branch deletion (Step 7) is destructive and needs the owner's explicit approval.
 
-## 1. Исходная точка
+**State:** `origin/main` = `49633f8a879384337abcc40682b173998ece16b1`; PR #65 head `origin/feat/stage6-dependency-reporting` = `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`; PR #64 head `origin/feat/detector-backlog` = `774dd1794eae4e1d9776a64684bb58df0b4fa27b`; `origin/integration/proof-merge-v4` = `4a8ff4decdadb669e38b9c13dbd82fab88e4d25c` (merge of PR #63; tree equals `2e39ffd6e1f9bb9707970fa5b926f77a0712d0ca`).
 
-- `main` = `49633f8` (strict ancestor всего стека; `7159caf..main` = 0 коммитов, `main..7159caf` = 273).
-- Открыты 2 PR: #64 (`feat/detector-backlog → integration/proof-merge-v4`, head `774dd17`, CI success) и #65 (`feat/stage6-dependency-reporting → main`, head `7159caf`, CI failure).
-- Блокеры до слияния — B1 и B2 в BLOCKERS.md; после их исправления PR #65 можно сливать без конфликтов.
+## Recommendation
 
-## 2. Рекомендация по количеству PR и истории
+**Merge PR #65 only** (`feat/stage6-dependency-reporting` → `main`), then close PR #64 as superseded. PR #65 already contains the work of 50 of the 54 remote branches, including PR #64's 8 commits.
+The remaining 4 branches carry no content that needs a merge: `integration/proof-merge-v4` has a tree identical to PR #65's ancestor `2e39ffd`, and `docs/section1-inventory` / `docs/section2-architecture` / `docs/section3-detector-coverage` were reimplemented by `2ab31c4` (an ancestor of PR #65).
 
-**Оптимальный вариант — один PR #65** (`main ← feat/stage6-dependency-reporting`, `7159caf`), после исправления B1/B2. Причины:
-- это fast-forward: `main` — предок `7159caf`, merge-конфликтов и ручных разрешений нет;
-- все 43 ветки стека и все 40 merged-PR уже входят в его историю; отдельные PR для них не нужны;
-- один набор артефактов `pqreadiness-out/` вместо 8–20 промежуточных пересборок.
+### Why one PR is enough
 
-**Если ревью одного PR слишком объёмное (168 файлов, +46 511/−537)** — допустима серия из 4 PR, от меньшего к большему; все точки — существующие протестированные ветки-предки `7159caf`:
+| Coverage class | Branches | Evidence (from `BRANCH_COVERAGE.md`) |
+|---|---:|---|
+| `IN MAIN` | 7 | heads are ancestors of `origin/main` (PRs #6–#12 already merged) |
+| `IN PR #65 (ancestor)` | 43 | `git rev-list --count origin/<branch> --not 4e6d37f` = 0 for every branch |
+| `IN PR #65 (content-equal)` | 1 | `integration/proof-merge-v4`: `4a8ff4d` parents `b857e465f3…`, `2e39ffd6e1…`; `tree(4a8ff4d) == tree(2e39ffd)`; `git diff --stat 2e39ffd 4a8ff4d` empty |
+| `SUPERSEDED (reimplemented)` | 3 | `docs/section1..3`: 1 commit each; files and test reimplemented by `2ab31c463b5f` (`Phase 1: baseline after PR #42 and migrate docs/tests from #15-#17`), an ancestor of `4e6d37f` |
 
-| Этап | PR | Ветка → base | Коммитов/изменений | Локальный тест |
-|---:|---|---|---|---|
-| 1 | new / retarget | `main ← feat/stage6-research` (`0e339c1`) | весь backlog A + Stage 1–6 | 1193 passed |
-| 2 | new / retarget | `main ← feat/phase11-final-integration` (`6b50ed1`) | + plan-v4/docs/smoke + Phase 2–11 | 1433 passed, 29 skipped |
-| 3 | retarget #64 (или new) | `main ← feat/detector-backlog` (`774dd17`) | + fix/finding-id + backlog-продолжение | 1692 passed, 60 skipped |
-| 4 | #65 | `main ← feat/stage6-dependency-reporting` (`7159caf`) | + dependency reporting + hardening (12 коммитов) | после B1/B2: ожидается 1749 passed, 63 skipped локально |
+## Step-by-step sequence
 
-Правила для любого варианта:
-- **Историю не переписывать:** слияние — merge commit (или fast-forward), без squash, rebase и force-push. Это сохраняет 273 коммита, SHA и связи с PR; откат — одним `git revert -m 1 <merge>` (или revert fast-forward'а набора коммитов).
-- **Не делать merge `main` в ветки стека** без нужды: база `main` уже содержится в ветках, новые конфликты не появятся.
-- **Промежуточные ветки-дубли не вливать:** `feat/unified-finding-model` (merge-only, 0 изменений), `integration/proof-merge-v4` (снимок, дерево = `2e39ffd`), `docs/section1..3` и PR #57 (см. §4).
-- Если выбран вариант с серией: после слияния этапа N GitHub PR для этапа N+1 всё ещё чистый (его ветка — потомок новой `main`), пересобирать ветки не требуется.
+### Step 1 — Pre-merge gate: re-verify PR #65 against the current `main`
 
-## 3. Что исправить до merge (обязательно)
-
-1. **B1 — тест benchmark-конфигов.** `tests/test_stage6_reporting.py:241-247` читает `benchmark/bounty-2026-12/configs/*.yaml` и требует 4 файла. В git этих файлов нет (`git ls-tree … | grep benchmark/` = 0). В рабочем дереве они есть (untracked): `cometbft.yaml`, `cosmos-sdk.yaml`, `hermes.yaml`, `sp1.yaml`.
-   - Минимальный фикс: `git add benchmark/bounty-2026-12/configs/*.yaml` и закоммитить в ветку PR #65 (4 файла); либо перенести их в `tests/fixtures/benchmark_configs/` и поменять путь в тесте. Первый вариант не трогает тест и соответствует его текущему пути.
-   - Проверка в чистом клоне: `pytest -q -p no:cacheprovider tests/test_stage6_reporting.py` (без untracked-файлов) — должен быть зелёный; затем полный прогон.
-2. **B2 — пересобрать отчёты в чистом клоне.** `scripts/check_reports.py` на клоне `7159caf` (GitHub origin) даёт exit 1: 12 расхождений, все из-за `scope.files.excluded` 24 vs 23. Причина — при генерации в рабочем дереве присутствовал untracked `examples/pqreadiness-out/report.html` (матчится дефолтным exclude). После B1 CI дойдёт до шага 10 «Committed reports match the scanner» и упадёт на этом.
-   - Сделать: в чистом клоне ветки без `examples/pqreadiness-out/` выполнить `python scripts/check_reports.py --write`, закоммитить 8 артефактов `pqreadiness-out/`, затем `python scripts/check_reports.py` → exit 0.
-   - Желательно добавить `examples/pqreadiness-out/` в `.gitignore` (или удалить локальный каталог), чтобы генерация отчётов не зависела от локального мусора.
-   - Заодно убрать/минимизировать абсолютный путь в `scan.json` → `scope.base.path` (`/vercel/sandbox/repo/...`): он не влияет на `check_reports.py`, но делает отчёт машинно-зависимым.
-3. **B4 — актуальность документации.** `docs/MASTER_COMPLETION_AUDIT.md` утверждает «43 PR, открытых нет»; на момент аудита 65 PR (40 merged, 23 closed unmerged, 2 open). Обновить раздел «Инвентаризация PR» (или явно пометить файл как снимок на 2026-12-18). Также обновить PR body #65 после перепроверки (сейчас там `1750 passed, 63 skipped` и «check_reports соответствует» — оба неверны в чистом checkout).
-
-## 4. Дубли, устаревшие ветки, что не включать
-
-| Объект | Решение | Обоснование |
-|---|---|---|
-| PR #64 (`feat/detector-backlog → integration/proof-merge-v4`) | закрыть как superseded by #65 (или retarget на `main`, если выбран вариант с серией, этап 3) | его 8 коммитов `76cd44c..774dd17` — предки `7159caf`; base `integration` не ведёт в `main`; отдельного вклада в `main` нет |
-| `integration/proof-merge-v4` | не сливать в `main` как отдельный PR | дерево = `2e39ffd`; содержимое уже в #65; отдельный merge создаст дубликат истории |
-| `feat/unified-finding-model` (`#13`, closed) | не включать как отдельную ветку | merge-коммит `70bc39e` уже в истории #65 (через цепь), 0 собственных строк |
-| `docs/section1..3` (#15–#17, closed) | удалить refs после подтверждения (не через force-push); в PR не включать | файлы переписаны в docs стека (124→57, 76→171 и т.д.), уникальных изменений нет |
-| `docs/master-audit-refresh` (#57, closed, ref удалён) | ничего не делать | ветки нет; файл обновлён позже в стеке |
-| ветки, уже влитые в `main` (7 шт.) и merged-ветки стека | можно удалить refs после merge PR #65 (гигиена), не обязательно | их коммиты достижимы из `main`/`7159caf` |
-
-Удаление refs — необязательный шаг и не блокер; перед удалением убедиться, что `git branch -r --contains <sha>` показывает `origin/main` (после merge) — сейчас для веток стека это ещё не так.
-
-## 5. Проверки после каждого этапа
-
-Выполнять в чистом клоне (без editable-install, например `PYTHONPATH=<clone>:/tmp/audit-cleanpath`):
+Commands (results are from this audit; re-run if `origin/main` moves before merging):
 
 ```bash
-# 1. Полный набор тестов (локально; в CI — с toolchains и bwrap)
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD:/tmp/audit-cleanpath" \
-  /vercel/sandbox/repo/.venv/bin/python -m pytest -q -p no:cacheprovider
-
-# 2. Отчёты соответствуют генератору в чистом checkout
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD:/tmp/audit-cleanpath" \
-  /vercel/sandbox/repo/.venv/bin/python scripts/check_reports.py
-
-# 3. Топология/отсутствие конфликтов перед merge
-git merge-base --is-ancestor main <branch>        # ожидается exit 0 (fast-forwardable)
-git diff --shortstat main..<branch>
+git fetch origin
+git merge-base --is-ancestor origin/main 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492 && echo ff-ok
+# this audit: exit 0 (ff-ok)
+git merge-tree --write-tree origin/main 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492 >/dev/null && echo no-conflicts
+# this audit: exit 0 (no-conflicts)
+git rev-list --count origin/main..4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+# this audit: 276
+git diff --shortstat origin/main 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+# this audit: 172 files changed, 46761 insertions(+), 543 deletions(-)
 ```
 
-Ожидаемые результаты по этапам — см. таблицу §2. После merge PR #65: CI run на `main` должен пройти шаги 7 (tests), 10 (`check_reports`), 17 (CycloneDX schema). Дополнительно проверять: `scan.json` находки 41 ID (15 базовых сохранены), score 83.5/B, `report.md` ~977 строк, `vex.json`/`sarif.json`/`cbom.json` версии не изменились.
+### Step 2 — Merge PR #65 into `main`
 
-## 6. Rollback
+- PR #65 (https://github.com/vladimirkiyan1256-design/pqreadiness/pull/65): `state=open`, `mergeable=true`, `mergeable_state=clean`, `base=main` `49633f8a8793`, `head=feat/stage6-dependency-reporting` `4e6d37fa22eb`; `commits=276`, `changed_files=172`, `additions=46761`, `deletions=543` (GitHub API, 2026-12-24).
+- `rebaseable=false`: the history contains **33 merge commits** (`git rev-list --count --merges origin/main..4e6d37f`). Merge with a merge commit or fast-forward (`origin/main` is an ancestor of the head); do not rebase.
+- CI on the exact head `4e6d37fa22eb`: run [51624819215](https://github.com/vladimirkiyan1256-design/pqreadiness/actions/runs/51624819215) (`Crypto readiness`, event `pull_request`): `completed / success`, 2026-12-24T16:28:02Z → 2026-12-24T17:38:29Z. Job `159569379554` `success`:
 
-- Изменений БД/миграций/новых Python-зависимостей нет (`pyproject.toml` не менялся) — откат только по git.
-- Один PR #65: `git revert -m 1 <merge_commit_sha>` в `main`; либо, если ветка влита fast-forward, `git revert 49633f8..7159caf` (или reset ветки `main` на `49633f8` с force-push — только по согласованию, так как переписывает историю).
-- Серия PR: откатывать с последнего этапа назад; каждый этап обратим независимо.
-- Артефакты `pqreadiness-out/*` регенерируемы `python scripts/check_reports.py --write`; после отката кода отчёты нужно пересобрать на целевой `main`.
+| Step | Name | Result | Window (UTC) | Log line verified from the job log |
+|---:|---|---|---|---|
+| 5 | Install bubblewrap sandbox and language toolchains | success | 2026-12-24T16:28:27Z → 2026-12-24T17:31:20Z | — |
+| 6 | Require a working bubblewrap sandbox and all toolchains | success | 2026-12-24T17:31:20Z → 2026-12-24T17:31:40Z | — |
+| 7 | Run the test suite | success | 2026-12-24T17:31:40Z → 2026-12-24T17:36:37Z | `1820 passed in 278.31s (0:04:38)` |
+| 10 | Committed reports match the scanner | success | 2026-12-24T17:36:37Z → 2026-12-24T17:37:26Z | `отчёты соответствуют генератору: 8 файлов, 41 находок` |
 
-## 7. Допущения
+- check-runs on `4e6d37f`: `scan` success (workflow run `51624819215`), `pqreadiness` success.
+- Effect: after the merge, `main` carries the tree of `4e6d37f`; the 50 branch heads classified `IN MAIN` / `IN PR #65 (ancestor)` are reachable from `main`, including PR #64 head `774dd1794eae`.
 
-- Assumed: цель интеграции — попадание изменений в `main`; `integration/proof-merge-v4` — вспомогательная QA-ветка, а не целевая (так как default branch = `main`, а PR #65 открыт в `main`).
-- Assumed: автор ветки может пушить обычным `git push` в `feat/...` (не force) для фиксов B1/B2; force-push и rebase не требуются.
-- Assumed: `benchmark/bounty-2026-12/configs/*.yaml` (4 файла, сейчас untracked в рабочем дереве) — именно те фикстуры, которые ожидает тест (совпадают по пути и числу).
+### Step 3 — Close PR #64 as superseded (no merge needed)
+
+- PR #64 (https://github.com/vladimirkiyan1256-design/pqreadiness/pull/64): `state=open`, `mergeable=true`, `mergeable_state=clean`, `base=integration/proof-merge-v4` `4a8ff4decdad`, `head=feat/detector-backlog` `774dd1794eae`; `commits=8`, `changed_files=31`, `additions=1076`, `deletions=400`.
+- `git merge-base --is-ancestor 774dd1794eae4e1d9776a64684bb58df0b4fa27b 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` exits 0: PR #64's 8 commits are already in PR #65. CI at `774dd1794eae`: `scan` success (run `51371982035`).
+- Closing #64 loses nothing. Merging #64 into `integration/proof-merge-v4` would only advance the integration branch to `774dd1794eae`; it does not change `main`.
+
+### Step 4 — `integration/proof-merge-v4`: no merge into `main` needed (optional archiving)
+
+- Tip `4a8ff4decdadb669e38b9c13dbd82fab88e4d25c` is the merge commit of PR #63 (`Merge pull request #63 from vladimirkiyan1256-design/feat/detector-backlog`); its tree equals `tree(2e39ffd)` — `2e39ffd` is an ancestor of PR #65 head. `git rev-list --count 4a8ff4d --not 4e6d37f` = 1 (the empty merge commit).
+- No PR targets `main` from this branch. After Step 2 it can be kept as a read-only mirror or deleted by the owner; deletion is optional and destructive.
+
+### Step 5 — `docs/section1-inventory`, `docs/section2-architecture`, `docs/section3-detector-coverage`: no merge
+
+- PRs #15–#17 are closed without merge; each branch is 1 commit from `main` (adds/edits docs and one test).
+- PR #65 head already contains the three doc files and the Go `AggregateVerify` test assertion (`tests/test_misuse.py:1286-1287`) through `2ab31c463b5f` (`Phase 1: baseline after PR #42 and migrate docs/tests from #15-#17`, 2026-12-16) and later edits.
+- The branch versions of the three docs differ from the current versions (124→57, 76→171, 70→91 lines); they were rewritten, not copied verbatim. No code is lost. Archiving the refs is optional and needs owner approval.
+
+### Step 6 — PR #57 `docs/master-audit-refresh`: nothing to do
+
+- PR #57 is closed without merge and its branch is already deleted on the remote; its single commit `dd799772cd8f…` (documentation only) is not in PR #65 and is superseded by the current `docs/MASTER_COMPLETION_AUDIT.md`.
+
+### Step 7 — After the merge: verify and (optional) clean up
+
+```bash
+# all 50 heads listed as IN MAIN / IN PR #65 (ancestor) must now be ancestors of origin/main
+for b in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin | grep -v '^origin/main$' | grep -v '^origin/integration/proof-merge-v4$' | grep -v '^origin/docs/section'); do
+  git merge-base --is-ancestor "$b" origin/main || echo "NOT MERGED: $b"
+done
+```
+
+- Expected output after Step 2: none (`NOT MERGED` only for `docs/section1-inventory`, `docs/section2-architecture`, `docs/section3-detector-coverage`, which are filtered out above, and for `integration/proof-merge-v4`).
+- Remote branch deletion of the merged branches (optional; destructive) needs explicit approval. Do not bulk-delete the 4 excluded branches.
+
+## Required checks — summary
+
+| Gate | Command / source | Result in this audit |
+|---|---|---|
+| Fast-forward possible | `git merge-base --is-ancestor origin/main 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` | exit 0 |
+| No conflicts | `git merge-tree --write-tree origin/main 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` | exit 0 |
+| Commit count | `git rev-list --count origin/main..4e6d37f` | 276 |
+| Diff size | `git diff --shortstat origin/main 4e6d37f` | 172 files changed, 46761 insertions(+), 543 deletions(-) |
+| GitHub merge state | `GET /repos/.../pulls/65` | `state=open`, `mergeable=true`, `mergeable_state=clean`, `rebaseable=false` |
+| CI workflow on the head | run `51624819215`, job `159569379554` | `completed / success`; steps 5, 6, 7, 10 `success` |
+| Tip check-runs | `/commits/4e6d37f…/check-runs` | `scan` success (51624819215), `pqreadiness` success |
+| PR #64 already included | `git merge-base --is-ancestor 774dd1794eae 4e6d37fa22` | exit 0 |
+| Exceptions have no unique content | `git diff --stat 2e39ffd 4a8ff4d`; `git diff --name-status 2ab31c4^ 2ab31c4 -- docs/` | empty diff / docs added |
+
+## Out of scope of this plan (needs a decision or separate work)
+
+- Updating the stale PR inventory in `docs/MASTER_COMPLETION_AUDIT.md` (`BLOCKERS.md` O2).
+- Deleting remote branches (destructive; owner approval).
+- Changing CI, tests or code of PR #65.

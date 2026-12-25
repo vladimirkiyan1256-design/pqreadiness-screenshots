@@ -1,83 +1,61 @@
 # BLOCKERS
 
-Блокеры и ограничения, выявленные read-only аудитом на 2026-12-24. Каждый пункт содержит доказательство из прогона/API и минимальное действие для снятия.
+Read-only audit, 2026-12-24 (UTC). State: `origin/main` = `49633f8a879384337abcc40682b173998ece16b1`; PR #65 head = `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`; PR #64 head = `774dd1794eae4e1d9776a64684bb58df0b4fa27b`; `integration/proof-merge-v4` = `4a8ff4decdadb669e38b9c13dbd82fab88e4d25c`.
+Nothing was committed, pushed or merged.
 
-## B1 — [P0, блокер merge PR #65] CI падает на `test_benchmark_configs_enable_pdf`
+## 1. Merge blockers for PR #65 → `main`
 
-**Симптом.** PR #65 (`feat/stage6-dependency-reporting`, head `7159caf`) — `mergeable_state: unstable`, check-run `scan` = `failure`, run `51574967205` (job `159402585483`), шаг 7 «Run the test suite»:
+**None open.** Every item from the previous snapshot (`7159caf`) is resolved at `4e6d37f`:
 
-```
-FAILED tests/test_stage6_reporting.py::test_benchmark_configs_enable_pdf - assert 0 == 4
-tests/test_stage6_reporting.py:243: assert len(configs) == 4
-```
+| Previous item | Status at `4e6d37f` | Evidence |
+|---|---|---|
+| B1 — `test_benchmark_configs_enable_pdf` read untracked `benchmark/` configs | fixed | `564d41af133da23a63b44b935b9a6108415cdfd0` (`fix: use tracked benchmark fixtures and refresh scanner reports`) adds `tests/fixtures/benchmark_configs/{cometbft,cosmos-sdk,hermes,sp1}.yaml`; `tests/test_stage6_reporting.py:242` reads `tests/fixtures/benchmark_configs/*.yaml` and still asserts `len(configs) == 4`; CI run `51624819215` step 7 `success`, log `1820 passed in 278.31s (0:04:38)` |
+| B2 — committed reports did not match the generator in a clean clone | fixed | CI run `51624819215` step 10 «Committed reports match the scanner» `success`, log `отчёты соответствуют генератору: 8 файлов, 41 находок`; commits `4c1a9bc50caeefa294f5e967db406b56aed33817` and `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` in `scripts/check_reports.py` |
+| B6 — 63 skipped tests locally (no bubblewrap/toolchains) | covered by CI | CI run `51624819215` steps 5 and 6 `success` (toolchains installed and required), step 7 `success` with `1820 passed` (no skipped/failed counts in the log line) |
 
-Локальное воспроизведение в чистом checkout `7159caf` (`git archive`, пустой `PYTHONPATH`-изолят): `1 failed, 1748 passed, 63 skipped`.
+Pre-merge gates verified at `4e6d37f`:
 
-**Причина.** Тест (`tests/test_stage6_reporting.py:241-247`) делает
-`ROOT / "benchmark" / "bounty-2026-12" / "configs"` и требует 4 `*.yaml`; в git этих файлов нет:
-`git ls-tree -r --name-only 7159caf | grep -cE '^benchmark/|bounty-2026'` = 0; `git ls-files benchmark/` = 0.
-В рабочем дереве автора они есть как untracked (`benchmark/bounty-2026-12/configs/{cometbft,cosmos-sdk,hermes,sp1}.yaml` — 4 файла). Именно поэтому PR body сообщает «1750 passed, 63 skipped» — локально с untracked-файлами тест проходит, в CI — нет.
+- `git merge-base --is-ancestor origin/main 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` → exit 0 (fast-forward possible).
+- `git merge-tree --write-tree origin/main 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` → exit 0 (no conflicts).
+- PR #65: `state=open`, `mergeable=true`, `mergeable_state=clean`, `rebaseable=false`, head `4e6d37fa22eb`, base `main` `49633f8a8793`.
+- Constraint, not a blocker: `rebaseable=false` because the branch contains 33 merge commits; merge with a merge commit or fast-forward (`git rev-list --count --merges origin/main..4e6d37f` = 33).
 
-**Как снять.**
-1. Закоммитить 4 yaml в ветку PR #65: `git add benchmark/bounty-2026-12/configs/*.yaml` (путь уже совпадает с тестом) и запушить обычным push. Альтернатива: перенести в `tests/fixtures/benchmark_configs/` и изменить путь в тесте.
-2. Проверить в чистом клоне: `pytest -q -p no:cacheprovider tests/test_stage6_reporting.py` и полный `pytest -q -p no:cacheprovider`.
-3. Перезапустить CI; ожидается `1` шаг дальше — см. B2 (после фикса теста CI дойдёт до шага 10 «Committed reports match the scanner»).
+## 2. Open items that do not block the merge
 
-## B2 — [P0, блокер шага 10 CI] Закоммиченные отчёты не соответствуют генератору в чистом клоне
+### O1 — PR #64 is open and redundant
 
-**Симптом.** В чистом git-клоне `7159caf` (origin = `https://github.com/vladimirkiyan1256-design/pqreadiness.git`):
+- `state=open`, `mergeable=true`, `mergeable_state=clean`, base `integration/proof-merge-v4` `4a8ff4decdad`, head `feat/detector-backlog` `774dd1794eae`; 8 commits, 31 files, +1076/−400; CI at head: `scan` success (run `51371982035`).
+- `git merge-base --is-ancestor 774dd1794eae4e1d9776a64684bb58df0b4fa27b 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` exits 0: its 8 commits are included in PR #65. Decision: close #64 as superseded (see `INTEGRATION_PLAN.md` Step 3).
 
-```
-$ python scripts/check_reports.py
-отчёты в pqreadiness-out не соответствуют генератору (12 расхождений):
-  - scan.json: scope.files.excluded: в репозитории 24, в свежем прогоне 23
-  - scan.json: summary.excluded: в репозитории 24, в свежем прогоне 23
-  - report.md: … «Исключено по умолчанию: 24 файлов» / «… 23 файлов»
-  - report.md: … «исключено 24» / «исключено 23»
-  - report.html: те же строки (24 / 23)
-  - report.pdf: лишние/недостающие слова «24» / «23»
-EXIT: 1
-```
+### O2 — `docs/MASTER_COMPLETION_AUDIT.md` is stale
 
-(При клоне с локальным origin добавляются ещё 4 расхождения из-за URL источника; с GitHub origin — ровно 12, все производные от `excluded`.)
+- At `4e6d37f`, lines 99–101 still say `Всего PR 43…` and `Открытых PR нет`; the actual state is 65 PRs (40 merged, 23 closed without merge, 2 open: #64, #65). Documentation-only; update in a separate change.
 
-**Причина.** При генерации отчётов в рабочем дереве присутствовал untracked `examples/pqreadiness-out/report.html` (создан предыдущими локальными прогонами), который матчится дефолтным exclude; в чистом клоне его нет. Проверено сравнением множеств исключённых файлов: `clone=23, work=24, only work=['examples/pqreadiness-out/report.html']`. В CI run `51574967205` шаг 10 «Committed reports match the scanner» был `skipped`, потому что шаг 7 уже упал; после снятия B1 он выполнится и упадёт на этом.
+### O3 — `docs/section1-inventory`, `docs/section2-architecture`, `docs/section3-detector-coverage` are superseded
 
-Дополнительно: в `pqreadiness-out/scan.json` поле `scope.base.path` содержит абсолютный путь `/vercel/sandbox/repo/pqreadiness/data/cve-nvd-full.json.gz` (машинозависимость/утечка локального пути; `check_reports.py` его не сравнивает).
+- PRs #15–#17 closed without merge; each branch is 1 commit from `main`. Their doc files were rewritten and the `batch-verification` test is present at `4e6d37f` (`tests/test_misuse.py:1286-1287`). Deleting these remote refs is optional and destructive (owner approval).
 
-**Как снять.**
-1. В чистом клоне ветки PR #65 без `examples/pqreadiness-out/` выполнить `python scripts/check_reports.py --write`, закоммитить 8 файлов `pqreadiness-out/`.
-2. Проверить: `python scripts/check_reports.py` → exit 0, «8 файлов, 41 находка».
-3. Желательно добавить `examples/pqreadiness-out/` в `.gitignore` (или удалить каталог), чтобы генерация не зависела от локального артефакта; при желании нормализовать `scope.base.path` до относительного пути.
+### O4 — PR #57 `docs/master-audit-refresh` (branch deleted on remote)
 
-## B3 — [P1, гигиена PR] PR #64 избыточен и не ведёт в `main`
+- Closed without merge; head `dd799772cd8f…` is not in PR #65 and only touches `docs/MASTER_COMPLETION_AUDIT.md`. Superseded; nothing to do.
 
-- PR #64: `feat/detector-backlog (774dd17) → integration/proof-merge-v4 (4a8ff4d)`, 8 коммитов, 31 файл, +1076/−400, `mergeable: clean`, CI success (`51371982035`).
-- `774dd17` — предок `7159caf` (PR #65 head); слияние #64 лишь продвинет `integration/proof-merge-v4` до дерева `774dd17`, но `integration` не является базой PR #65 и не вливается в `main`.
-- `integration/proof-merge-v4` уже не является предком `feat/detector-backlog` (не хватает только merge-коммита `4a8ff4d`), поэтому после слияния #64 «догонять» ветки не нужно.
-- **Действие:** закрыть #64 как superseded by #65 (или переоткрыть/retarget на `main`, если выбрана поэтапная интеграция — этап 3 в INTEGRATION_PLAN.md).
+### O5 — Optional remote-branch cleanup after PR #65 merges
 
-## B4 — [P1, документация] `docs/MASTER_COMPLETION_AUDIT.md` устарел
+- 50 remote branches' heads become ancestors of `main` after the merge (`IN MAIN` 7 + `IN PR #65 (ancestor)` 43). Bulk deletion of remote refs is destructive and needs explicit approval; never delete the 4 not-merged branches (`integration/proof-merge-v4`, `docs/section1-inventory`, `docs/section2-architecture`, `docs/section3-detector-coverage`).
 
-На `7159caf` файл пишет: «Всего PR 43. Merged: #1–#12, #14 (основная ветка `main`), #36–#43 (`integration/proof-merge-v4`)… Открытых PR нет». Фактически на 2026-12-24: 65 PR; merged 40 (#1–#12 в `main`; #14 и #36–#56, #58–#63 в `integration/proof-merge-v4`); closed unmerged 23 (#13, #15–#35, #57); open 2 (#64, #65). Последнее изменение файла — в `docs/audit-actualization` (2026-12-18).
+### O6 — Local workspace state (not part of PR #65)
 
-**Действие:** обновить раздел «Инвентаризация PR» перед/после merge или пометить файл как исторический снимок на дату.
+- Modified tracked files: `.mlai/CONVENTIONS.md`, `pqreadiness/xmodule/graph.py`, `tests/test_xmodule_graph.py`; untracked: `SP1_CRYPTO_FINDINGS_VERIFICATION.md`, `SP1_END_TO_END_EXPLOITABILITY_AUDIT.md`, `benchmark/`, `docs/AUDIT_BACKLOG.md`, `docs/audit-50e51d4-reports.patch`, `docs/audit-50e51d4.md`, `docs/benchmark/`, `docs/master-technical-specification.md`, `docs/pqreadiness-doc-contract-audit.md`, `examples/branch-audit-2026-12-24/`, `examples/pqreadiness-out/`. None of these belongs to PR #65; do not add them to a merge commit.
+- Local branches differ from their remotes: `docs/master-completion-audit` +1 (`02f18c3` — already an ancestor of `4e6d37f`, so not unique work), `feat/threat-model` +1 (local = `49633f8`, the PR #12 merge on `main`), `integration/proof-merge-v4` behind 18 (`b857e46` vs `4a8ff4d`); `fix/finding-id-consistency` has no upstream configured. This audit uses `origin/*` refs only.
 
-## B5 — [P2, устаревшие refs] `docs/section1..3`, PR #57
+### O7 — Historical CI failure on `fix/final-remediation`
 
-- `docs/section1-inventory` (`565f54c`), `docs/section2-architecture` (`2ad42d1`), `docs/section3-detector-coverage` (`e16aae2`): по 1 коммиту от `main`, PR #15–#17 закрыты без merge. Файлы `docs/component-inventory.md`, `docs/architecture-contract.md`, `docs/detector-coverage.md` позже переписаны в стеке (версии не совпадают: `git diff --quiet` → DIFF); в PR #65 не входят. Удалить refs после подтверждения.
-- PR #57 (`docs/master-audit-refresh`, head `dd79977`): ветка на remote удалена, коммит в PR #65 не входит; его `docs/MASTER_COMPLETION_AUDIT.md` позже обновлён в стеке. Действий не требуется.
+- Tip `42af9f3cb559`: `scan` = `failure` (run `49398995458`, 2026-12-14). That tip is the merge commit of PR #7 and is already an ancestor of `main`; later commits on `main` replaced it. Not a blocker.
 
-## B6 — [P2, ограничение проверки] Локально не проверены 63 теста (bubblewrap/toolchains)
+## 3. Not verified in this audit
 
-В локальных прогонах `63 skipped` на `7159caf` (60 skipped на PR #64, 29 на phase11): нет bubblewrap и части компиляторов/рантаймов, которые CI ставит в шагах 5–6 (`Install bubblewrap sandbox and language toolchains`, `Require a working bubblewrap sandbox and all toolchains`). Поэтому динамические пробы, harness и language-probe тесты проверены только CI-прогоном (который сейчас красный из-за B1); в CI «1750 passed» может отличаться от локального счёта. Для полного локального подтверждения нужен `sudo bash /vercel/sandbox/.mini/computer_setup.sh` и установка toolchains, либо повтор после фикса B1 в CI.
-
-## B7 — [информационно] Рабочее дерево `/vercel/sandbox/repo` не пустое
-
-На момент аудита HEAD = `7159caf` (`feat/stage6-dependency-reporting`), локальные изменения пользователя/прошлых прогонов: modified `.mlai/CONVENTIONS.md`, `pqreadiness/xmodule/graph.py`, `tests/test_xmodule_graph.py`; untracked `SP1_CRYPTO_FINDINGS_VERIFICATION.md`, `SP1_END_TO_END_EXPLOITABILITY_AUDIT.md`, `benchmark/` (4 configs + прочее), `docs/AUDIT_BACKLOG.md`, `docs/audit-50e51d4*`, `docs/benchmark/`, `examples/pqreadiness-out/`. Аудит их не трогал (снапшот before/after совпал). В ветки/PR они не входят; `benchmark/bounty-2026-12/configs/*.yaml` нужны для B1.
-
-## Что осталось за пределами аудита
-
-- Нет доступа к логам job'а целиком (GitHub отдаёт blob-хранилище логов, заблокированное allowlist); вывод по CI основан на check-run аннотациях и статусах шагов API — они однозначно указывают на `test_benchmark_configs_enable_pdf` (assert 0 == 4).
-- Визуальная проверка сгенерированных PDF/HTML не выполнялась; сравнение форматов — по JSON-ключам и `check_reports.py`.
-- CI-история всех промежуточных PR не выгружалась (только #64, #65 и локальные прогоны 8 групп).
+- Local pytest/build was not re-run for this snapshot; test evidence is CI run `51624819215` on the exact head `4e6d37f` (log line `1820 passed in 278.31s (0:04:38)`).
+- GitHub branch-protection and merge-queue rules were not queried; `mergeable_state=clean` is the API value.
+- Only tip check-runs for the 54 branches were fetched; full CI history of the 40 merged PRs was not re-downloaded.
+- `git cherry` compares patch ids of non-merge commits only (243 of 276); the 33 merge commits were verified by ancestry/tree equality instead.
+- No HTML/PDF visual inspection of `pqreadiness-out/` was performed.

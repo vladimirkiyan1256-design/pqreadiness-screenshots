@@ -109,3 +109,28 @@ flowchart TD
 ## 5. Порядок интеграции (зависимости)
 
 Обязательный порядок, если интегрировать по частям: `main` → B (Stage 1–6) → C (Phase 2–11 + fix/finding-id) → D (`feat/detector-backlog`) → E (`feat/stage6-dependency-reporting`, PR #65). Ветка A уже целиком внутри B (PR #36 — первый потомок `feat/llm-discovery`), поэтому отдельный PR для A не обязателен; при желании A можно влить как `main ← feat/llm-discovery` (23 коммита, предок всего стека). `integration/proof-merge-v4` — вспомогательный снимок для QA; если он нужен как гейт, после PR #64 его дерево = `774dd17`, и он отстаёт от `7159caf` ровно на 12 коммитов PR #65.
+
+## 6. Повторная проверка 2026-12-24
+
+Топология перепроверена по зеркалу: все 55 refs/heads на remote совпадают с `/tmp/pq-audit/mirror`; подтверждено `4a8ff4d^{tree}` == `2e39ffd^{tree}` (дерево `integration/proof-merge-v4` совпадает с коммитом `2e39ffd`, который входит в PR #65), `docs/section1..3` не являются предками `7159caf`, `dd79977` (PR #57) не входит в историю PR #65. Граф выше не изменился.
+
+## 7. Граф шагов сценария B (2026-12-24)
+
+Все 6 голов — строгие потомки `main` (`49633f8`) и предки друг друга (fast-forward цепочка):
+
+```mermaid
+graph LR
+  M[main 49633f8] --> B1[B1 feat/stage1-unified-finding fc2fd2b<br/>36 коммитов, 52 файла]
+  B1 --> B2[B2 feat/stage6-research 0e339c1<br/>21 коммит, 40 файлов]
+  B2 --> B3[B3 feat/phase4-cross-module 379b48c<br/>49 коммитов, 69 файлов]
+  B3 --> B4[B4 feat/phase11-final-integration 6b50ed1<br/>55 коммитов, 55 файлов]
+  B4 --> B5[B5 feat/detector-backlog 774dd17<br/>100 коммитов, 89 файлов]
+  B5 --> B6[B6 feat/stage6-dependency-reporting 7159caf<br/>12 коммитов, 32 файла]
+  M -. archive .-> D[docs/section1..3]
+  M -. archive .-> I[integration/proof-merge-v4 4a8ff4d<br/>tree = 2e39ffd in B6]
+```
+
+- 21 ветка впервые входит в B1, 5 — в B2, 6 — в B3, 7 — в B4, 3 — в B5, 1 (PR #65) — в B6; 7 уже в main; 4 — вне стека (Archive).
+- Сумма срезов B1–B6: 36+21+49+55+100+12 = 273 коммита = ровно `main..7159caf`; объединение путей срезов = 168 файлов (совпадает с полным diff PR #65). Линейная сумма строк по срезам (48293/2319) больше итоговой (+46511/−537), потому что часть файлов правится в нескольких шагах.
+- CI check-runs на GitHub: B1–B5 `scan` success; B6 (`7159caf`) — failure до исправлений B1/B2.
+- Пересечения изменений между шагами отсутствуют по определению fast-forward: каждый следующий шаг содержит предыдущий. Внутри B1–B5 есть merge-коммиты (`feat/unified-finding-model`, `integration/proof-merge-v4`), но все они — предки своих голов, отдельных merge в main не требуют.
