@@ -1,7 +1,7 @@
 diff --git a/pqreadiness/xmodule/languages.py b/pqreadiness/xmodule/languages.py
 --- a/pqreadiness/xmodule/languages.py
 +++ b/pqreadiness/xmodule/languages.py
-@@ -11,9 +11,15 @@
+@@ -11,9 +11,16 @@
  value representation (Go ``%#v``, Java ``String.valueOf``/``Arrays``, Kotlin
  ``toString``/``java.util.Arrays``, C# ``Convert.ToString`` with recursive
  arrays, JS ``JSON.stringify`` with ``String`` fallback, Rust ``{:?}``, raw bytes
@@ -11,16 +11,17 @@ diff --git a/pqreadiness/xmodule/languages.py b/pqreadiness/xmodule/languages.py
 +for C/C++). Java and Kotlin record each observation name in a per-call set,
 +cleared in ``reset()``, before rendering or hashing its value: a repeated name,
 +including one whose first render threw, is omitted from observations and
-+recorded in the call's ``observation_errors`` map as ``duplicate-observation``,
-+so a render failure or changed value neither hides the duplicate nor replaces
-+the first.  A catchable digest-operation failure is reported there as
-+``unhashable`` (never as an observation value); C/C++ also do when hashing or
++recorded in the call's ``observation_errors`` map as ``duplicate-observation``.
++A render failure or changed value cannot hide the duplicate or cause a later
++value to be accepted as the observation.  A catchable digest-operation failure
++is reported there as ``unhashable`` (never as an observation value); C/C++
++also do when hashing or
 +buffer allocation fails.  Render/``toString`` failures are not typed observation
 +errors.
  ``unhashable`` is an observation failure, not an observed value: ``evidence.assess``
  rejects it as an observation value and treats an ``observation_errors`` entry for
  a mandatory observation as ``insufficient`` (inconclusive), never as a violation
-@@ -633,6 +639,7 @@
+@@ -633,6 +640,7 @@
      public static final List<String[]> current = new ArrayList<>();
      public static final List<List<String[]>> calls = new ArrayList<>();
      public static final List<String> duplicates = new ArrayList<>();
@@ -28,7 +29,7 @@ diff --git a/pqreadiness/xmodule/languages.py b/pqreadiness/xmodule/languages.py
      public static final List<List<String>> callDuplicates = new ArrayList<>();
      public static boolean started = false;
      public static boolean reached = false;
-@@ -667,13 +674,11 @@
+@@ -667,13 +675,11 @@
  
      public static void observe(String name, Object value) {
          reached = true;
@@ -46,7 +47,7 @@ diff --git a/pqreadiness/xmodule/languages.py b/pqreadiness/xmodule/languages.py
          current.add(new String[]{name, digest});
      }
  
-@@ -684,6 +689,7 @@
+@@ -684,6 +690,7 @@
          }
          current.clear();
          duplicates.clear();
@@ -54,7 +55,7 @@ diff --git a/pqreadiness/xmodule/languages.py b/pqreadiness/xmodule/languages.py
          started = true;
      }
  
-@@ -1068,6 +1074,7 @@
+@@ -1068,6 +1075,7 @@
      val current = ArrayList<Array<String>>()
      val calls = ArrayList<ArrayList<Array<String>>>()
      val duplicates = ArrayList<String>()
@@ -62,7 +63,7 @@ diff --git a/pqreadiness/xmodule/languages.py b/pqreadiness/xmodule/languages.py
      val callDuplicates = ArrayList<ArrayList<String>>()
      var started = false
      var reached = false
-@@ -1101,13 +1108,11 @@
+@@ -1101,13 +1109,11 @@
  
      fun observe(name: String, value: Any?) {
          reached = true
@@ -80,7 +81,7 @@ diff --git a/pqreadiness/xmodule/languages.py b/pqreadiness/xmodule/languages.py
          current.add(arrayOf(name, digest))
      }
  
-@@ -1118,6 +1123,7 @@
+@@ -1118,6 +1124,7 @@
          }
          current.clear()
          duplicates.clear()
@@ -97,7 +98,7 @@ diff --git a/tests/test_languages.py b/tests/test_languages.py
  
 +_DUPLICATE_BEFORE_RENDER_SOURCES = {
 +    "java": {
-+        "changing-value": (
++        "duplicate-precedes-render": (
 +            "Demo.java",
 +            "public class Demo {\n"
 +            "  static final class Flaky {\n"
@@ -159,7 +160,7 @@ diff --git a/tests/test_languages.py b/tests/test_languages.py
 +            "}\n", 11, "encrypt"),
 +    },
 +    "kotlin": {
-+        "changing-value": (
++        "duplicate-precedes-render": (
 +            "demo.kt",
 +            "class Flaky {\n"
 +            "    private var renders = 0\n"

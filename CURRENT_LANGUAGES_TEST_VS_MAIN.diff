@@ -1,9 +1,9 @@
 diff --git a/pqreadiness/xmodule/languages.py b/pqreadiness/xmodule/languages.py
 new file mode 100644
-index 0000000..8cfb6ae
+index 0000000..615c7bf
 --- /dev/null
 +++ b/pqreadiness/xmodule/languages.py
-@@ -0,0 +1,2684 @@
+@@ -0,0 +1,2685 @@
 +"""Generated tests for compiled and JIT languages (master specification §6.3–§6.4, §7.5).
 +
 +Each language gets the same treatment as the Python probe: a copy of the
@@ -20,10 +20,11 @@ index 0000000..8cfb6ae
 +for C/C++). Java and Kotlin record each observation name in a per-call set,
 +cleared in ``reset()``, before rendering or hashing its value: a repeated name,
 +including one whose first render threw, is omitted from observations and
-+recorded in the call's ``observation_errors`` map as ``duplicate-observation``,
-+so a render failure or changed value neither hides the duplicate nor replaces
-+the first.  A catchable digest-operation failure is reported there as
-+``unhashable`` (never as an observation value); C/C++ also do when hashing or
++recorded in the call's ``observation_errors`` map as ``duplicate-observation``.
++A render failure or changed value cannot hide the duplicate or cause a later
++value to be accepted as the observation.  A catchable digest-operation failure
++is reported there as ``unhashable`` (never as an observation value); C/C++
++also do when hashing or
 +buffer allocation fails.  Render/``toString`` failures are not typed observation
 +errors.
 +``unhashable`` is an observation failure, not an observed value: ``evidence.assess``
@@ -2690,7 +2691,7 @@ index 0000000..8cfb6ae
 +    }
 diff --git a/tests/test_languages.py b/tests/test_languages.py
 new file mode 100644
-index 0000000..950ceb0
+index 0000000..9b1508b
 --- /dev/null
 +++ b/tests/test_languages.py
 @@ -0,0 +1,1856 @@
@@ -3560,7 +3561,7 @@ index 0000000..950ceb0
 +
 +_DUPLICATE_BEFORE_RENDER_SOURCES = {
 +    "java": {
-+        "changing-value": (
++        "duplicate-precedes-render": (
 +            "Demo.java",
 +            "public class Demo {\n"
 +            "  static final class Flaky {\n"
@@ -3622,7 +3623,7 @@ index 0000000..950ceb0
 +            "}\n", 11, "encrypt"),
 +    },
 +    "kotlin": {
-+        "changing-value": (
++        "duplicate-precedes-render": (
 +            "demo.kt",
 +            "class Flaky {\n"
 +            "    private var renders = 0\n"
