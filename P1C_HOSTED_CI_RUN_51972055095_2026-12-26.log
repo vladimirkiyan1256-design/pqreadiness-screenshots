@@ -1,0 +1,1060 @@
+﻿2026-12-26T16:01:12.4625286Z Current runner version: '2.338.2'
+2026-12-26T16:01:12.4652211Z ##[group]Runner Image Provisioner
+2026-12-26T16:01:12.4653280Z Hosted Compute Agent
+2026-12-26T16:01:12.4653853Z Version: 20261207.648
+2026-12-26T16:01:12.4654571Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-26T16:01:12.4655286Z Build Date: 2026-12-07T12:11:09Z
+2026-12-26T16:01:12.4656051Z Worker ID: {b5bde0cc-5b01-4831-a770-2b57ec42f2ac}
+2026-12-26T16:01:12.4656830Z Region: northcentralus
+2026-12-26T16:01:12.4657385Z Cloud: Azure
+2026-12-26T16:01:12.4657967Z ##[endgroup]
+2026-12-26T16:01:12.4659823Z ##[group]Operating System
+2026-12-26T16:01:12.4660864Z Ubuntu
+2026-12-26T16:01:12.4661498Z 26.04.1
+2026-12-26T16:01:12.4662012Z LTS
+2026-12-26T16:01:12.4662579Z ##[endgroup]
+2026-12-26T16:01:12.4663126Z ##[group]Runner Image
+2026-12-26T16:01:12.4663789Z Image: ubuntu-26.04
+2026-12-26T16:01:12.4664448Z Version: 20261214.36.1
+2026-12-26T16:01:12.4665717Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-26T16:01:12.4667370Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-26T16:01:12.4668428Z ##[endgroup]
+2026-12-26T16:01:12.4669798Z ##[group]GITHUB_TOKEN Permissions
+2026-12-26T16:01:12.4672447Z Contents: read
+2026-12-26T16:01:12.4673090Z Metadata: read
+2026-12-26T16:01:12.4673659Z PullRequests: write
+2026-12-26T16:01:12.4674338Z SecurityEvents: write
+2026-12-26T16:01:12.4674902Z ##[endgroup]
+2026-12-26T16:01:12.4677235Z Secret source: Actions
+2026-12-26T16:01:12.4678321Z Cache mode: write
+2026-12-26T16:01:12.4679243Z Prepare workflow directory
+2026-12-26T16:01:12.5249897Z Prepare all required actions
+2026-12-26T16:01:12.5322268Z Getting action download info
+2026-12-26T16:01:12.9114351Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-26T16:01:13.0403276Z Download action repository 'actions/setup-python@v5' (SHA:a26af69be951a213d495a4c3e4e4022e16d87065)
+2026-12-26T16:01:13.0998284Z Download action repository 'actions/cache@v4' (SHA:0057852bfaa89a56745cba8c7296529d2fc39830)
+2026-12-26T16:01:13.2233508Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-12-26T16:01:13.3149063Z Download action repository 'github/codeql-action@v4' (SHA:536ab0cf61cdc964bbc218ac93b5274e7c297b2c)
+2026-12-26T16:01:13.7030239Z Download action repository 'actions/github-script@v7' (SHA:f28e40c7f34bde8b3046d885e986cb6290c5673b)
+2026-12-26T16:01:14.1033564Z Complete job name: scan
+2026-12-26T16:01:14.2179769Z ##[group]Run actions/checkout@v4
+2026-12-26T16:01:14.2181379Z with:
+2026-12-26T16:01:14.2182220Z   fetch-depth: 0
+2026-12-26T16:01:14.2183272Z   repository: vladimirkiyan1256-design/pqreadiness
+2026-12-26T16:01:14.2192590Z   token: ***
+2026-12-26T16:01:14.2193462Z   ssh-strict: true
+2026-12-26T16:01:14.2194352Z   ssh-user: git
+2026-12-26T16:01:14.2195268Z   persist-credentials: true
+2026-12-26T16:01:14.2196274Z   clean: true
+2026-12-26T16:01:14.2197208Z   sparse-checkout-cone-mode: true
+2026-12-26T16:01:14.2198284Z   fetch-tags: false
+2026-12-26T16:01:14.2199190Z   show-progress: true
+2026-12-26T16:01:14.2200105Z   lfs: false
+2026-12-26T16:01:14.2201053Z   submodules: false
+2026-12-26T16:01:14.2201983Z   set-safe-directory: true
+2026-12-26T16:01:14.2203038Z   allow-unsafe-pr-checkout: false
+2026-12-26T16:01:14.2204361Z env:
+2026-12-26T16:01:14.2205197Z   FAIL_ON: F
+2026-12-26T16:01:14.2206049Z   FAIL_ON_NEW: critical
+2026-12-26T16:01:14.2207018Z   EXCLUDE: examples/** tests/**
+2026-12-26T16:01:14.2208087Z ##[endgroup]
+2026-12-26T16:01:14.3266256Z Syncing repository: vladimirkiyan1256-design/pqreadiness
+2026-12-26T16:01:14.3271041Z ##[group]Getting Git version info
+2026-12-26T16:01:14.3273565Z Working directory is '/home/runner/work/pqreadiness/pqreadiness'
+2026-12-26T16:01:14.3277095Z [command]/usr/bin/git version
+2026-12-26T16:01:14.3278959Z git version 2.56.1
+2026-12-26T16:01:14.3289028Z ##[endgroup]
+2026-12-26T16:01:14.3299777Z Temporarily overriding HOME='/home/runner/work/_temp/41526d56-3b53-4a73-8df1-ff14fded8cd3' before making global git config changes
+2026-12-26T16:01:14.3305239Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T16:01:14.3309478Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/pqreadiness/pqreadiness
+2026-12-26T16:01:14.3366214Z Deleting the contents of '/home/runner/work/pqreadiness/pqreadiness'
+2026-12-26T16:01:14.3369184Z ##[group]Initializing the repository
+2026-12-26T16:01:14.3373938Z [command]/usr/bin/git init /home/runner/work/pqreadiness/pqreadiness
+2026-12-26T16:01:14.3496578Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-26T16:01:14.3499617Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-26T16:01:14.3502297Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-26T16:01:14.3504187Z hint: call:
+2026-12-26T16:01:14.3505295Z hint:
+2026-12-26T16:01:14.3506600Z hint: 	git config --global init.defaultBranch <name>
+2026-12-26T16:01:14.3508095Z hint:
+2026-12-26T16:01:14.3509537Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-26T16:01:14.3512019Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-26T16:01:14.3514751Z hint:
+2026-12-26T16:01:14.3515898Z hint: 	git branch -m <name>
+2026-12-26T16:01:14.3517228Z hint:
+2026-12-26T16:01:14.3519284Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-26T16:01:14.3522704Z Initialized empty Git repository in /home/runner/work/pqreadiness/pqreadiness/.git/
+2026-12-26T16:01:14.3534271Z [command]/usr/bin/git remote add origin https://github.com/vladimirkiyan1256-design/pqreadiness
+2026-12-26T16:01:14.3589728Z ##[endgroup]
+2026-12-26T16:01:14.3592237Z ##[group]Disabling automatic garbage collection
+2026-12-26T16:01:14.3594685Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-26T16:01:14.3640976Z ##[endgroup]
+2026-12-26T16:01:14.3643525Z ##[group]Setting up auth
+2026-12-26T16:01:14.3646048Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T16:01:14.3698606Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T16:01:14.4183740Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T16:01:14.4238638Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T16:01:14.4526646Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T16:01:14.4563023Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T16:01:14.4850251Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-26T16:01:14.4895393Z ##[endgroup]
+2026-12-26T16:01:14.4898354Z ##[group]Fetching the repository
+2026-12-26T16:01:14.4908325Z [command]/usr/bin/git -c protocol.version=2 fetch --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*
+2026-12-26T16:01:21.2415160Z From https://github.com/vladimirkiyan1256-design/pqreadiness
+2026-12-26T16:01:21.2417035Z  * [new branch]      chore/reports-freshness-check -> origin/chore/reports-freshness-check
+2026-12-26T16:01:21.2417741Z  * [new branch]      docs/audit-actualization -> origin/docs/audit-actualization
+2026-12-26T16:01:21.2418368Z  * [new branch]      docs/detector-backlog   -> origin/docs/detector-backlog
+2026-12-26T16:01:21.2418980Z  * [new branch]      docs/master-completion-audit -> origin/docs/master-completion-audit
+2026-12-26T16:01:21.2419609Z  * [new branch]      docs/section1-inventory -> origin/docs/section1-inventory
+2026-12-26T16:01:21.2420852Z  * [new branch]      docs/section2-architecture -> origin/docs/section2-architecture
+2026-12-26T16:01:21.2422006Z  * [new branch]      docs/section3-detector-coverage -> origin/docs/section3-detector-coverage
+2026-12-26T16:01:21.2422979Z  * [new branch]      feat/aead-nonce-reuse   -> origin/feat/aead-nonce-reuse
+2026-12-26T16:01:21.2423575Z  * [new branch]      feat/ast-analysis       -> origin/feat/ast-analysis
+2026-12-26T16:01:21.2424108Z  * [new branch]      feat/bls-validation     -> origin/feat/bls-validation
+2026-12-26T16:01:21.2424651Z  * [new branch]      feat/call-graph         -> origin/feat/call-graph
+2026-12-26T16:01:21.2425188Z  * [new branch]      feat/corpus-gost-sm     -> origin/feat/corpus-gost-sm
+2026-12-26T16:01:21.2425766Z  * [new branch]      feat/cross-module-graph -> origin/feat/cross-module-graph
+2026-12-26T16:01:21.2426418Z  * [new branch]      feat/data-flow          -> origin/feat/data-flow
+2026-12-26T16:01:21.2427104Z  * [new branch]      feat/detector-backlog   -> origin/feat/detector-backlog
+2026-12-26T16:01:21.2427694Z  * [new branch]      feat/domain-separation  -> origin/feat/domain-separation
+2026-12-26T16:01:21.2428514Z  * [new branch]      feat/ecdsa-nonce-security -> origin/feat/ecdsa-nonce-security
+2026-12-26T16:01:21.2429223Z  * [new branch]      feat/fs-statement       -> origin/feat/fs-statement
+2026-12-26T16:01:21.2429983Z  * [new branch]      feat/hkdf-info          -> origin/feat/hkdf-info
+2026-12-26T16:01:21.2431174Z  * [new branch]      feat/jwt-token-rules    -> origin/feat/jwt-token-rules
+2026-12-26T16:01:21.2431994Z  * [new branch]      feat/language-tiers     -> origin/feat/language-tiers
+2026-12-26T16:01:21.2432548Z  * [new branch]      feat/llm-discovery      -> origin/feat/llm-discovery
+2026-12-26T16:01:21.2433093Z  * [new branch]      feat/mac-verify-key     -> origin/feat/mac-verify-key
+2026-12-26T16:01:21.2433661Z  * [new branch]      feat/phase10-reporting-v2 -> origin/feat/phase10-reporting-v2
+2026-12-26T16:01:21.2434330Z  * [new branch]      feat/phase11-final-integration -> origin/feat/phase11-final-integration
+2026-12-26T16:01:21.2435119Z  * [new branch]      feat/phase2-fix-reliability -> origin/feat/phase2-fix-reliability
+2026-12-26T16:01:21.2435754Z  * [new branch]      feat/phase3-semantic-analysis -> origin/feat/phase3-semantic-analysis
+2026-12-26T16:01:21.2436366Z  * [new branch]      feat/phase4-cross-module -> origin/feat/phase4-cross-module
+2026-12-26T16:01:21.2437290Z  * [new branch]      feat/phase6-llm-discovery -> origin/feat/phase6-llm-discovery
+2026-12-26T16:01:21.2438114Z  * [new branch]      feat/phase7-verification -> origin/feat/phase7-verification
+2026-12-26T16:01:21.2438839Z  * [new branch]      feat/phase8-research    -> origin/feat/phase8-research
+2026-12-26T16:01:21.2439431Z  * [new branch]      feat/phase9-correlation-risk -> origin/feat/phase9-correlation-risk
+2026-12-26T16:01:21.2440009Z  * [new branch]      feat/plan-v4-gaps       -> origin/feat/plan-v4-gaps
+2026-12-26T16:01:21.2440989Z  * [new branch]      feat/remediation-phase7-8 -> origin/feat/remediation-phase7-8
+2026-12-26T16:01:21.2441655Z  * [new branch]      feat/reports-integrity  -> origin/feat/reports-integrity
+2026-12-26T16:01:21.2442206Z  * [new branch]      feat/secret-exception   -> origin/feat/secret-exception
+2026-12-26T16:01:21.2442731Z  * [new branch]      feat/secret-logged      -> origin/feat/secret-logged
+2026-12-26T16:01:21.2443258Z  * [new branch]      feat/sigverify-bypass   -> origin/feat/sigverify-bypass
+2026-12-26T16:01:21.2443860Z  * [new branch]      feat/stage1-unified-finding -> origin/feat/stage1-unified-finding
+2026-12-26T16:01:21.2444496Z  * [new branch]      feat/stage2-semantic-analysis -> origin/feat/stage2-semantic-analysis
+2026-12-26T16:01:21.2445111Z  * [new branch]      feat/stage3-llm-discovery -> origin/feat/stage3-llm-discovery
+2026-12-26T16:01:21.2445686Z  * [new branch]      feat/stage4-verification -> origin/feat/stage4-verification
+2026-12-26T16:01:21.2446409Z  * [new branch]      feat/stage5-xmodule     -> origin/feat/stage5-xmodule
+2026-12-26T16:01:21.2447019Z  * [new branch]      feat/stage6-dependency-reporting -> origin/feat/stage6-dependency-reporting
+2026-12-26T16:01:21.2447681Z  * [new branch]      feat/stage6-research    -> origin/feat/stage6-research
+2026-12-26T16:01:21.2448209Z  * [new branch]      feat/state-analysis     -> origin/feat/state-analysis
+2026-12-26T16:01:21.2448715Z  * [new branch]      feat/threat-model       -> origin/feat/threat-model
+2026-12-26T16:01:21.2449284Z  * [new branch]      feat/unified-finding-model -> origin/feat/unified-finding-model
+2026-12-26T16:01:21.2449853Z  * [new branch]      fix/corpus-nsa-verify   -> origin/fix/corpus-nsa-verify
+2026-12-26T16:01:21.2450606Z  * [new branch]      fix/fail-on-new-info    -> origin/fix/fail-on-new-info
+2026-12-26T16:01:21.2451223Z  * [new branch]      fix/final-remediation   -> origin/fix/final-remediation
+2026-12-26T16:01:21.2451797Z  * [new branch]      fix/finding-id-consistency -> origin/fix/finding-id-consistency
+2026-12-26T16:01:21.2452433Z  * [new branch]      integration/proof-merge-v4 -> origin/integration/proof-merge-v4
+2026-12-26T16:01:21.2452961Z  * [new branch]      main                    -> origin/main
+2026-12-26T16:01:21.2453475Z  * [new branch]      p1c-hosted-ci-2026-12-26 -> origin/p1c-hosted-ci-2026-12-26
+2026-12-26T16:01:21.2454100Z  * [new branch]      p1c-hosted-ci-rev3-2026-12-26 -> origin/p1c-hosted-ci-rev3-2026-12-26
+2026-12-26T16:01:21.2454727Z  * [new branch]      test/integration-smoke  -> origin/test/integration-smoke
+2026-12-26T16:01:21.2455959Z [command]/usr/bin/git branch --list --remote origin/p1c-hosted-ci-rev3-2026-12-26
+2026-12-26T16:01:21.2464099Z   origin/p1c-hosted-ci-rev3-2026-12-26
+2026-12-26T16:01:21.2473688Z [command]/usr/bin/git rev-parse refs/remotes/origin/p1c-hosted-ci-rev3-2026-12-26
+2026-12-26T16:01:21.2497402Z 9b42409fd1bf6d6578b209cff3e2c0242b7f9b2d
+2026-12-26T16:01:21.2509598Z ##[endgroup]
+2026-12-26T16:01:21.2510112Z ##[group]Determining the checkout info
+2026-12-26T16:01:21.2511043Z ##[endgroup]
+2026-12-26T16:01:21.2515543Z [command]/usr/bin/git sparse-checkout disable
+2026-12-26T16:01:21.2600619Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-26T16:01:21.2629380Z ##[group]Checking out the ref
+2026-12-26T16:01:21.2633815Z [command]/usr/bin/git checkout --progress --force -B p1c-hosted-ci-rev3-2026-12-26 refs/remotes/origin/p1c-hosted-ci-rev3-2026-12-26
+2026-12-26T16:01:21.5247383Z Switched to a new branch 'p1c-hosted-ci-rev3-2026-12-26'
+2026-12-26T16:01:21.5253453Z branch 'p1c-hosted-ci-rev3-2026-12-26' set up to track 'origin/p1c-hosted-ci-rev3-2026-12-26'.
+2026-12-26T16:01:21.5320354Z ##[endgroup]
+2026-12-26T16:01:21.5413249Z [command]/usr/bin/git log -1 --format=%H
+2026-12-26T16:01:21.5439553Z 9b42409fd1bf6d6578b209cff3e2c0242b7f9b2d
+2026-12-26T16:01:21.5699662Z ##[group]Run actions/setup-python@v5
+2026-12-26T16:01:21.5700014Z with:
+2026-12-26T16:01:21.5700265Z   python-version: 3.11
+2026-12-26T16:01:21.5700720Z   check-latest: false
+2026-12-26T16:01:21.5703310Z   token: ***
+2026-12-26T16:01:21.5703593Z   update-environment: true
+2026-12-26T16:01:21.5703901Z   allow-prereleases: false
+2026-12-26T16:01:21.5704189Z   freethreaded: false
+2026-12-26T16:01:21.5704446Z env:
+2026-12-26T16:01:21.5704670Z   FAIL_ON: F
+2026-12-26T16:01:21.5704920Z   FAIL_ON_NEW: critical
+2026-12-26T16:01:21.5705207Z   EXCLUDE: examples/** tests/**
+2026-12-26T16:01:21.5705491Z ##[endgroup]
+2026-12-26T16:01:21.7046869Z ##[group]Installed versions
+2026-12-26T16:01:21.7175090Z (node:2316) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T16:01:21.7176606Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T16:01:21.7177562Z Successfully set up CPython (3.11.18)
+2026-12-26T16:01:21.7181886Z ##[endgroup]
+2026-12-26T16:01:21.7303686Z ##[group]Run pip install .
+2026-12-26T16:01:21.7304088Z [36;1mpip install .[0m
+2026-12-26T16:01:21.7360281Z shell: /usr/bin/bash -e {0}
+2026-12-26T16:01:21.7360985Z env:
+2026-12-26T16:01:21.7361243Z   FAIL_ON: F
+2026-12-26T16:01:21.7361531Z   FAIL_ON_NEW: critical
+2026-12-26T16:01:21.7361825Z   EXCLUDE: examples/** tests/**
+2026-12-26T16:01:21.7362201Z   pythonLocation: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:01:21.7362712Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib/pkgconfig
+2026-12-26T16:01:21.7363201Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:01:21.7363639Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:01:21.7364084Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:01:21.7364536Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib
+2026-12-26T16:01:21.7364909Z ##[endgroup]
+2026-12-26T16:01:22.5039606Z Processing ./.
+2026-12-26T16:01:22.5056154Z   Installing build dependencies: started
+2026-12-26T16:01:23.1038499Z   Installing build dependencies: finished with status 'done'
+2026-12-26T16:01:23.1044466Z   Getting requirements to build wheel: started
+2026-12-26T16:01:23.6384771Z   Getting requirements to build wheel: finished with status 'done'
+2026-12-26T16:01:23.6394277Z   /tmp/pip-build-env-5hs2jrzk/overlay/lib/python3.11/site-packages/setuptools/config/_apply_pyprojecttoml.py:82: BuildBackendWarning: `project.license` as a TOML table is deprecated
+2026-12-26T16:01:23.6395810Z   !!
+2026-12-26T16:01:23.6396160Z   
+2026-12-26T16:01:23.6396614Z           ********************************************************************************
+2026-12-26T16:01:23.6398047Z           Please use a simple string containing a SPDX expression for `project.license`. You can also use `project.license-files`. (Both options available on setuptools>=77.0.0).
+2026-12-26T16:01:23.6399377Z   
+2026-12-26T16:01:23.6400016Z           By 2027-Feb-18, you need to update your project and remove deprecated calls
+2026-12-26T16:01:23.6401063Z           or your builds will no longer be supported.
+2026-12-26T16:01:23.6401628Z   
+2026-12-26T16:01:23.6402448Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:01:23.6403441Z           ********************************************************************************
+2026-12-26T16:01:23.6403998Z   
+2026-12-26T16:01:23.6404316Z   !!
+2026-12-26T16:01:23.6404670Z     corresp(dist, value, root_dir)
+2026-12-26T16:01:23.6405939Z   /tmp/pip-build-env-5hs2jrzk/overlay/lib/python3.11/site-packages/setuptools/config/_apply_pyprojecttoml.py:61: BuildBackendWarning: License classifiers are deprecated.
+2026-12-26T16:01:23.6407235Z   !!
+2026-12-26T16:01:23.6407571Z   
+2026-12-26T16:01:23.6407997Z           ********************************************************************************
+2026-12-26T16:01:23.6408943Z           Please consider removing the following classifiers in favor of a SPDX license expression:
+2026-12-26T16:01:23.6409724Z   
+2026-12-26T16:01:23.6410234Z           License :: Other/Proprietary License
+2026-12-26T16:01:23.6411032Z   
+2026-12-26T16:01:23.6411802Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:01:23.6412833Z           ********************************************************************************
+2026-12-26T16:01:23.6413487Z   
+2026-12-26T16:01:23.6413807Z   !!
+2026-12-26T16:01:23.6414173Z     dist._finalize_license_expression()
+2026-12-26T16:01:23.6415388Z   /tmp/pip-build-env-5hs2jrzk/overlay/lib/python3.11/site-packages/setuptools/dist.py:765: BuildBackendWarning: License classifiers are deprecated.
+2026-12-26T16:01:23.6416555Z   !!
+2026-12-26T16:01:23.6416864Z   
+2026-12-26T16:01:23.6417245Z           ********************************************************************************
+2026-12-26T16:01:23.6418377Z           Please consider removing the following classifiers in favor of a SPDX license expression:
+2026-12-26T16:01:23.6419164Z   
+2026-12-26T16:01:23.6419580Z           License :: Other/Proprietary License
+2026-12-26T16:01:23.6420351Z   
+2026-12-26T16:01:23.6421448Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:01:23.6422403Z           ********************************************************************************
+2026-12-26T16:01:23.6422947Z   
+2026-12-26T16:01:23.6423242Z   !!
+2026-12-26T16:01:23.6423593Z     self._finalize_license_expression()
+2026-12-26T16:01:23.6424161Z   Preparing metadata (pyproject.toml): started
+2026-12-26T16:01:23.8183582Z   Preparing metadata (pyproject.toml): finished with status 'done'
+2026-12-26T16:01:23.8188897Z   /tmp/pip-build-env-5hs2jrzk/overlay/lib/python3.11/site-packages/setuptools/config/_apply_pyprojecttoml.py:82: BuildBackendWarning: `project.license` as a TOML table is deprecated
+2026-12-26T16:01:23.8190282Z   !!
+2026-12-26T16:01:23.8190985Z   
+2026-12-26T16:01:23.8191453Z           ********************************************************************************
+2026-12-26T16:01:23.8192921Z           Please use a simple string containing a SPDX expression for `project.license`. You can also use `project.license-files`. (Both options available on setuptools>=77.0.0).
+2026-12-26T16:01:23.8194254Z   
+2026-12-26T16:01:23.8194930Z           By 2027-Feb-18, you need to update your project and remove deprecated calls
+2026-12-26T16:01:23.8195817Z           or your builds will no longer be supported.
+2026-12-26T16:01:23.8196413Z   
+2026-12-26T16:01:23.8197250Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:01:23.8198256Z           ********************************************************************************
+2026-12-26T16:01:23.8198597Z   
+2026-12-26T16:01:23.8198782Z   !!
+2026-12-26T16:01:23.8198990Z     corresp(dist, value, root_dir)
+2026-12-26T16:01:23.8199779Z   /tmp/pip-build-env-5hs2jrzk/overlay/lib/python3.11/site-packages/setuptools/config/_apply_pyprojecttoml.py:61: BuildBackendWarning: License classifiers are deprecated.
+2026-12-26T16:01:23.8200733Z   !!
+2026-12-26T16:01:23.8200917Z   
+2026-12-26T16:01:23.8201157Z           ********************************************************************************
+2026-12-26T16:01:23.8201671Z           Please consider removing the following classifiers in favor of a SPDX license expression:
+2026-12-26T16:01:23.8202120Z   
+2026-12-26T16:01:23.8202418Z           License :: Other/Proprietary License
+2026-12-26T16:01:23.8202698Z   
+2026-12-26T16:01:23.8203112Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:01:23.8203650Z           ********************************************************************************
+2026-12-26T16:01:23.8203979Z   
+2026-12-26T16:01:23.8204159Z   !!
+2026-12-26T16:01:23.8204373Z     dist._finalize_license_expression()
+2026-12-26T16:01:23.8205060Z   /tmp/pip-build-env-5hs2jrzk/overlay/lib/python3.11/site-packages/setuptools/dist.py:765: BuildBackendWarning: License classifiers are deprecated.
+2026-12-26T16:01:23.8211417Z   !!
+2026-12-26T16:01:23.8211752Z   
+2026-12-26T16:01:23.8212170Z           ********************************************************************************
+2026-12-26T16:01:23.8213071Z           Please consider removing the following classifiers in favor of a SPDX license expression:
+2026-12-26T16:01:23.8213838Z   
+2026-12-26T16:01:23.8214227Z           License :: Other/Proprietary License
+2026-12-26T16:01:23.8214708Z   
+2026-12-26T16:01:23.8215427Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:01:23.8216352Z           ********************************************************************************
+2026-12-26T16:01:23.8216937Z   
+2026-12-26T16:01:23.8217227Z   !!
+2026-12-26T16:01:23.8217569Z     self._finalize_license_expression()
+2026-12-26T16:01:23.8243686Z Building wheels for collected packages: pqreadiness
+2026-12-26T16:01:23.8251205Z   Building wheel for pqreadiness (pyproject.toml): started
+2026-12-26T16:01:24.5895123Z   Building wheel for pqreadiness (pyproject.toml): finished with status 'done'
+2026-12-26T16:01:24.5899458Z   /tmp/pip-build-env-5hs2jrzk/overlay/lib/python3.11/site-packages/setuptools/config/_apply_pyprojecttoml.py:82: BuildBackendWarning: `project.license` as a TOML table is deprecated
+2026-12-26T16:01:24.5900240Z   !!
+2026-12-26T16:01:24.5900606Z   
+2026-12-26T16:01:24.5900861Z           ********************************************************************************
+2026-12-26T16:01:24.5901633Z           Please use a simple string containing a SPDX expression for `project.license`. You can also use `project.license-files`. (Both options available on setuptools>=77.0.0).
+2026-12-26T16:01:24.5902582Z   
+2026-12-26T16:01:24.5902902Z           By 2027-Feb-18, you need to update your project and remove deprecated calls
+2026-12-26T16:01:24.5903353Z           or your builds will no longer be supported.
+2026-12-26T16:01:24.5903640Z   
+2026-12-26T16:01:24.5904056Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:01:24.5904603Z           ********************************************************************************
+2026-12-26T16:01:24.5905061Z   
+2026-12-26T16:01:24.5905239Z   !!
+2026-12-26T16:01:24.5905444Z     corresp(dist, value, root_dir)
+2026-12-26T16:01:24.5906188Z   /tmp/pip-build-env-5hs2jrzk/overlay/lib/python3.11/site-packages/setuptools/config/_apply_pyprojecttoml.py:61: BuildBackendWarning: License classifiers are deprecated.
+2026-12-26T16:01:24.5906887Z   !!
+2026-12-26T16:01:24.5907058Z   
+2026-12-26T16:01:24.5907289Z           ********************************************************************************
+2026-12-26T16:01:24.5907799Z           Please consider removing the following classifiers in favor of a SPDX license expression:
+2026-12-26T16:01:24.5908236Z   
+2026-12-26T16:01:24.5908497Z           License :: Other/Proprietary License
+2026-12-26T16:01:24.5908769Z   
+2026-12-26T16:01:24.5909199Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:01:24.5909730Z           ********************************************************************************
+2026-12-26T16:01:24.5910038Z   
+2026-12-26T16:01:24.5910206Z   !!
+2026-12-26T16:01:24.5910617Z     dist._finalize_license_expression()
+2026-12-26T16:01:24.5911289Z   /tmp/pip-build-env-5hs2jrzk/overlay/lib/python3.11/site-packages/setuptools/dist.py:765: BuildBackendWarning: License classifiers are deprecated.
+2026-12-26T16:01:24.5911918Z   !!
+2026-12-26T16:01:24.5912095Z   
+2026-12-26T16:01:24.5912332Z           ********************************************************************************
+2026-12-26T16:01:24.5912834Z           Please consider removing the following classifiers in favor of a SPDX license expression:
+2026-12-26T16:01:24.5913268Z   
+2026-12-26T16:01:24.5913488Z           License :: Other/Proprietary License
+2026-12-26T16:01:24.5913755Z   
+2026-12-26T16:01:24.5914145Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:01:24.5914671Z           ********************************************************************************
+2026-12-26T16:01:24.5914979Z   
+2026-12-26T16:01:24.5915147Z   !!
+2026-12-26T16:01:24.5915342Z     self._finalize_license_expression()
+2026-12-26T16:01:24.6053101Z   Created wheel for pqreadiness: filename=pqreadiness-0.1.0-py3-none-any.whl size=17460704 sha256=fab8ab77dc731f13a547a63aeffa4a8f28225e217004a930aea5047c025e9c7a
+2026-12-26T16:01:24.6062144Z   Stored in directory: /tmp/pip-ephem-wheel-cache-ruaojxpn/wheels/ad/25/ed/c440b6febfc2b5e2c1674fd14f26dbaa50634d78a01f464a02
+2026-12-26T16:01:24.6110308Z Successfully built pqreadiness
+2026-12-26T16:01:24.6341028Z Installing collected packages: pqreadiness
+2026-12-26T16:01:24.9985312Z Successfully installed pqreadiness-0.1.0
+2026-12-26T16:01:25.0575230Z ##[group]Run sudo apt-get update -qq
+2026-12-26T16:01:25.0575617Z [36;1msudo apt-get update -qq[0m
+2026-12-26T16:01:25.0576201Z [36;1msudo apt-get install -y -qq bubblewrap mono-devel rustc gcc g++ \[0m
+2026-12-26T16:01:25.0576662Z [36;1m  golang-go default-jdk-headless nodejs unzip[0m
+2026-12-26T16:01:25.0577012Z [36;1msudo npm install -g typescript[0m
+2026-12-26T16:01:25.0577331Z [36;1mcurl -sL -o /tmp/kotlin-compiler.zip \[0m
+2026-12-26T16:01:25.0577855Z [36;1m  https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.zip[0m
+2026-12-26T16:01:25.0578400Z [36;1msudo unzip -q /tmp/kotlin-compiler.zip -d /opt[0m
+2026-12-26T16:01:25.0578797Z [36;1msudo ln -sf /opt/kotlinc/bin/kotlinc /usr/local/bin/kotlinc[0m
+2026-12-26T16:01:25.0616102Z shell: /usr/bin/bash -e {0}
+2026-12-26T16:01:25.0616351Z env:
+2026-12-26T16:01:25.0616545Z   FAIL_ON: F
+2026-12-26T16:01:25.0616746Z   FAIL_ON_NEW: critical
+2026-12-26T16:01:25.0617012Z   EXCLUDE: examples/** tests/**
+2026-12-26T16:01:25.0617339Z   pythonLocation: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:01:25.0617767Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib/pkgconfig
+2026-12-26T16:01:25.0618206Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:01:25.0618594Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:01:25.0618970Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:01:25.0619353Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib
+2026-12-26T16:01:25.0619677Z ##[endgroup]
+2026-12-26T16:01:41.1164229Z Selecting previously unselected package ca-certificates-java.
+2026-12-26T16:01:41.1457400Z (Reading database ... 
+2026-12-26T16:01:41.1458534Z (Reading database ... 5%
+2026-12-26T16:01:41.1459250Z (Reading database ... 10%
+2026-12-26T16:01:41.1459788Z (Reading database ... 15%
+2026-12-26T16:01:41.1460711Z (Reading database ... 20%
+2026-12-26T16:01:41.1461391Z (Reading database ... 25%
+2026-12-26T16:01:41.1461680Z (Reading database ... 30%
+2026-12-26T16:01:41.1461946Z (Reading database ... 35%
+2026-12-26T16:01:41.1462200Z (Reading database ... 40%
+2026-12-26T16:01:41.1462470Z (Reading database ... 45%
+2026-12-26T16:01:41.1462722Z (Reading database ... 50%
+2026-12-26T16:01:41.2260893Z (Reading database ... 55%
+2026-12-26T16:01:41.3255465Z (Reading database ... 60%
+2026-12-26T16:01:41.3645581Z (Reading database ... 65%
+2026-12-26T16:01:41.4075124Z (Reading database ... 70%
+2026-12-26T16:01:41.4492169Z (Reading database ... 75%
+2026-12-26T16:01:41.5646195Z (Reading database ... 80%
+2026-12-26T16:01:41.7309446Z (Reading database ... 85%
+2026-12-26T16:01:41.9573378Z (Reading database ... 90%
+2026-12-26T16:01:42.1318557Z (Reading database ... 95%
+2026-12-26T16:01:42.1319199Z (Reading database ... 100%
+2026-12-26T16:01:42.1319988Z (Reading database ... 214874 files and directories currently installed.)
+2026-12-26T16:01:42.1360277Z Preparing to unpack .../00-ca-certificates-java_20260311ubuntu0.26.04.2_all.deb ...
+2026-12-26T16:01:42.1418592Z Unpacking ca-certificates-java (20260311ubuntu0.26.04.2) ...
+2026-12-26T16:01:42.1693557Z Selecting previously unselected package libpcsclite1:amd64.
+2026-12-26T16:01:42.1825770Z Preparing to unpack .../01-libpcsclite1_2.4.1-1_amd64v3.deb ...
+2026-12-26T16:01:42.1845730Z Unpacking libpcsclite1:amd64 (2.4.1-1) ...
+2026-12-26T16:01:42.2081830Z Selecting previously unselected package openjdk-25-jre-headless:amd64.
+2026-12-26T16:01:42.2214945Z Preparing to unpack .../02-openjdk-25-jre-headless_25.0.5.1+2-1~26.04.1_amd64v3.deb ...
+2026-12-26T16:01:42.2225471Z Unpacking openjdk-25-jre-headless:amd64 (25.0.5.1+2-1~26.04.1) ...
+2026-12-26T16:01:43.0169537Z Selecting previously unselected package default-jre-headless.
+2026-12-26T16:01:43.0305682Z Preparing to unpack .../03-default-jre-headless_2%3a1.25-77_amd64v3.deb ...
+2026-12-26T16:01:43.0316495Z Unpacking default-jre-headless (2:1.25-77) ...
+2026-12-26T16:01:43.0548768Z Selecting previously unselected package openjdk-25-jdk-headless:amd64.
+2026-12-26T16:01:43.0684031Z Preparing to unpack .../04-openjdk-25-jdk-headless_25.0.5.1+2-1~26.04.1_amd64v3.deb ...
+2026-12-26T16:01:43.0723582Z Unpacking openjdk-25-jdk-headless:amd64 (25.0.5.1+2-1~26.04.1) ...
+2026-12-26T16:01:43.3554303Z Selecting previously unselected package default-jdk-headless.
+2026-12-26T16:01:43.3689184Z Preparing to unpack .../05-default-jdk-headless_2%3a1.25-77_amd64v3.deb ...
+2026-12-26T16:01:43.3701576Z Unpacking default-jdk-headless (2:1.25-77) ...
+2026-12-26T16:01:43.3945461Z Selecting previously unselected package golang-1.26-src.
+2026-12-26T16:01:43.4080251Z Preparing to unpack .../06-golang-1.26-src_1.26.8-1~ubuntu0.26.04.2_all.deb ...
+2026-12-26T16:01:43.4088500Z Unpacking golang-1.26-src (1.26.8-1~ubuntu0.26.04.2) ...
+2026-12-26T16:01:45.7472332Z Selecting previously unselected package golang-1.26-go.
+2026-12-26T16:01:45.7672690Z Preparing to unpack .../07-golang-1.26-go_1.26.8-1~ubuntu0.26.04.2_amd64v3.deb ...
+2026-12-26T16:01:45.7681899Z Unpacking golang-1.26-go (1.26.8-1~ubuntu0.26.04.2) ...
+2026-12-26T16:01:46.0530720Z Selecting previously unselected package golang-src.
+2026-12-26T16:01:46.0681518Z Preparing to unpack .../08-golang-src_2%3a1.26~1_all.deb ...
+2026-12-26T16:01:46.0693358Z Unpacking golang-src (2:1.26~1) ...
+2026-12-26T16:01:46.0917693Z Selecting previously unselected package golang-go:amd64.
+2026-12-26T16:01:46.1066512Z Preparing to unpack .../09-golang-go_2%3a1.26~1_amd64v3.deb ...
+2026-12-26T16:01:46.1105218Z Unpacking golang-go:amd64 (2:1.26~1) ...
+2026-12-26T16:01:46.1465022Z Selecting previously unselected package libsimdutf31:amd64.
+2026-12-26T16:01:46.1612177Z Preparing to unpack .../10-libsimdutf31_8.0.0-1_amd64v3.deb ...
+2026-12-26T16:01:46.1619822Z Unpacking libsimdutf31:amd64 (8.0.0-1) ...
+2026-12-26T16:01:46.1872881Z Selecting previously unselected package libada-url0-3:amd64.
+2026-12-26T16:01:46.2019400Z Preparing to unpack .../11-libada-url0-3_3.4.3-1_amd64v3.deb ...
+2026-12-26T16:01:46.2026458Z Unpacking libada-url0-3:amd64 (3.4.3-1) ...
+2026-12-26T16:01:46.2289922Z Selecting previously unselected package libexif12:amd64.
+2026-12-26T16:01:46.2436799Z Preparing to unpack .../12-libexif12_0.6.25-2ubuntu0.1_amd64v3.deb ...
+2026-12-26T16:01:46.2445346Z Unpacking libexif12:amd64 (0.6.25-2ubuntu0.1) ...
+2026-12-26T16:01:46.2697233Z Selecting previously unselected package libgif7:amd64.
+2026-12-26T16:01:46.2845502Z Preparing to unpack .../13-libgif7_5.2.2-1ubuntu3.2_amd64v3.deb ...
+2026-12-26T16:01:46.2858007Z Unpacking libgif7:amd64 (5.2.2-1ubuntu3.2) ...
+2026-12-26T16:01:46.3100929Z Selecting previously unselected package libgdiplus.
+2026-12-26T16:01:46.3247979Z Preparing to unpack .../14-libgdiplus_6.1+dfsg-1.1build1_amd64v3.deb ...
+2026-12-26T16:01:46.3256269Z Unpacking libgdiplus (6.1+dfsg-1.1build1) ...
+2026-12-26T16:01:46.3528479Z Selecting previously unselected package libllhttp9.3.
+2026-12-26T16:01:46.3675794Z Preparing to unpack .../15-libllhttp9.3_9.3.3~really9.3.0+~cs12.11.8-3build1_amd64v3.deb ...
+2026-12-26T16:01:46.3685787Z Unpacking libllhttp9.3 (9.3.3~really9.3.0+~cs12.11.8-3build1) ...
+2026-12-26T16:01:46.3934647Z Selecting previously unselected package libsimdjson29:amd64.
+2026-12-26T16:01:46.4080732Z Preparing to unpack .../16-libsimdjson29_4.2.4-1_amd64v3.deb ...
+2026-12-26T16:01:46.4089690Z Unpacking libsimdjson29:amd64 (4.2.4-1) ...
+2026-12-26T16:01:46.4314677Z Selecting previously unselected package node-corepack.
+2026-12-26T16:01:46.4459725Z Preparing to unpack .../17-node-corepack_0.24.0-5build1_all.deb ...
+2026-12-26T16:01:46.4469000Z Unpacking node-corepack (0.24.0-5build1) ...
+2026-12-26T16:01:46.4849416Z Selecting previously unselected package nodejs.
+2026-12-26T16:01:46.4998036Z Preparing to unpack .../18-nodejs_22.22.1+dfsg+~cs22.19.15-1ubuntu1_amd64v3.deb ...
+2026-12-26T16:01:46.5021241Z Unpacking nodejs (22.22.1+dfsg+~cs22.19.15-1ubuntu1) ...
+2026-12-26T16:01:46.5429803Z Selecting previously unselected package node-xtend.
+2026-12-26T16:01:46.5576781Z Preparing to unpack .../19-node-xtend_4.0.2-3_all.deb ...
+2026-12-26T16:01:46.5585620Z Unpacking node-xtend (4.0.2-3) ...
+2026-12-26T16:01:46.5805970Z Selecting previously unselected package node-acorn.
+2026-12-26T16:01:46.5952970Z Preparing to unpack .../20-node-acorn_8.16.0+ds+~cs25.18.7-4_all.deb ...
+2026-12-26T16:01:46.5962147Z Unpacking node-acorn (8.16.0+ds+~cs25.18.7-4) ...
+2026-12-26T16:01:46.6332296Z Selecting previously unselected package node-cjs-module-lexer.
+2026-12-26T16:01:46.6477899Z Preparing to unpack .../21-node-cjs-module-lexer_1.2.3+dfsg-1_all.deb ...
+2026-12-26T16:01:46.6485709Z Unpacking node-cjs-module-lexer (1.2.3+dfsg-1) ...
+2026-12-26T16:01:46.6711655Z Selecting previously unselected package node-balanced-match.
+2026-12-26T16:01:46.6856115Z Preparing to unpack .../22-node-balanced-match_2.0.0-1_all.deb ...
+2026-12-26T16:01:46.6863903Z Unpacking node-balanced-match (2.0.0-1) ...
+2026-12-26T16:01:46.7081358Z Selecting previously unselected package node-brace-expansion.
+2026-12-26T16:01:46.7226482Z Preparing to unpack .../23-node-brace-expansion_2.0.1+~1.1.0-2_all.deb ...
+2026-12-26T16:01:46.7235086Z Unpacking node-brace-expansion (2.0.1+~1.1.0-2) ...
+2026-12-26T16:01:46.7454691Z Selecting previously unselected package node-minimatch.
+2026-12-26T16:01:46.7597784Z Preparing to unpack .../24-node-minimatch_9.0.3-6_all.deb ...
+2026-12-26T16:01:46.7606390Z Unpacking node-minimatch (9.0.3-6) ...
+2026-12-26T16:01:46.7902304Z Selecting previously unselected package node-ms.
+2026-12-26T16:01:46.8046018Z Preparing to unpack .../25-node-ms_2.1.3+~cs0.7.31-3_all.deb ...
+2026-12-26T16:01:46.8053465Z Unpacking node-ms (2.1.3+~cs0.7.31-3) ...
+2026-12-26T16:01:46.8274685Z Selecting previously unselected package node-debug.
+2026-12-26T16:01:46.8417846Z Preparing to unpack .../26-node-debug_4.4.3+~4.1.13-1_all.deb ...
+2026-12-26T16:01:46.8426694Z Unpacking node-debug (4.4.3+~4.1.13-1) ...
+2026-12-26T16:01:46.8652682Z Selecting previously unselected package node-lru-cache.
+2026-12-26T16:01:46.8795745Z Preparing to unpack .../27-node-lru-cache_10.0.1-3_all.deb ...
+2026-12-26T16:01:46.8803809Z Unpacking node-lru-cache (10.0.1-3) ...
+2026-12-26T16:01:46.9059402Z Selecting previously unselected package node-semver.
+2026-12-26T16:01:46.9202244Z Preparing to unpack .../28-node-semver_7.6.1+~7.5.8-2_all.deb ...
+2026-12-26T16:01:46.9209934Z Unpacking node-semver (7.6.1+~7.5.8-2) ...
+2026-12-26T16:01:46.9554100Z Selecting previously unselected package node-llhttp.
+2026-12-26T16:01:46.9699614Z Preparing to unpack .../29-node-llhttp_9.3.3~really9.3.0+~cs12.11.8-3build1_all.deb ...
+2026-12-26T16:01:46.9708231Z Unpacking node-llhttp (9.3.3~really9.3.0+~cs12.11.8-3build1) ...
+2026-12-26T16:01:47.0654381Z Selecting previously unselected package node-undici.
+2026-12-26T16:01:47.0805276Z Preparing to unpack .../30-node-undici_7.18.2+dfsg+~cs3.2.0-1build1_all.deb ...
+2026-12-26T16:01:47.0904354Z Unpacking node-undici (7.18.2+dfsg+~cs3.2.0-1build1) ...
+2026-12-26T16:01:47.1479847Z Selecting previously unselected package libnode127:amd64.
+2026-12-26T16:01:47.1630260Z Preparing to unpack .../31-libnode127_22.22.1+dfsg+~cs22.19.15-1ubuntu1_amd64v3.deb ...
+2026-12-26T16:01:47.1639866Z Unpacking libnode127:amd64 (22.22.1+dfsg+~cs22.19.15-1ubuntu1) ...
+2026-12-26T16:01:47.4118265Z Selecting previously unselected package libstd-rust-1.93:amd64.
+2026-12-26T16:01:47.4269143Z Preparing to unpack .../32-libstd-rust-1.93_1.93.1+dfsg-0ubuntu6_amd64v3.deb ...
+2026-12-26T16:01:47.4277039Z Unpacking libstd-rust-1.93:amd64 (1.93.1+dfsg-0ubuntu6) ...
+2026-12-26T16:01:47.7377615Z Selecting previously unselected package libstd-rust-1.93-dev:amd64.
+2026-12-26T16:01:47.7526919Z Preparing to unpack .../33-libstd-rust-1.93-dev_1.93.1+dfsg-0ubuntu6_amd64v3.deb ...
+2026-12-26T16:01:47.7535351Z Unpacking libstd-rust-1.93-dev:amd64 (1.93.1+dfsg-0ubuntu6) ...
+2026-12-26T16:01:48.3861013Z Selecting previously unselected package mono-libraries.
+2026-12-26T16:01:48.4011298Z Preparing to unpack .../34-mono-libraries_6.14.1+ds2-2_all.deb ...
+2026-12-26T16:01:48.4050210Z Unpacking mono-libraries (6.14.1+ds2-2) ...
+2026-12-26T16:01:48.6405623Z Selecting previously unselected package mono-runtime.
+2026-12-26T16:01:48.6556158Z Preparing to unpack .../35-mono-runtime_6.14.1+ds2-2_amd64v3.deb ...
+2026-12-26T16:01:48.6563241Z Unpacking mono-runtime (6.14.1+ds2-2) ...
+2026-12-26T16:01:48.7215718Z Selecting previously unselected package mono-devel.
+2026-12-26T16:01:48.7366497Z Preparing to unpack .../36-mono-devel_6.14.1+ds2-2_amd64v3.deb ...
+2026-12-26T16:01:48.7373127Z Unpacking mono-devel (6.14.1+ds2-2) ...
+2026-12-26T16:01:49.6120673Z Selecting previously unselected package nodejs-doc.
+2026-12-26T16:01:49.6282811Z Preparing to unpack .../37-nodejs-doc_22.22.1+dfsg+~cs22.19.15-1ubuntu1_all.deb ...
+2026-12-26T16:01:49.6289064Z Unpacking nodejs-doc (22.22.1+dfsg+~cs22.19.15-1ubuntu1) ...
+2026-12-26T16:01:49.7317547Z Selecting previously unselected package rustc-1.93.
+2026-12-26T16:01:49.7470267Z Preparing to unpack .../38-rustc-1.93_1.93.1+dfsg-0ubuntu6_amd64v3.deb ...
+2026-12-26T16:01:49.7476292Z Unpacking rustc-1.93 (1.93.1+dfsg-0ubuntu6) ...
+2026-12-26T16:01:49.8417499Z Selecting previously unselected package rustc.
+2026-12-26T16:01:49.8567826Z Preparing to unpack .../39-rustc_1.93.1ubuntu1_amd64v3.deb ...
+2026-12-26T16:01:49.8707430Z Unpacking rustc (1.93.1ubuntu1) ...
+2026-12-26T16:01:49.9209856Z Setting up golang-1.26-src (1.26.8-1~ubuntu0.26.04.2) ...
+2026-12-26T16:01:49.9230356Z Setting up node-lru-cache (10.0.1-3) ...
+2026-12-26T16:01:49.9248512Z Setting up golang-1.26-go (1.26.8-1~ubuntu0.26.04.2) ...
+2026-12-26T16:01:49.9264436Z Setting up node-cjs-module-lexer (1.2.3+dfsg-1) ...
+2026-12-26T16:01:49.9281240Z Setting up libsimdutf31:amd64 (8.0.0-1) ...
+2026-12-26T16:01:49.9299255Z Setting up libsimdjson29:amd64 (4.2.4-1) ...
+2026-12-26T16:01:49.9317046Z Setting up node-balanced-match (2.0.0-1) ...
+2026-12-26T16:01:49.9333905Z Setting up node-brace-expansion (2.0.1+~1.1.0-2) ...
+2026-12-26T16:01:49.9352468Z Setting up libexif12:amd64 (0.6.25-2ubuntu0.1) ...
+2026-12-26T16:01:49.9370167Z Setting up libpcsclite1:amd64 (2.4.1-1) ...
+2026-12-26T16:01:49.9387374Z Setting up libllhttp9.3 (9.3.3~really9.3.0+~cs12.11.8-3build1) ...
+2026-12-26T16:01:49.9405192Z Setting up nodejs-doc (22.22.1+dfsg+~cs22.19.15-1ubuntu1) ...
+2026-12-26T16:01:49.9421923Z Setting up libgif7:amd64 (5.2.2-1ubuntu3.2) ...
+2026-12-26T16:01:49.9438992Z Setting up libada-url0-3:amd64 (3.4.3-1) ...
+2026-12-26T16:01:49.9455918Z Setting up node-minimatch (9.0.3-6) ...
+2026-12-26T16:01:49.9473346Z Setting up ca-certificates-java (20260311ubuntu0.26.04.2) ...
+2026-12-26T16:01:52.5410789Z Adding debian:ACCVRAIZ1.pem
+2026-12-26T16:01:52.5437471Z Adding debian:AC_RAIZ_FNMT-RCM.pem
+2026-12-26T16:01:52.5887542Z Adding debian:AC_RAIZ_FNMT-RCM_SERVIDORES_SEGUROS.pem
+2026-12-26T16:01:52.5912154Z Adding debian:ANF_Secure_Server_Root_CA.pem
+2026-12-26T16:01:52.5935098Z Adding debian:Actalis_Authentication_Root_CA.pem
+2026-12-26T16:01:52.5949374Z Adding debian:Amazon_Root_CA_1.pem
+2026-12-26T16:01:52.5971434Z Adding debian:Amazon_Root_CA_2.pem
+2026-12-26T16:01:52.5981615Z Adding debian:Amazon_Root_CA_3.pem
+2026-12-26T16:01:52.5992756Z Adding debian:Amazon_Root_CA_4.pem
+2026-12-26T16:01:52.6005773Z Adding debian:Atos_TrustedRoot_Root_CA_ECC_TLS_2021.pem
+2026-12-26T16:01:52.6028755Z Adding debian:Atos_TrustedRoot_Root_CA_RSA_TLS_2021.pem
+2026-12-26T16:01:52.6055417Z Adding debian:Autoridad_de_Certificacion_Firmaprofesional_CIF_A62634068.pem
+2026-12-26T16:01:52.6077938Z Adding debian:BJCA_Global_Root_CA1.pem
+2026-12-26T16:01:52.6090942Z Adding debian:BJCA_Global_Root_CA2.pem
+2026-12-26T16:01:52.6112894Z Adding debian:CA_Disig_Root_R2.pem
+2026-12-26T16:01:52.6134375Z Adding debian:CFCA_EV_ROOT.pem
+2026-12-26T16:01:52.6146575Z Adding debian:COMODO_ECC_Certification_Authority.pem
+2026-12-26T16:01:52.6169005Z Adding debian:COMODO_RSA_Certification_Authority.pem
+2026-12-26T16:01:52.6179394Z Adding debian:Certainly_Root_E1.pem
+2026-12-26T16:01:52.6201194Z Adding debian:Certainly_Root_R1.pem
+2026-12-26T16:01:52.6216256Z Adding debian:Certum_EC-384_CA.pem
+2026-12-26T16:01:52.6238012Z Adding debian:Certum_Trusted_Network_CA.pem
+2026-12-26T16:01:52.6262092Z Adding debian:Certum_Trusted_Network_CA_2.pem
+2026-12-26T16:01:52.6292021Z Adding debian:Certum_Trusted_Root_CA.pem
+2026-12-26T16:01:52.6308732Z Adding debian:D-TRUST_BR_Root_CA_1_2020.pem
+2026-12-26T16:01:52.6331357Z Adding debian:D-TRUST_BR_Root_CA_2_2023.pem
+2026-12-26T16:01:52.6346180Z Adding debian:D-TRUST_EV_Root_CA_1_2020.pem
+2026-12-26T16:01:52.6368465Z Adding debian:D-TRUST_EV_Root_CA_2_2023.pem
+2026-12-26T16:01:52.6386329Z Adding debian:D-TRUST_Root_Class_3_CA_2_2009.pem
+2026-12-26T16:01:52.6404468Z Adding debian:D-TRUST_Root_Class_3_CA_2_EV_2009.pem
+2026-12-26T16:01:52.6419183Z Adding debian:DigiCert_Assured_ID_Root_G2.pem
+2026-12-26T16:01:52.6431003Z Adding debian:DigiCert_Assured_ID_Root_G3.pem
+2026-12-26T16:01:52.6445780Z Adding debian:DigiCert_Global_Root_G2.pem
+2026-12-26T16:01:52.6456417Z Adding debian:DigiCert_Global_Root_G3.pem
+2026-12-26T16:01:52.6467141Z Adding debian:DigiCert_TLS_ECC_P384_Root_G5.pem
+2026-12-26T16:01:52.6487458Z Adding debian:DigiCert_TLS_RSA4096_Root_G5.pem
+2026-12-26T16:01:52.6508342Z Adding debian:DigiCert_Trusted_Root_G4.pem
+2026-12-26T16:01:52.6528723Z Adding debian:GDCA_TrustAUTH_R5_ROOT.pem
+2026-12-26T16:01:52.6548913Z Adding debian:GTS_Root_R1.pem
+2026-12-26T16:01:52.6558380Z Adding debian:GTS_Root_R3.pem
+2026-12-26T16:01:52.6581107Z Adding debian:GTS_Root_R4.pem
+2026-12-26T16:01:52.6581641Z Adding debian:GlobalSign_ECC_Root_CA_-_R4.pem
+2026-12-26T16:01:52.6588950Z Adding debian:GlobalSign_ECC_Root_CA_-_R5.pem
+2026-12-26T16:01:52.6604425Z Adding debian:GlobalSign_Root_CA_-_R3.pem
+2026-12-26T16:01:52.6627576Z Adding debian:GlobalSign_Root_CA_-_R6.pem
+2026-12-26T16:01:52.6639725Z Adding debian:GlobalSign_Root_E46.pem
+2026-12-26T16:01:52.6659965Z Adding debian:GlobalSign_Root_R46.pem
+2026-12-26T16:01:52.6676578Z Adding debian:Go_Daddy_Root_Certificate_Authority_-_G2.pem
+2026-12-26T16:01:52.6689984Z Adding debian:HARICA_TLS_ECC_Root_CA_2021.pem
+2026-12-26T16:01:52.6709617Z Adding debian:HARICA_TLS_RSA_Root_CA_2021.pem
+2026-12-26T16:01:52.6721053Z Adding debian:Hellenic_Academic_and_Research_Institutions_ECC_RootCA_2015.pem
+2026-12-26T16:01:52.6742691Z Adding debian:Hellenic_Academic_and_Research_Institutions_RootCA_2015.pem
+2026-12-26T16:01:52.6762060Z Adding debian:HiPKI_Root_CA_-_G1.pem
+2026-12-26T16:01:52.6782962Z Adding debian:Hongkong_Post_Root_CA_3.pem
+2026-12-26T16:01:52.6802506Z Adding debian:ISRG_Root_X1.pem
+2026-12-26T16:01:52.6813228Z Adding debian:ISRG_Root_X2.pem
+2026-12-26T16:01:52.6834584Z Adding debian:IdenTrust_Commercial_Root_CA_1.pem
+2026-12-26T16:01:52.6854104Z Adding debian:IdenTrust_Public_Sector_Root_CA_1.pem
+2026-12-26T16:01:52.6875359Z Adding debian:Izenpe.com.pem
+2026-12-26T16:01:52.6890823Z Adding debian:Microsec_e-Szigno_Root_CA_2009.pem
+2026-12-26T16:01:52.6901246Z Adding debian:Microsoft_ECC_Root_Certificate_Authority_2017.pem
+2026-12-26T16:01:52.6921346Z Adding debian:Microsoft_RSA_Root_Certificate_Authority_2017.pem
+2026-12-26T16:01:52.6942505Z Adding debian:NAVER_Global_Root_Certification_Authority.pem
+2026-12-26T16:01:52.6980842Z Adding debian:NetLock_Arany_=Class_Gold=_Főtanúsítvány.pem
+2026-12-26T16:01:52.6993850Z Adding debian:OISTE_Server_Root_ECC_G1.pem
+2026-12-26T16:01:52.7014765Z Adding debian:OISTE_Server_Root_RSA_G1.pem
+2026-12-26T16:01:52.7028770Z Adding debian:OISTE_WISeKey_Global_Root_GB_CA.pem
+2026-12-26T16:01:52.7040208Z Adding debian:OISTE_WISeKey_Global_Root_GC_CA.pem
+2026-12-26T16:01:52.7067195Z Adding debian:QuoVadis_Root_CA_2_G3.pem
+2026-12-26T16:01:52.7081968Z Adding debian:SECOM_TLS_ECC_Root_CA_2024.pem
+2026-12-26T16:01:52.7109673Z Adding debian:SECOM_TLS_RSA_Root_CA_2024.pem
+2026-12-26T16:01:52.7123701Z Adding debian:SSL.com_EV_Root_Certification_Authority_ECC.pem
+2026-12-26T16:01:52.7151496Z Adding debian:SSL.com_EV_Root_Certification_Authority_RSA_R2.pem
+2026-12-26T16:01:52.7165961Z Adding debian:SSL.com_Root_Certification_Authority_ECC.pem
+2026-12-26T16:01:52.7198272Z Adding debian:SSL.com_Root_Certification_Authority_RSA.pem
+2026-12-26T16:01:52.7212647Z Adding debian:SSL.com_TLS_ECC_Root_CA_2022.pem
+2026-12-26T16:01:52.7230592Z Adding debian:SSL.com_TLS_RSA_Root_CA_2022.pem
+2026-12-26T16:01:52.7249673Z Adding debian:SZAFIR_ROOT_CA2.pem
+2026-12-26T16:01:52.7259872Z Adding debian:Sectigo_Public_Server_Authentication_Root_E46.pem
+2026-12-26T16:01:52.7284484Z Adding debian:Sectigo_Public_Server_Authentication_Root_R46.pem
+2026-12-26T16:01:52.7309330Z Adding debian:SecureSign_Root_CA14.pem
+2026-12-26T16:01:52.7321400Z Adding debian:SecureSign_Root_CA15.pem
+2026-12-26T16:01:52.7333948Z Adding debian:Security_Communication_ECC_RootCA1.pem
+2026-12-26T16:01:52.7351002Z Adding debian:Security_Communication_RootCA2.pem
+2026-12-26T16:01:52.7371370Z Adding debian:Starfield_Root_Certificate_Authority_-_G2.pem
+2026-12-26T16:01:52.7388479Z Adding debian:Starfield_Services_Root_Certificate_Authority_-_G2.pem
+2026-12-26T16:01:52.7413365Z Adding debian:SwissSign_RSA_TLS_Root_CA_2022_-_1.pem
+2026-12-26T16:01:52.7431398Z Adding debian:T-TeleSec_GlobalRoot_Class_2.pem
+2026-12-26T16:01:52.7452335Z Adding debian:T-TeleSec_GlobalRoot_Class_3.pem
+2026-12-26T16:01:52.7469891Z Adding debian:TUBITAK_Kamu_SM_SSL_Kok_Sertifikasi_-_Surum_1.pem
+2026-12-26T16:01:52.7494623Z Adding debian:TWCA_CYBER_Root_CA.pem
+2026-12-26T16:01:52.7517979Z Adding debian:TWCA_Global_Root_CA.pem
+2026-12-26T16:01:52.7534691Z Adding debian:TWCA_Root_Certification_Authority.pem
+2026-12-26T16:01:52.7546593Z Adding debian:Telekom_Security_TLS_ECC_Root_2020.pem
+2026-12-26T16:01:52.7571823Z Adding debian:Telekom_Security_TLS_RSA_Root_2023.pem
+2026-12-26T16:01:52.7591744Z Adding debian:Telia_EC_TLS_Root_CA_v3.pem
+2026-12-26T16:01:52.7608771Z Adding debian:Telia_RSA_TLS_Root_CA_v3.pem
+2026-12-26T16:01:52.7634479Z Adding debian:Telia_Root_CA_v2.pem
+2026-12-26T16:01:52.7656098Z Adding debian:TrustAsia_Global_Root_CA_G3.pem
+2026-12-26T16:01:52.7666237Z Adding debian:TrustAsia_Global_Root_CA_G4.pem
+2026-12-26T16:01:52.7676221Z Adding debian:TrustAsia_TLS_ECC_Root_CA.pem
+2026-12-26T16:01:52.7699512Z Adding debian:TrustAsia_TLS_RSA_Root_CA.pem
+2026-12-26T16:01:52.7721398Z Adding debian:TunTrust_Root_CA.pem
+2026-12-26T16:01:52.7736355Z Adding debian:UCA_Extended_Validation_Root.pem
+2026-12-26T16:01:52.7753854Z Adding debian:UCA_Global_G2_Root.pem
+2026-12-26T16:01:52.7764037Z Adding debian:USERTrust_ECC_Certification_Authority.pem
+2026-12-26T16:01:52.7784439Z Adding debian:USERTrust_RSA_Certification_Authority.pem
+2026-12-26T16:01:52.7808614Z Adding debian:certSIGN_Root_CA_G2.pem
+2026-12-26T16:01:52.7824509Z Adding debian:e-Szigno_Root_CA_2017.pem
+2026-12-26T16:01:52.7839533Z Adding debian:e-Szigno_TLS_Root_CA_2023.pem
+2026-12-26T16:01:52.7846025Z Adding debian:vTrus_ECC_Root_CA.pem
+2026-12-26T16:01:52.7865397Z Adding debian:vTrus_Root_CA.pem
+2026-12-26T16:01:52.8329200Z done.
+2026-12-26T16:01:52.8357517Z Setting up node-xtend (4.0.2-3) ...
+2026-12-26T16:01:52.8373912Z Setting up libstd-rust-1.93:amd64 (1.93.1+dfsg-0ubuntu6) ...
+2026-12-26T16:01:52.8396066Z Setting up golang-src (2:1.26~1) ...
+2026-12-26T16:01:52.8445345Z Setting up libstd-rust-1.93-dev:amd64 (1.93.1+dfsg-0ubuntu6) ...
+2026-12-26T16:01:52.8463606Z Setting up golang-go:amd64 (2:1.26~1) ...
+2026-12-26T16:01:52.8479883Z Setting up openjdk-25-jre-headless:amd64 (25.0.5.1+2-1~26.04.1) ...
+2026-12-26T16:01:52.9252005Z Setting up libgdiplus (6.1+dfsg-1.1build1) ...
+2026-12-26T16:01:52.9564497Z Setting up rustc-1.93 (1.93.1+dfsg-0ubuntu6) ...
+2026-12-26T16:01:52.9585260Z Setting up mono-libraries (6.14.1+ds2-2) ...
+2026-12-26T16:01:52.9605938Z Setting up rustc (1.93.1ubuntu1) ...
+2026-12-26T16:01:52.9749601Z Setting up mono-runtime (6.14.1+ds2-2) ...
+2026-12-26T16:01:56.7808640Z update-alternatives: using /usr/bin/mono to provide /usr/bin/cli (cli) in auto mode
+2026-12-26T16:01:56.7857582Z update-alternatives: using /usr/bin/gacutil to provide /usr/bin/cli-gacutil (global-assembly-cache-tool) in auto mode
+2026-12-26T16:01:56.7876550Z Setting up mono-devel (6.14.1+ds2-2) ...
+2026-12-26T16:01:56.7940157Z update-alternatives: using /usr/bin/al to provide /usr/bin/cli-al (assembly-linker) in auto mode
+2026-12-26T16:01:56.7982133Z update-alternatives: using /usr/bin/mono-csc to provide /usr/bin/cli-csc (c-sharp-compiler) in auto mode
+2026-12-26T16:01:56.8025589Z update-alternatives: using /usr/bin/monodis to provide /usr/bin/cli-ildasm (cil-disassembler) in auto mode
+2026-12-26T16:01:56.8067368Z update-alternatives: using /usr/bin/resgen to provide /usr/bin/cli-resgen (resource-file-generator) in auto mode
+2026-12-26T16:01:56.8108507Z update-alternatives: using /usr/bin/sn to provide /usr/bin/cli-sn (strong-name-tool) in auto mode
+2026-12-26T16:01:58.6532507Z Setting up node-corepack (0.24.0-5build1) ...
+2026-12-26T16:01:58.6566284Z Setting up node-acorn (8.16.0+ds+~cs25.18.7-4) ...
+2026-12-26T16:01:58.6585672Z Setting up libnode127:amd64 (22.22.1+dfsg+~cs22.19.15-1ubuntu1) ...
+2026-12-26T16:01:58.6621228Z Setting up nodejs (22.22.1+dfsg+~cs22.19.15-1ubuntu1) ...
+2026-12-26T16:01:58.6681681Z update-alternatives: using /usr/bin/nodejs to provide /usr/bin/js (js) in auto mode
+2026-12-26T16:01:58.6706631Z Setting up node-ms (2.1.3+~cs0.7.31-3) ...
+2026-12-26T16:01:58.6726282Z Setting up node-semver (7.6.1+~7.5.8-2) ...
+2026-12-26T16:01:58.6749082Z Setting up node-debug (4.4.3+~4.1.13-1) ...
+2026-12-26T16:01:58.6770919Z Setting up node-llhttp (9.3.3~really9.3.0+~cs12.11.8-3build1) ...
+2026-12-26T16:01:58.6794494Z Setting up node-undici (7.18.2+dfsg+~cs3.2.0-1build1) ...
+2026-12-26T16:01:58.6903724Z Processing triggers for libc-bin (2.43-2ubuntu2.8) ...
+2026-12-26T16:01:58.7033332Z Processing triggers for man-db (2.13.1-1build1) ...
+2026-12-26T16:01:58.7053842Z Not building database; man-db/auto-update is not 'true'.
+2026-12-26T16:01:58.7082618Z Processing triggers for ca-certificates-java (20260311ubuntu0.26.04.2) ...
+2026-12-26T16:01:58.7455489Z done.
+2026-12-26T16:01:58.7489392Z Setting up default-jre-headless (2:1.25-77) ...
+2026-12-26T16:01:58.7510784Z Setting up openjdk-25-jdk-headless:amd64 (25.0.5.1+2-1~26.04.1) ...
+2026-12-26T16:01:58.8205040Z update-alternatives: using /usr/lib/jvm/java-25-openjdk-amd64/bin/jnativescan to provide /usr/bin/jnativescan (jnativescan) in auto mode
+2026-12-26T16:01:58.8608449Z Setting up default-jdk-headless (2:1.25-77) ...
+2026-12-26T16:01:59.5122758Z 
+2026-12-26T16:01:59.5123275Z Running kernel seems to be up-to-date.
+2026-12-26T16:01:59.5123547Z 
+2026-12-26T16:01:59.5123662Z Restarting services...
+2026-12-26T16:01:59.5213359Z 
+2026-12-26T16:01:59.5213866Z Service restarts being deferred:
+2026-12-26T16:01:59.5216728Z  systemctl restart hosted-compute-agent.service
+2026-12-26T16:01:59.5217287Z 
+2026-12-26T16:01:59.5217720Z No containers need to be restarted.
+2026-12-26T16:01:59.5218027Z 
+2026-12-26T16:01:59.5218365Z No user sessions are running outdated binaries.
+2026-12-26T16:01:59.5218769Z 
+2026-12-26T16:01:59.5219217Z No VM guests are running outdated hypervisor (qemu) binaries on this host.
+2026-12-26T16:02:04.2136684Z 
+2026-12-26T16:02:04.2137146Z added 2 packages in 3s
+2026-12-26T16:02:04.2152174Z npm notice
+2026-12-26T16:02:04.2152617Z npm notice New major version of npm available! 11.21.3 -> 12.2.3
+2026-12-26T16:02:04.2153203Z npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+2026-12-26T16:02:04.2153724Z npm notice To update run: npm install -g npm@12.2.3
+2026-12-26T16:02:04.2154081Z npm notice
+2026-12-26T16:02:05.2705773Z ##[group]Run python - <<'PY'
+2026-12-26T16:02:05.2706121Z [36;1mpython - <<'PY'[0m
+2026-12-26T16:02:05.2706389Z [36;1mfrom pqreadiness import harness[0m
+2026-12-26T16:02:05.2706729Z [36;1mfrom pqreadiness.xmodule import languages[0m
+2026-12-26T16:02:05.2707182Z [36;1massert harness.available(), "bubblewrap sandbox unavailable in CI"[0m
+2026-12-26T16:02:05.2707675Z [36;1mfor language in ("c", "c++", "go", "java", "javascript", "typescript",[0m
+2026-12-26T16:02:05.2708088Z [36;1m                 "kotlin", "rust", "csharp"):[0m
+2026-12-26T16:02:05.2708451Z [36;1m    assert languages.toolchain_available(language), ([0m
+2026-12-26T16:02:05.2708847Z [36;1m        f"toolchain for {language} is unavailable in CI")[0m
+2026-12-26T16:02:05.2709221Z [36;1mprint("sandbox:", harness.available(),[0m
+2026-12-26T16:02:05.2709578Z [36;1m      "toolchains:", {l: languages.toolchain_available(l)[0m
+2026-12-26T16:02:05.2710192Z [36;1m                      for l in ("c", "c++", "go", "java", "javascript",[0m
+2026-12-26T16:02:05.2710828Z [36;1m                                "typescript", "kotlin", "rust", "csharp")})[0m
+2026-12-26T16:02:05.2711176Z [36;1mPY[0m
+2026-12-26T16:02:05.2752407Z shell: /usr/bin/bash -e {0}
+2026-12-26T16:02:05.2752668Z env:
+2026-12-26T16:02:05.2752861Z   FAIL_ON: F
+2026-12-26T16:02:05.2753067Z   FAIL_ON_NEW: critical
+2026-12-26T16:02:05.2753307Z   EXCLUDE: examples/** tests/**
+2026-12-26T16:02:05.2753626Z   pythonLocation: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:02:05.2754067Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib/pkgconfig
+2026-12-26T16:02:05.2754515Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:02:05.2754901Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:02:05.2755283Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:02:05.2755674Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib
+2026-12-26T16:02:05.2756005Z ##[endgroup]
+2026-12-26T16:02:23.1806837Z sandbox: True toolchains: {'c': True, 'c++': True, 'go': True, 'java': True, 'javascript': True, 'typescript': True, 'kotlin': True, 'rust': True, 'csharp': True}
+2026-12-26T16:02:23.1990029Z ##[group]Run pip install --quiet -e ".[dev]"
+2026-12-26T16:02:23.1990714Z [36;1mpip install --quiet -e ".[dev]"[0m
+2026-12-26T16:02:23.1991028Z [36;1mset -o pipefail[0m
+2026-12-26T16:02:23.1991326Z [36;1mpytest -q --tb=short 2>&1 | tee /tmp/pytest.log[0m
+2026-12-26T16:02:23.2032245Z shell: /usr/bin/bash -e {0}
+2026-12-26T16:02:23.2032502Z env:
+2026-12-26T16:02:23.2032700Z   FAIL_ON: F
+2026-12-26T16:02:23.2032906Z   FAIL_ON_NEW: critical
+2026-12-26T16:02:23.2033143Z   EXCLUDE: examples/** tests/**
+2026-12-26T16:02:23.2033462Z   pythonLocation: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:02:23.2033906Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib/pkgconfig
+2026-12-26T16:02:23.2034359Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:02:23.2034751Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:02:23.2035137Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:02:23.2035572Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib
+2026-12-26T16:02:23.2035934Z   PQR_REQUIRE_TOOLCHAINS: 1
+2026-12-26T16:02:23.2036177Z   PQR_REQUIRE_BWRAP: 1
+2026-12-26T16:02:23.2036393Z ##[endgroup]
+2026-12-26T16:02:24.5432045Z   /tmp/pip-build-env-vto8lr75/overlay/lib/python3.11/site-packages/setuptools/config/_apply_pyprojecttoml.py:82: BuildBackendWarning: `project.license` as a TOML table is deprecated
+2026-12-26T16:02:24.5433824Z   !!
+2026-12-26T16:02:24.5434171Z   
+2026-12-26T16:02:24.5434600Z           ********************************************************************************
+2026-12-26T16:02:24.5436324Z           Please use a simple string containing a SPDX expression for `project.license`. You can also use `project.license-files`. (Both options available on setuptools>=77.0.0).
+2026-12-26T16:02:24.5437711Z   
+2026-12-26T16:02:24.5438283Z           By 2027-Feb-18, you need to update your project and remove deprecated calls
+2026-12-26T16:02:24.5439087Z           or your builds will no longer be supported.
+2026-12-26T16:02:24.5439622Z   
+2026-12-26T16:02:24.5440364Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:02:24.5441538Z           ********************************************************************************
+2026-12-26T16:02:24.5442079Z   
+2026-12-26T16:02:24.5442371Z   !!
+2026-12-26T16:02:24.5442710Z     corresp(dist, value, root_dir)
+2026-12-26T16:02:24.5443917Z   /tmp/pip-build-env-vto8lr75/overlay/lib/python3.11/site-packages/setuptools/config/_apply_pyprojecttoml.py:61: BuildBackendWarning: License classifiers are deprecated.
+2026-12-26T16:02:24.5445190Z   !!
+2026-12-26T16:02:24.5445502Z   
+2026-12-26T16:02:24.5446260Z           ********************************************************************************
+2026-12-26T16:02:24.5447151Z           Please consider removing the following classifiers in favor of a SPDX license expression:
+2026-12-26T16:02:24.5447909Z   
+2026-12-26T16:02:24.5448343Z           License :: Other/Proprietary License
+2026-12-26T16:02:24.5448837Z   
+2026-12-26T16:02:24.5449549Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:02:24.5450707Z           ********************************************************************************
+2026-12-26T16:02:24.5451271Z   
+2026-12-26T16:02:24.5451567Z   !!
+2026-12-26T16:02:24.5451928Z     dist._finalize_license_expression()
+2026-12-26T16:02:24.5453039Z   /tmp/pip-build-env-vto8lr75/overlay/lib/python3.11/site-packages/setuptools/dist.py:765: BuildBackendWarning: License classifiers are deprecated.
+2026-12-26T16:02:24.5453786Z   !!
+2026-12-26T16:02:24.5453961Z   
+2026-12-26T16:02:24.5454211Z           ********************************************************************************
+2026-12-26T16:02:24.5454726Z           Please consider removing the following classifiers in favor of a SPDX license expression:
+2026-12-26T16:02:24.5455296Z   
+2026-12-26T16:02:24.5455986Z           License :: Other/Proprietary License
+2026-12-26T16:02:24.5456315Z   
+2026-12-26T16:02:24.5456738Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:02:24.5457282Z           ********************************************************************************
+2026-12-26T16:02:24.5457593Z   
+2026-12-26T16:02:24.5457762Z   !!
+2026-12-26T16:02:24.5457971Z     self._finalize_license_expression()
+2026-12-26T16:02:24.7283120Z   /tmp/pip-build-env-vto8lr75/overlay/lib/python3.11/site-packages/setuptools/config/_apply_pyprojecttoml.py:82: BuildBackendWarning: `project.license` as a TOML table is deprecated
+2026-12-26T16:02:24.7283965Z   !!
+2026-12-26T16:02:24.7284184Z   
+2026-12-26T16:02:24.7284438Z           ********************************************************************************
+2026-12-26T16:02:24.7285417Z           Please use a simple string containing a SPDX expression for `project.license`. You can also use `project.license-files`. (Both options available on setuptools>=77.0.0).
+2026-12-26T16:02:24.7286150Z   
+2026-12-26T16:02:24.7286490Z           By 2027-Feb-18, you need to update your project and remove deprecated calls
+2026-12-26T16:02:24.7286935Z           or your builds will no longer be supported.
+2026-12-26T16:02:24.7287233Z   
+2026-12-26T16:02:24.7287689Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:02:24.7288260Z           ********************************************************************************
+2026-12-26T16:02:24.7288588Z   
+2026-12-26T16:02:24.7288766Z   !!
+2026-12-26T16:02:24.7289056Z     corresp(dist, value, root_dir)
+2026-12-26T16:02:24.7290015Z   /tmp/pip-build-env-vto8lr75/overlay/lib/python3.11/site-packages/setuptools/config/_apply_pyprojecttoml.py:61: BuildBackendWarning: License classifiers are deprecated.
+2026-12-26T16:02:24.7291018Z   !!
+2026-12-26T16:02:24.7291201Z   
+2026-12-26T16:02:24.7291454Z           ********************************************************************************
+2026-12-26T16:02:24.7291993Z           Please consider removing the following classifiers in favor of a SPDX license expression:
+2026-12-26T16:02:24.7292470Z   
+2026-12-26T16:02:24.7292741Z           License :: Other/Proprietary License
+2026-12-26T16:02:24.7293026Z   
+2026-12-26T16:02:24.7293446Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:02:24.7294010Z           ********************************************************************************
+2026-12-26T16:02:24.7294335Z   
+2026-12-26T16:02:24.7294510Z   !!
+2026-12-26T16:02:24.7294723Z     dist._finalize_license_expression()
+2026-12-26T16:02:24.7295710Z   /tmp/pip-build-env-vto8lr75/overlay/lib/python3.11/site-packages/setuptools/dist.py:765: BuildBackendWarning: License classifiers are deprecated.
+2026-12-26T16:02:24.7296390Z   !!
+2026-12-26T16:02:24.7296572Z   
+2026-12-26T16:02:24.7296826Z           ********************************************************************************
+2026-12-26T16:02:24.7297369Z           Please consider removing the following classifiers in favor of a SPDX license expression:
+2026-12-26T16:02:24.7297857Z   
+2026-12-26T16:02:24.7298081Z           License :: Other/Proprietary License
+2026-12-26T16:02:24.7298352Z   
+2026-12-26T16:02:24.7298756Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:02:24.7299304Z           ********************************************************************************
+2026-12-26T16:02:24.7299616Z   
+2026-12-26T16:02:24.7299798Z   !!
+2026-12-26T16:02:24.7300010Z     self._finalize_license_expression()
+2026-12-26T16:02:27.0506441Z   /tmp/pip-build-env-vto8lr75/overlay/lib/python3.11/site-packages/setuptools/config/_apply_pyprojecttoml.py:82: BuildBackendWarning: `project.license` as a TOML table is deprecated
+2026-12-26T16:02:27.0507555Z   !!
+2026-12-26T16:02:27.0507798Z   
+2026-12-26T16:02:27.0508763Z           ********************************************************************************
+2026-12-26T16:02:27.0510590Z           Please use a simple string containing a SPDX expression for `project.license`. You can also use `project.license-files`. (Both options available on setuptools>=77.0.0).
+2026-12-26T16:02:27.0512121Z   
+2026-12-26T16:02:27.0512736Z           By 2027-Feb-18, you need to update your project and remove deprecated calls
+2026-12-26T16:02:27.0513614Z           or your builds will no longer be supported.
+2026-12-26T16:02:27.0514202Z   
+2026-12-26T16:02:27.0514956Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:02:27.0515931Z           ********************************************************************************
+2026-12-26T16:02:27.0516607Z   
+2026-12-26T16:02:27.0516860Z   !!
+2026-12-26T16:02:27.0517117Z     corresp(dist, value, root_dir)
+2026-12-26T16:02:27.0518151Z   /tmp/pip-build-env-vto8lr75/overlay/lib/python3.11/site-packages/setuptools/config/_apply_pyprojecttoml.py:61: BuildBackendWarning: License classifiers are deprecated.
+2026-12-26T16:02:27.0519131Z   !!
+2026-12-26T16:02:27.0519355Z   
+2026-12-26T16:02:27.0519649Z           ********************************************************************************
+2026-12-26T16:02:27.0520335Z           Please consider removing the following classifiers in favor of a SPDX license expression:
+2026-12-26T16:02:27.0521187Z   
+2026-12-26T16:02:27.0521495Z           License :: Other/Proprietary License
+2026-12-26T16:02:27.0521849Z   
+2026-12-26T16:02:27.0522253Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:02:27.0522768Z           ********************************************************************************
+2026-12-26T16:02:27.0523087Z   
+2026-12-26T16:02:27.0523257Z   !!
+2026-12-26T16:02:27.0523460Z     dist._finalize_license_expression()
+2026-12-26T16:02:27.0524134Z   /tmp/pip-build-env-vto8lr75/overlay/lib/python3.11/site-packages/setuptools/dist.py:765: BuildBackendWarning: License classifiers are deprecated.
+2026-12-26T16:02:27.0524757Z   !!
+2026-12-26T16:02:27.0524922Z   
+2026-12-26T16:02:27.0525147Z           ********************************************************************************
+2026-12-26T16:02:27.0525646Z           Please consider removing the following classifiers in favor of a SPDX license expression:
+2026-12-26T16:02:27.0526082Z   
+2026-12-26T16:02:27.0526290Z           License :: Other/Proprietary License
+2026-12-26T16:02:27.0526554Z   
+2026-12-26T16:02:27.0526961Z           See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+2026-12-26T16:02:27.0527496Z           ********************************************************************************
+2026-12-26T16:02:27.0528021Z   
+2026-12-26T16:02:27.0528186Z   !!
+2026-12-26T16:02:27.0528388Z     self._finalize_license_expression()
+2026-12-26T16:02:27.0529078Z   /tmp/pip-build-env-vto8lr75/overlay/lib/python3.11/site-packages/setuptools/command/editable_wheel.py:354: BuildBackendWarning: Editable installation.
+2026-12-26T16:02:27.0529731Z   !!
+2026-12-26T16:02:27.0529898Z   
+2026-12-26T16:02:27.0530122Z           ********************************************************************************
+2026-12-26T16:02:27.0530930Z           Please be careful with folders in your working directory with the same
+2026-12-26T16:02:27.0531464Z           name as your package as they may take precedence during imports.
+2026-12-26T16:02:27.0531867Z           ********************************************************************************
+2026-12-26T16:02:27.0532171Z   
+2026-12-26T16:02:27.0532340Z   !!
+2026-12-26T16:02:27.0532588Z     with strategy, WheelFile(wheel_path, "w") as wheel_obj:
+2026-12-26T16:02:41.8482508Z ........................................................................ [  3%]
+2026-12-26T16:02:44.1303768Z ........................................................................ [  7%]
+2026-12-26T16:02:46.0241700Z ........................................................................ [ 11%]
+2026-12-26T16:02:49.9366514Z ........................................................................ [ 15%]
+2026-12-26T16:02:50.3094520Z ........................................................................ [ 19%]
+2026-12-26T16:03:05.0089881Z ........................................................................ [ 22%]
+2026-12-26T16:03:05.3905495Z ........................................................................ [ 26%]
+2026-12-26T16:04:46.2860640Z ..............................................F..F...................... [ 30%]
+2026-12-26T16:04:54.7456186Z ..F..................................................................... [ 34%]
+2026-12-26T16:05:28.4529738Z .........................................................F.............. [ 38%]
+2026-12-26T16:05:31.6825301Z ........................................................................ [ 41%]
+2026-12-26T16:05:31.8902871Z ........................................................................ [ 45%]
+2026-12-26T16:05:31.9727678Z ........................................................................ [ 49%]
+2026-12-26T16:05:32.0672234Z ........................................................................ [ 53%]
+2026-12-26T16:05:50.4596798Z ..........................................................F............. [ 57%]
+2026-12-26T16:05:52.4982006Z ........................................................................ [ 60%]
+2026-12-26T16:06:35.6981223Z ........................................................................ [ 64%]
+2026-12-26T16:06:45.4870712Z ........................................................................ [ 68%]
+2026-12-26T16:06:45.9527016Z ........................................................................ [ 72%]
+2026-12-26T16:07:07.5776739Z ........................................................................ [ 76%]
+2026-12-26T16:07:13.2375978Z ........................................................................ [ 79%]
+2026-12-26T16:07:13.7009056Z ........................................................................ [ 83%]
+2026-12-26T16:07:17.2425429Z ........................................................................ [ 87%]
+2026-12-26T16:07:30.5208427Z ........................................................................ [ 91%]
+2026-12-26T16:07:34.5998619Z ........................................................................ [ 95%]
+2026-12-26T16:07:43.5498951Z ........................................................................ [ 98%]
+2026-12-26T16:07:46.4977762Z .....................                                                    [100%]
+2026-12-26T16:07:46.4979713Z =================================== FAILURES ===================================
+2026-12-26T16:07:46.4981187Z __________ test_generated_probe_runs_inside_real_sandbox[javascript] ___________
+2026-12-26T16:07:46.4981970Z tests/test_languages.py:236: in test_generated_probe_runs_inside_real_sandbox
+2026-12-26T16:07:46.4982650Z     assert run.outcome == "ok", run.error or run.stderr
+2026-12-26T16:07:46.4983228Z E   AssertionError: 14: 0x7f70de _start [node]
+2026-12-26T16:07:46.4983623Z E   assert 'error' == 'ok'
+2026-12-26T16:07:46.4983876Z E     
+2026-12-26T16:07:46.4984084Z E     - ok
+2026-12-26T16:07:46.4984294Z E     + error
+2026-12-26T16:07:46.4984653Z __________ test_generated_probe_runs_inside_real_sandbox[typescript] ___________
+2026-12-26T16:07:46.4985238Z tests/test_languages.py:236: in test_generated_probe_runs_inside_real_sandbox
+2026-12-26T16:07:46.4985727Z     assert run.outcome == "ok", run.error or run.stderr
+2026-12-26T16:07:46.4986103Z E   AssertionError: 14: 0x7f70de _start [node]
+2026-12-26T16:07:46.4986430Z E   assert 'error' == 'ok'
+2026-12-26T16:07:46.4986685Z E     
+2026-12-26T16:07:46.4986890Z E     - ok
+2026-12-26T16:07:46.4987099Z E     + error
+2026-12-26T16:07:46.4987571Z ____ test_changing_value_is_not_reproduced_inside_real_sandbox[javascript] _____
+2026-12-26T16:07:46.4988624Z tests/test_languages.py:580: in test_changing_value_is_not_reproduced_inside_real_sandbox
+2026-12-26T16:07:46.4989160Z     assert run.outcome == "ok", run.error or run.stderr
+2026-12-26T16:07:46.4989517Z E   AssertionError: 14: 0x7f70de _start [node]
+2026-12-26T16:07:46.4989830Z E   assert 'error' == 'ok'
+2026-12-26T16:07:46.4990053Z E     
+2026-12-26T16:07:46.4990241Z E     - ok
+2026-12-26T16:07:46.4990632Z E     + error
+2026-12-26T16:07:46.4990974Z _______ test_typescript_and_kotlin_timeout_is_not_confirmed[typescript] ________
+2026-12-26T16:07:46.4991510Z tests/test_languages.py:1374: in test_typescript_and_kotlin_timeout_is_not_confirmed
+2026-12-26T16:07:46.4991948Z     assert run.timed_out is True
+2026-12-26T16:07:46.4992222Z E   AssertionError: assert False is True
+2026-12-26T16:07:46.4993224Z E    +  where False = Run(ok=False, timed_out=False, exit_code=133, stdout='', stderr='\n\n#\n# Fatal process out of memory: Failed to reser...05:14.500729Z', finished_at='2026-12-26T16:05:14.814333Z', result_sha256='', observations_integrity='untrusted-worker').timed_out
+2026-12-26T16:07:46.4994310Z _______________ test_real_bwrap_existing_generated_run_commands ________________
+2026-12-26T16:07:46.4994817Z tests/test_p1c_real_bwrap.py:944: in test_real_bwrap_existing_generated_run_commands
+2026-12-26T16:07:46.4995207Z     run_case(
+2026-12-26T16:07:46.4995427Z tests/test_p1c_real_bwrap.py:919: in run_case
+2026-12-26T16:07:46.4995728Z     payload = _expect_payload(run)
+2026-12-26T16:07:46.4995982Z               ^^^^^^^^^^^^^^^^^^^^
+2026-12-26T16:07:46.4996266Z tests/test_p1c_real_bwrap.py:94: in _expect_payload
+2026-12-26T16:07:46.4996652Z     assert run.exit_code == 0, (run.exit_code, run.error, run.stderr)
+2026-12-26T16:07:46.4997062Z E   AssertionError: (1, 'program exited with code 1', '')
+2026-12-26T16:07:46.4997380Z E   assert 1 == 0
+2026-12-26T16:07:46.4998269Z E    +  where 1 = Run(ok=False, timed_out=False, exit_code=1, stdout='#\n# There is insufficient memory for the Java Runtime Environment...05:47.626006Z', finished_at='2026-12-26T16:05:47.707780Z', result_sha256='', observations_integrity='untrusted-worker').exit_code
+2026-12-26T16:07:46.4999284Z =========================== short test summary info ============================
+2026-12-26T16:07:46.4999998Z FAILED tests/test_languages.py::test_generated_probe_runs_inside_real_sandbox[javascript] - AssertionError: 14: 0x7f70de _start [node]
+2026-12-26T16:07:46.5000766Z assert 'error' == 'ok'
+2026-12-26T16:07:46.5000985Z   
+2026-12-26T16:07:46.5001158Z   - ok
+2026-12-26T16:07:46.5001342Z   + error
+2026-12-26T16:07:46.5001840Z FAILED tests/test_languages.py::test_generated_probe_runs_inside_real_sandbox[typescript] - AssertionError: 14: 0x7f70de _start [node]
+2026-12-26T16:07:46.5002412Z assert 'error' == 'ok'
+2026-12-26T16:07:46.5002777Z   
+2026-12-26T16:07:46.5002951Z   - ok
+2026-12-26T16:07:46.5003150Z   + error
+2026-12-26T16:07:46.5003688Z FAILED tests/test_languages.py::test_changing_value_is_not_reproduced_inside_real_sandbox[javascript] - AssertionError: 14: 0x7f70de _start [node]
+2026-12-26T16:07:46.5004305Z assert 'error' == 'ok'
+2026-12-26T16:07:46.5004515Z   
+2026-12-26T16:07:46.5004686Z   - ok
+2026-12-26T16:07:46.5004862Z   + error
+2026-12-26T16:07:46.5005358Z FAILED tests/test_languages.py::test_typescript_and_kotlin_timeout_is_not_confirmed[typescript] - AssertionError: assert False is True
+2026-12-26T16:07:46.5006597Z  +  where False = Run(ok=False, timed_out=False, exit_code=133, stdout='', stderr='\n\n#\n# Fatal process out of memory: Failed to reser...05:14.500729Z', finished_at='2026-12-26T16:05:14.814333Z', result_sha256='', observations_integrity='untrusted-worker').timed_out
+2026-12-26T16:07:46.5007852Z FAILED tests/test_p1c_real_bwrap.py::test_real_bwrap_existing_generated_run_commands - AssertionError: (1, 'program exited with code 1', '')
+2026-12-26T16:07:46.5008449Z assert 1 == 0
+2026-12-26T16:07:46.5009441Z  +  where 1 = Run(ok=False, timed_out=False, exit_code=1, stdout='#\n# There is insufficient memory for the Java Runtime Environment...05:47.626006Z', finished_at='2026-12-26T16:05:47.707780Z', result_sha256='', observations_integrity='untrusted-worker').exit_code
+2026-12-26T16:07:46.5010554Z 5 failed, 1888 passed in 309.77s (0:05:09)
+2026-12-26T16:07:50.4558282Z ##[error]Process completed with exit code 1.
+2026-12-26T16:07:50.4613145Z ##[group]Run python - <<'PY'
+2026-12-26T16:07:50.4613500Z [36;1mpython - <<'PY'[0m
+2026-12-26T16:07:50.4613766Z [36;1mfrom pathlib import Path[0m
+2026-12-26T16:07:50.4614058Z [36;1mlog = Path("/tmp/pytest.log")[0m
+2026-12-26T16:07:50.4614472Z [36;1mtext = log.read_text(errors="replace") if log.exists() else "no pytest log"[0m
+2026-12-26T16:07:50.4614909Z [36;1mall_lines = text.splitlines()[0m
+2026-12-26T16:07:50.4615173Z [36;1m[0m
+2026-12-26T16:07:50.4615391Z [36;1mdef emit(title, body):[0m
+2026-12-26T16:07:50.4615779Z [36;1m    safe = body[-12000:].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")[0m
+2026-12-26T16:07:50.4616219Z [36;1m    print(f"::error title={title}::{safe}")[0m
+2026-12-26T16:07:50.4616513Z [36;1m[0m
+2026-12-26T16:07:50.4616850Z [36;1mfailed = [line for line in all_lines if line.startswith(("FAILED ", "ERROR "))][0m
+2026-12-26T16:07:50.4617421Z [36;1memit("pytest failures", "\n".join(failed[:80]) or "no FAILED lines found")[0m
+2026-12-26T16:07:50.4617809Z [36;1m[0m
+2026-12-26T16:07:50.4618065Z [36;1mstart = next((i for i, line in enumerate(all_lines)[0m
+2026-12-26T16:07:50.4618470Z [36;1m              if line.startswith(("_____", "===== FAILURES"))), None)[0m
+2026-12-26T16:07:50.4618825Z [36;1mif start is not None:[0m
+2026-12-26T16:07:50.4619142Z [36;1m    end = next((i for i in range(start + 1, len(all_lines))[0m
+2026-12-26T16:07:50.4619607Z [36;1m                if all_lines[i].startswith("_____") or all_lines[i].startswith("===== ")),[0m
+2026-12-26T16:07:50.4620032Z [36;1m               len(all_lines))[0m
+2026-12-26T16:07:50.4620628Z [36;1m    emit("first pytest failure", "\n".join(all_lines[start:end]))[0m
+2026-12-26T16:07:50.4621040Z [36;1mPY[0m
+2026-12-26T16:07:50.4661936Z shell: /usr/bin/bash -e {0}
+2026-12-26T16:07:50.4662191Z env:
+2026-12-26T16:07:50.4662376Z   FAIL_ON: F
+2026-12-26T16:07:50.4662579Z   FAIL_ON_NEW: critical
+2026-12-26T16:07:50.4662958Z   EXCLUDE: examples/** tests/**
+2026-12-26T16:07:50.4663381Z   pythonLocation: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:07:50.4663915Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib/pkgconfig
+2026-12-26T16:07:50.4664546Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:07:50.4665062Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:07:50.4665567Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:07:50.4666062Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib
+2026-12-26T16:07:50.4666668Z ##[endgroup]
+2026-12-26T16:07:50.4969984Z ##[error]FAILED tests/test_languages.py::test_generated_probe_runs_inside_real_sandbox[javascript] - AssertionError: 14: 0x7f70de _start [node]
+FAILED tests/test_languages.py::test_generated_probe_runs_inside_real_sandbox[typescript] - AssertionError: 14: 0x7f70de _start [node]
+FAILED tests/test_languages.py::test_changing_value_is_not_reproduced_inside_real_sandbox[javascript] - AssertionError: 14: 0x7f70de _start [node]
+FAILED tests/test_languages.py::test_typescript_and_kotlin_timeout_is_not_confirmed[typescript] - AssertionError: assert False is True
+FAILED tests/test_p1c_real_bwrap.py::test_real_bwrap_existing_generated_run_commands - AssertionError: (1, 'program exited with code 1', '')
+2026-12-26T16:07:50.4975795Z ##[error]__________ test_generated_probe_runs_inside_real_sandbox[javascript] ___________
+tests/test_languages.py:236: in test_generated_probe_runs_inside_real_sandbox
+    assert run.outcome == "ok", run.error or run.stderr
+E   AssertionError: 14: 0x7f70de _start [node]
+E   assert 'error' == 'ok'
+E     
+E     - ok
+E     + error
+2026-12-26T16:07:50.5598484Z ##[group]Run test -s pq-out/summary.json
+2026-12-26T16:07:50.5598863Z [36;1mtest -s pq-out/summary.json[0m
+2026-12-26T16:07:50.5599161Z [36;1mcat pq-out/summary.json[0m
+2026-12-26T16:07:50.5641077Z shell: /usr/bin/bash -e {0}
+2026-12-26T16:07:50.5641342Z env:
+2026-12-26T16:07:50.5641532Z   FAIL_ON: F
+2026-12-26T16:07:50.5641742Z   FAIL_ON_NEW: critical
+2026-12-26T16:07:50.5641983Z   EXCLUDE: examples/** tests/**
+2026-12-26T16:07:50.5642315Z   pythonLocation: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:07:50.5642770Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib/pkgconfig
+2026-12-26T16:07:50.5643220Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:07:50.5643604Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:07:50.5643985Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:07:50.5644384Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib
+2026-12-26T16:07:50.5644740Z ##[endgroup]
+2026-12-26T16:07:50.5708902Z ##[error]Process completed with exit code 1.
+2026-12-26T16:07:50.6889200Z ##[group]Run actions/upload-artifact@v4
+2026-12-26T16:07:50.6889542Z with:
+2026-12-26T16:07:50.6889759Z   name: pqreadiness-report
+2026-12-26T16:07:50.6890006Z   path: pq-out/
+2026-12-26T16:07:50.6890226Z   if-no-files-found: ignore
+2026-12-26T16:07:50.6890707Z   compression-level: 6
+2026-12-26T16:07:50.6890940Z   overwrite: false
+2026-12-26T16:07:50.6891165Z   include-hidden-files: false
+2026-12-26T16:07:50.6891411Z env:
+2026-12-26T16:07:50.6891594Z   FAIL_ON: F
+2026-12-26T16:07:50.6891795Z   FAIL_ON_NEW: critical
+2026-12-26T16:07:50.6892026Z   EXCLUDE: examples/** tests/**
+2026-12-26T16:07:50.6892354Z   pythonLocation: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:07:50.6892792Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib/pkgconfig
+2026-12-26T16:07:50.6893244Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:07:50.6893632Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:07:50.6894048Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-26T16:07:50.6894445Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib
+2026-12-26T16:07:50.6894777Z ##[endgroup]
+2026-12-26T16:07:50.8647452Z (node:17196) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T16:07:50.8648771Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T16:07:50.8665478Z No files were found with the provided path: pq-out/. No artifacts will be uploaded.
+2026-12-26T16:07:50.8922673Z Post job cleanup.
+2026-12-26T16:07:50.9936254Z [command]/usr/bin/git version
+2026-12-26T16:07:50.9986499Z git version 2.56.1
+2026-12-26T16:07:51.0030006Z Temporarily overriding HOME='/home/runner/work/_temp/c9fb18ce-2cd4-4568-9a22-6cffd1ea6cf0' before making global git config changes
+2026-12-26T16:07:51.0032044Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T16:07:51.0036265Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/pqreadiness/pqreadiness
+2026-12-26T16:07:51.0083375Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T16:07:51.0122466Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T16:07:51.0458679Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T16:07:51.0499374Z http.https://github.com/.extraheader
+2026-12-26T16:07:51.0514106Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-26T16:07:51.0558890Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T16:07:51.0886525Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T16:07:51.0934362Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T16:07:51.1381969Z Cleaning up orphan processes
+2026-12-26T16:07:51.1885569Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

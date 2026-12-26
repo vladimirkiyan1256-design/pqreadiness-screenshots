@@ -1,0 +1,974 @@
+diff --git a/pqreadiness/harness.py b/pqreadiness/harness.py
+index 873fbde..4aa2092 100644
+--- a/pqreadiness/harness.py
++++ b/pqreadiness/harness.py
+@@ -636,7 +636,8 @@ def _collect_process(command: list[str], *, cwd: str, timeout: float,
+ 
+ 
+ def _parse_payload(raw: bytes) -> tuple[dict | None, str]:
+-    """Strict single-frame payload parser; worker output is untrusted data."""
++    """Strict single-frame payload parser; the enclosed payload is untrusted
++    data, including when the supervisor relays a worker frame."""
+     if len(raw) > MAX_PAYLOAD_BYTES:
+         return None, f"probe payload exceeds {MAX_PAYLOAD_BYTES} bytes"
+     try:
+diff --git a/pqreadiness/verification/evidence.py b/pqreadiness/verification/evidence.py
+index 0b7d49e..123fe6e 100644
+--- a/pqreadiness/verification/evidence.py
++++ b/pqreadiness/verification/evidence.py
+@@ -16,14 +16,33 @@ Payload written by a probe (``outcome`` is the probe's, not the engine's)::
+       "target": {"function": "seal"},
+       "calls": [
+         {"inputs": {"call": 0}, "observations": {"iv": "<value>"}},
+-        {"inputs": {"call": 1}, "observations": {"iv": "<value>"}}
++        {"inputs": {"call": 1}, "observations": {"iv": "<value>"}},
++        {"inputs": {"call": 2}, "observations": {},
++         "observation_errors": {"iv": "unhashable"}}
+       ]
+     }
+ 
++Observation failures are typed: a call may carry an optional
++``observation_errors`` map from observation name to an allowlisted error code
++(``unhashable`` for a failed digest, ``duplicate-observation`` when a probe
++observed the same name more than once in one call).  Error names must be
++mandatory observation names for the payload's property (the fixed names in
++``PROPERTIES``, or the declared variable for ``nonce-uniqueness``); an error for
++an unknown name, for a name known to another property but non-mandatory here,
++or for a duplicate of a value is rejected.  The error name must not also appear
++in ``observations``, and an error code outside the allowlist or a malformed
++entry rejects the payload.  An error on a mandatory observation makes the
++verdict ``insufficient`` (inconclusive); a forged error status can only
++downgrade a result, never promote it to ``violation`` or ``holds``.  The
++literal string ``unhashable`` is reserved and is rejected if it appears as an
++observation value.
++
+ ``assess`` returns a verdict: ``violation`` (observations show the property is
+ violated), ``holds`` (observations show it holds for the observed calls) or
+-``insufficient`` (missing, incomplete or malformed observations, or an unknown
+-property).  Only an engine-validated ``violation`` can become ``reproduced``.
++``insufficient`` (missing, incomplete or malformed observations, an
++``observation_errors`` entry for a mandatory observation, a reserved
++observation value, or an unknown property).  Only an engine-validated
++``violation`` can become ``reproduced``.
+ """
+ from __future__ import annotations
+ 
+@@ -43,6 +62,12 @@ MAX_CALLS = 64
+ MAX_NAME = 64
+ MAX_VALUE = 4096
+ MAX_INPUT = 2048
++# Error code in a call's ``observation_errors`` map when a digest could not be
++# computed.  It is an observation failure, never an observed value; the same
++# string is reserved and rejected inside ``observations``.
++UNHASHABLE = "unhashable"
++DUPLICATE_OBSERVATION = "duplicate-observation"
++OBSERVATION_ERROR_CODES = frozenset({UNHASHABLE, DUPLICATE_OBSERVATION})
+ 
+ _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\-]{0,63}$")
+ 
+@@ -61,6 +86,9 @@ PROPERTIES: dict[str, tuple[str, tuple[str, ...], bool]] = {
+     "signature-verification": ("expected-decision", ("expected", "accepted"), False),
+ }
+ 
++KNOWN_OBSERVATION_NAMES = frozenset(
++    name for _, required, _ in PROPERTIES.values() for name in required)
++
+ VERDICT_OUTCOME = {
+     "violation": "reproduced",
+     "holds": "not-reproduced",
+@@ -151,11 +179,56 @@ def _normalize_calls(raw_calls: Any) -> tuple[list[dict[str, Any]] | None, str]:
+             if scalar is None:
+                 return None, (f"значение наблюдения {name!r} в вызове {index} "
+                               "должно быть строкой или числом")
++            if scalar == UNHASHABLE:
++                return None, (f"значение наблюдения {name!r} в вызове {index} равно "
++                              f"зарезервированному маркеру {UNHASHABLE!r}; ошибка наблюдения "
++                              "передаётся в поле observation_errors")
+             observations[name] = scalar
+-        calls.append({"inputs": inputs_canonical, "observations": observations})
++        errors: dict[str, str] = {}
++        errors_raw = raw.get("observation_errors", {})
++        if not isinstance(errors_raw, Mapping):
++            return None, f"поле observation_errors вызова {index} должно быть объектом"
++        for name, status in errors_raw.items():
++            if not isinstance(name, str) or not _NAME.match(name):
++                return None, (f"недопустимое имя наблюдения в observation_errors "
++                              f"вызова {index}: {name!r}")
++            if not isinstance(status, str) or status not in OBSERVATION_ERROR_CODES:
++                return None, (f"недопустимый статус ошибки наблюдения {name!r} в вызове "
++                              f"{index}: {status!r}")
++            if name in observations:
++                return None, (f"наблюдение {name!r} в вызове {index} одновременно имеет "
++                              "значение и ошибку наблюдения")
++            errors[name] = status
++        calls.append({"inputs": inputs_canonical, "observations": observations,
++                      "observation_errors": errors})
+     return calls, ""
+ 
+ 
++def _error_name_problem(calls: list[dict[str, Any]], allowed: list[str]) -> str:
++    allowed_names = set(allowed)
++    for index, call in enumerate(calls):
++        for name in call["observation_errors"]:
++            if name in allowed_names:
++                continue
++            if name in KNOWN_OBSERVATION_NAMES:
++                return (f"ошибка наблюдения {name!r} в вызове {index} задана для "
++                        "известного, но необязательного для этого свойства имени; "
++                        "допустимы только обязательные наблюдения")
++            return (f"ошибка наблюдения для неизвестного имени {name!r} "
++                    f"в вызове {index}")
++    return ""
++
++
++def _unobserved_error(calls: list[dict[str, Any]], names: list[str]) -> str:
++    for index, call in enumerate(calls):
++        for name in names:
++            status = call["observation_errors"].get(name)
++            if status is not None:
++                return (f"наблюдение {name!r} в вызове {index} не получено: "
++                        f"probe сообщил ошибку {status!r}")
++    return ""
++
++
+ def _distinct_across_calls(calls: list[dict[str, Any]], variable: str) -> tuple[str, str]:
+     if len(calls) < 2:
+         return "insufficient", "для проверки постоянства нужно не менее двух вызовов"
+@@ -276,11 +349,19 @@ def assess(payload: Any) -> dict[str, Any]:
+     calls, problem = _normalize_calls(payload.get("calls"))
+     if calls is None:
+         return _verdict("insufficient", problem, property_id=property_id, claims=claims)
+-    evaluator = _EVALUATORS[requirement]
+-    if requirement in ("distinct-across-calls", "distinct-across-inputs"):
+-        verdict, detail = evaluator(calls, variables[0])
++    bad_error_name = _error_name_problem(calls, variables)
++    if bad_error_name:
++        return _verdict("insufficient", bad_error_name,
++                        property_id=property_id, claims=claims)
++    unobserved = _unobserved_error(calls, variables)
++    if unobserved:
++        verdict, detail = "insufficient", unobserved
+     else:
+-        verdict, detail = evaluator(calls)
++        evaluator = _EVALUATORS[requirement]
++        if requirement in ("distinct-across-calls", "distinct-across-inputs"):
++            verdict, detail = evaluator(calls, variables[0])
++        else:
++            verdict, detail = evaluator(calls)
+     if claims and verdict != "violation":
+         detail = (detail + "; заявленные probe поля (" + ", ".join(claims) +
+                   ") не подтверждены наблюдениями")
+diff --git a/pqreadiness/xmodule/languages.py b/pqreadiness/xmodule/languages.py
+index 1dacdec..14b7319 100644
+--- a/pqreadiness/xmodule/languages.py
++++ b/pqreadiness/xmodule/languages.py
+@@ -11,12 +11,27 @@ Observation digests are SHA-256 (64 hex chars) over a domain-separated language
+ value representation (Go ``%#v``, Java ``String.valueOf``/``Arrays``, Kotlin
+ ``toString``/``java.util.Arrays``, C# ``Convert.ToString`` with recursive
+ arrays, JS ``JSON.stringify`` with ``String`` fallback, Rust ``{:?}``, raw bytes
+-for C/C++). Java and Kotlin emit the literal ``unhashable`` when a catchable
+-digest operation fails; C/C++ also when hashing or buffer allocation fails.  Property
++for C/C++). Java and Kotlin record each observation name in a per-call set,
++cleared in ``reset()``, before rendering or hashing its value: a repeated name,
++including one whose first render threw, is omitted from observations and
++recorded in the call's ``observation_errors`` map as ``duplicate-observation``.
++A render failure or changed value cannot hide the duplicate or cause a later
++value to be accepted as the observation.  A catchable digest-operation failure
++is reported there as ``unhashable`` (never as an observation value); C/C++
++also do when hashing or
++buffer allocation fails.  Render/``toString`` failures are not typed observation
++errors.
++``unhashable`` is an observation failure, not an observed value: ``evidence.assess``
++rejects it as an observation value and treats an ``observation_errors`` entry for
++a mandatory observation as ``insufficient`` (inconclusive), never as a violation
++or a held property.  Property
+ probes emit typed observations under protocol ``pqreadiness-probe/2`` with inputs,
+ target, property and per-call observations; the verification engine evaluates the
+ property and derives ``reproduced``/``not-reproduced`` from them, so the probe's own
+-outcome text is never trusted.  Digest collisions are computationally infeasible
++outcome text is never trusted.  Worker observations are untrusted testimony: the
++probe-level verdict is exposed only as the advisory ``observations_verdict``, and
++the record outcome stays ``inconclusive`` unless a trusted oracle verifies the
++provenance.  Digest collisions are computationally infeasible
+ under normal assumptions about SHA-256; the digest avoids including raw observed
+ values in reports, but it does not guarantee that low-entropy values cannot be inferred.
+ 
+@@ -627,6 +642,9 @@ public class __PqrProbe {
+     public static final String TARGET_NAME = __PQR_TARGET_NAME__;
+     public static final List<String[]> current = new ArrayList<>();
+     public static final List<List<String[]>> calls = new ArrayList<>();
++    public static final List<String> duplicates = new ArrayList<>();
++    public static final Set<String> seenNames = new LinkedHashSet<>();
++    public static final List<List<String>> callDuplicates = new ArrayList<>();
+     public static boolean started = false;
+     public static boolean reached = false;
+     public static String error = "";
+@@ -660,16 +678,22 @@ public class __PqrProbe {
+ 
+     public static void observe(String name, Object value) {
+         reached = true;
+-        String[] pair = new String[]{name, sha256(render(value))};
+-        for (String[] item : current) {
+-            if (item[0].equals(pair[0]) && item[1].equals(pair[1])) return;
++        if (!seenNames.add(name)) {
++            if (!duplicates.contains(name)) duplicates.add(name);
++            return;
+         }
+-        current.add(pair);
++        String digest = sha256(render(value));
++        current.add(new String[]{name, digest});
+     }
+ 
+     public static void reset() {
+-        if (started) calls.add(new ArrayList<>(current));
++        if (started) {
++            calls.add(new ArrayList<>(current));
++            callDuplicates.add(new ArrayList<>(duplicates));
++        }
+         current.clear();
++        duplicates.clear();
++        seenNames.clear();
+         started = true;
+     }
+ 
+@@ -686,7 +710,11 @@ public class __PqrProbe {
+     }
+ 
+     public static void write() {
+-        if (started) { calls.add(new ArrayList<>(current)); started = false; }
++        if (started) {
++            calls.add(new ArrayList<>(current));
++            callDuplicates.add(new ArrayList<>(duplicates));
++            started = false;
++        }
+         String outcome = "ok", detail = "";
+         if (!reached && !error.isEmpty()) { outcome = "error"; detail = error; }
+         else if (!reached) { outcome = "not-reached"; }
+@@ -707,14 +735,32 @@ public class __PqrProbe {
+         for (int i = 0; i < calls.size(); i++) {
+             if (i > 0) json.append(',');
+             json.append("{\\"inputs\\":{\\"call\\":").append(i).append("},\\"observations\\":{");
++            Set<String> dup = i < callDuplicates.size()
++                ? new LinkedHashSet<>(callDuplicates.get(i)) : new LinkedHashSet<>();
+             Map<String, String> seen = new LinkedHashMap<>();
+             for (String[] pair : calls.get(i)) seen.putIfAbsent(pair[0], pair[1]);
+             int j = 0;
+             for (Map.Entry<String, String> item : seen.entrySet()) {
++                if (dup.contains(item.getKey())) continue;
++                if (item.getValue().equals("unhashable")) continue;
+                 if (j++ > 0) json.append(',');
+                 json.append("\\"").append(escape(item.getKey())).append("\\":\\"")
+                     .append(escape(item.getValue())).append("\\"");
+             }
++            json.append("},\\"observation_errors\\":{");
++            int k = 0;
++            for (String name : dup) {
++                if (k++ > 0) json.append(',');
++                json.append("\\"").append(escape(name))
++                    .append("\\":\\"duplicate-observation\\"");
++            }
++            for (Map.Entry<String, String> item : seen.entrySet()) {
++                if (dup.contains(item.getKey())) continue;
++                if (!item.getValue().equals("unhashable")) continue;
++                if (k++ > 0) json.append(',');
++                json.append("\\"").append(escape(item.getKey()))
++                    .append("\\":\\"unhashable\\"");
++            }
+             json.append("}}");
+         }
+         json.append("]}");
+@@ -1031,6 +1077,9 @@ import java.lang.reflect.*
+ object __PqrProbe {
+     val current = ArrayList<Array<String>>()
+     val calls = ArrayList<ArrayList<Array<String>>>()
++    val duplicates = ArrayList<String>()
++    val seenNames = LinkedHashSet<String>()
++    val callDuplicates = ArrayList<ArrayList<String>>()
+     var started = false
+     var reached = false
+     var error = ""
+@@ -1063,16 +1112,22 @@ object __PqrProbe {
+ 
+     fun observe(name: String, value: Any?) {
+         reached = true
+-        val pair = arrayOf(name, sha256(render(value)))
+-        for (item in current) {
+-            if (item[0] == pair[0] && item[1] == pair[1]) return
++        if (!seenNames.add(name)) {
++            if (name !in duplicates) duplicates.add(name)
++            return
+         }
+-        current.add(pair)
++        val digest = sha256(render(value))
++        current.add(arrayOf(name, digest))
+     }
+ 
+     fun reset() {
+-        if (started) calls.add(ArrayList(current))
++        if (started) {
++            calls.add(ArrayList(current))
++            callDuplicates.add(ArrayList(duplicates))
++        }
+         current.clear()
++        duplicates.clear()
++        seenNames.clear()
+         started = true
+     }
+ 
+@@ -1091,7 +1146,11 @@ object __PqrProbe {
+     }
+ 
+     fun write() {
+-        if (started) { calls.add(ArrayList(current)); started = false }
++        if (started) {
++            calls.add(ArrayList(current))
++            callDuplicates.add(ArrayList(duplicates))
++            started = false
++        }
+         var outcome = "ok"
+         var detail = ""
+         if (!reached && error.isNotEmpty()) { outcome = "error"; detail = error }
+@@ -1111,11 +1170,30 @@ object __PqrProbe {
+                 if (i > 0) json.append(',')
+                 json.append("{\"inputs\":{\"call\":").append(i).append("},\"observations\":{")
+                 val call = calls[i]
++                val dup = if (i < callDuplicates.size) callDuplicates[i] else ArrayList<String>()
++                var firstObs = true
+                 for (j in call.indices) {
+-                    if (j > 0) json.append(',')
++                    if (call[j][0] in dup) continue
++                    if (call[j][1] == "unhashable") continue
++                    if (!firstObs) json.append(',')
++                    firstObs = false
+                     json.append("\"").append(escape(call[j][0]))
+                         .append("\":\"").append(escape(call[j][1])).append("\"")
+                 }
++                json.append("},\"observation_errors\":{")
++                var firstErr = true
++                for (name in dup) {
++                    if (!firstErr) json.append(',')
++                    firstErr = false
++                    json.append("\"").append(escape(name)).append("\":\"duplicate-observation\"")
++                }
++                for (j in call.indices) {
++                    if (call[j][0] in dup) continue
++                    if (call[j][1] != "unhashable") continue
++                    if (!firstErr) json.append(',')
++                    firstErr = false
++                    json.append("\"").append(escape(call[j][0])).append("\":\"unhashable\"")
++                }
+                 json.append("}}")
+             }
+             json.append("]}")
+@@ -1549,10 +1627,14 @@ static int __pqr_call_count = 0;
+ static int __pqr_call_len[__PQR_MAX_CALLS];
+ static char __pqr_call_digest[__PQR_MAX_CALLS][__PQR_MAX_PAIRS][65];
+ static char __pqr_call_name[__PQR_MAX_CALLS][__PQR_MAX_PAIRS][__PQR_NAME_LEN];
++static int __pqr_call_dup_len[__PQR_MAX_CALLS];
++static char __pqr_call_dup_name[__PQR_MAX_CALLS][__PQR_MAX_PAIRS][__PQR_NAME_LEN];
+ 
+ static int __pqr_current_len = 0;
+ static char __pqr_current_digest[__PQR_MAX_PAIRS][65];
+ static char __pqr_current_name[__PQR_MAX_PAIRS][__PQR_NAME_LEN];
++static int __pqr_current_dup_len = 0;
++static char __pqr_current_dup_name[__PQR_MAX_PAIRS][__PQR_NAME_LEN];
+ 
+ static void __pqr_sha_block(const unsigned char *p, unsigned int *h) {
+     static const unsigned int k[64] = {
+@@ -1632,8 +1714,21 @@ static void __pqr_observe(const char *name, const void *value, unsigned long lon
+         free(buf);
+     }
+     for (int i = 0; i < __pqr_current_len; i++) {
+-        if (strncmp(__pqr_current_name[i], name, __PQR_NAME_LEN - 1) == 0
+-                && strcmp(__pqr_current_digest[i], digest) == 0) return;
++        if (strncmp(__pqr_current_name[i], name, __PQR_NAME_LEN - 1) == 0) {
++            int known = 0;
++            for (int k = 0; k < __pqr_current_dup_len; k++) {
++                if (strncmp(__pqr_current_dup_name[k], name, __PQR_NAME_LEN - 1) == 0) {
++                    known = 1;
++                    break;
++                }
++            }
++            if (!known && __pqr_current_dup_len < __PQR_MAX_PAIRS) {
++                snprintf(__pqr_current_dup_name[__pqr_current_dup_len], __PQR_NAME_LEN,
++                         "%s", name);
++                __pqr_current_dup_len++;
++            }
++            return;
++        }
+     }
+     if (__pqr_current_len < __PQR_MAX_PAIRS) {
+         snprintf(__pqr_current_name[__pqr_current_len], __PQR_NAME_LEN, "%s", name);
+@@ -1642,6 +1737,13 @@ static void __pqr_observe(const char *name, const void *value, unsigned long lon
+     }
+ }
+ 
++static int __pqr_call_duplicate(int call, const char *name) {
++    for (int d = 0; d < __pqr_call_dup_len[call]; d++) {
++        if (strncmp(__pqr_call_dup_name[call][d], name, __PQR_NAME_LEN - 1) == 0) return 1;
++    }
++    return 0;
++}
++
+ static void __pqr_mark_inconclusive(const char *name, const char *reason) {
+     __pqr_reached = 1;
+     if (!__pqr_inconclusive[0]) {
+@@ -1690,11 +1792,27 @@ static void __pqr_finish(void) {
+         for (int i = 0; i < __pqr_call_count; i++) {
+             if (i) fputc(',', file);
+             fprintf(file, "{\\"inputs\\":{\\"call\\":%d},\\"observations\\":{", i);
++            int obs = 0;
+             for (int j = 0; j < __pqr_call_len[i]; j++) {
+-                if (j) fputc(',', file);
++                if (__pqr_call_duplicate(i, __pqr_call_name[i][j])) continue;
++                if (strcmp(__pqr_call_digest[i][j], "unhashable") == 0) continue;
++                if (obs++) fputc(',', file);
+                 fprintf(file, "\\"%s\\":\\"%s\\"",
+                         __pqr_call_name[i][j], __pqr_call_digest[i][j]);
+             }
++            fputs("},\\"observation_errors\\":{", file);
++            int err = 0;
++            for (int d = 0; d < __pqr_call_dup_len[i]; d++) {
++                if (err++) fputc(',', file);
++                fprintf(file, "\\"%s\\":\\"duplicate-observation\\"",
++                        __pqr_call_dup_name[i][d]);
++            }
++            for (int j = 0; j < __pqr_call_len[i]; j++) {
++                if (__pqr_call_duplicate(i, __pqr_call_name[i][j])) continue;
++                if (strcmp(__pqr_call_digest[i][j], "unhashable") != 0) continue;
++                if (err++) fputc(',', file);
++                fprintf(file, "\\"%s\\":\\"unhashable\\"", __pqr_call_name[i][j]);
++            }
+             fputs("}}", file);
+         }
+         fputs("]}\\n", file);
+@@ -1727,15 +1845,22 @@ int main(void) {
+     fcntl(3, F_SETFD, FD_CLOEXEC);
+     for (int i = 0; i < CALL_COUNT; i++) {
+         __pqr_current_len = 0;
++        __pqr_current_dup_len = 0;
+         CALL_LINE;
+         if (__pqr_call_count < __PQR_MAX_CALLS) {
+             int n = __pqr_current_len;
++            int dn = __pqr_current_dup_len;
+             __pqr_call_len[__pqr_call_count] = n;
++            __pqr_call_dup_len[__pqr_call_count] = dn;
+             for (int j = 0; j < n; j++) {
+                 memcpy(__pqr_call_digest[__pqr_call_count][j], __pqr_current_digest[j], 65);
+                 memcpy(__pqr_call_name[__pqr_call_count][j], __pqr_current_name[j],
+                        __PQR_NAME_LEN);
+             }
++            for (int j = 0; j < dn; j++) {
++                memcpy(__pqr_call_dup_name[__pqr_call_count][j], __pqr_current_dup_name[j],
++                       __PQR_NAME_LEN);
++            }
+             __pqr_call_count++;
+         }
+     }
+diff --git a/tests/test_languages.py b/tests/test_languages.py
+index f99376c..79b3745 100644
+--- a/tests/test_languages.py
++++ b/tests/test_languages.py
+@@ -266,6 +266,278 @@ def test_different_values_between_calls_are_not_reproduced(tmp_path):
+     assert record["outcome"] == "unsupported"
+ 
+ 
++def _nonce_payload(first: str, second: str) -> dict:
++    return {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": {"id": "nonce-uniqueness", "variable": "iv"},
++        "target": {"function": "seal"},
++        "calls": [
++            {"inputs": {"call": 0}, "observations": {"iv": first}},
++            {"inputs": {"call": 1}, "observations": {"iv": second}},
++        ],
++    }
++
++
++def test_unhashable_observations_in_both_calls_are_inconclusive():
++    payload = _nonce_payload(evidence.UNHASHABLE, evidence.UNHASHABLE)
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert evidence.UNHASHABLE in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++@pytest.mark.parametrize("unhashable_index", [0, 1])
++def test_unhashable_observation_in_one_of_two_calls_is_inconclusive(unhashable_index):
++    values = [_digest(b"iv-0"), _digest(b"iv-1")]
++    values[unhashable_index] = evidence.UNHASHABLE
++    payload = _nonce_payload(*values)
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert f"вызове {unhashable_index}" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_unhashable_observations_never_hold_or_violate_other_properties():
++    round_trip = {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": {"id": "round-trip"},
++        "target": {"function": "encrypt"},
++        "calls": [
++            {"inputs": {"call": 0},
++             "observations": {"input": evidence.UNHASHABLE, "output": evidence.UNHASHABLE}},
++        ],
++    }
++    domain_separation = {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": {"id": "domain-separation"},
++        "target": {"operation": "derive"},
++        "calls": [
++            {"inputs": {"context": "a"}, "observations": {"output": evidence.UNHASHABLE}},
++            {"inputs": {"context": "b"}, "observations": {"output": evidence.UNHASHABLE}},
++        ],
++    }
++    for payload in (round_trip, domain_separation):
++        assessed = evidence.assess(payload)
++        assert assessed["verdict"] == "insufficient"
++        assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_identical_sha256_digests_are_still_a_violation():
++    same = _digest(b"fixed-iv")
++    payload = _nonce_payload(same, same)
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "violation"
++    assert _probe_outcome(payload) == "reproduced"
++    distinct = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    assert evidence.assess(distinct)["verdict"] == "holds"
++    assert _probe_outcome(distinct) == "not-reproduced"
++
++
++def _property_payload(property_id: str, calls: list[dict], variable: str | None = None) -> dict:
++    prop = {"id": property_id}
++    if variable is not None:
++        prop["variable"] = variable
++    return {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": prop,
++        "target": {"function": "seal"},
++        "calls": calls,
++    }
++
++
++def _typed_error_call(call: dict, field: str) -> dict:
++    observations = {k: v for k, v in call["observations"].items() if k != field}
++    return {"inputs": call["inputs"], "observations": observations,
++            "observation_errors": {field: evidence.UNHASHABLE}}
++
++
++_MANDATORY_ERROR_CASES = [
++    ("nonce-uniqueness", "iv", "iv", [
++        {"inputs": {"call": 0}, "observations": {"iv": _digest(b"iv-0")}},
++        {"inputs": {"call": 1}, "observations": {"iv": _digest(b"iv-1")}},
++    ]),
++    ("domain-separation", None, "output", [
++        {"inputs": {"context": "a"}, "observations": {"output": _digest(b"a")}},
++        {"inputs": {"context": "b"}, "observations": {"output": _digest(b"b")}},
++    ]),
++    ("transcript-consistency", None, "output", [
++        {"inputs": {"transcript": "a"}, "observations": {"output": _digest(b"a")}},
++        {"inputs": {"transcript": "b"}, "observations": {"output": _digest(b"b")}},
++    ]),
++    ("round-trip", None, "input", [
++        {"inputs": {"call": 0},
++         "observations": {"input": _digest(b"m"), "output": _digest(b"m")}},
++    ]),
++    ("round-trip", None, "output", [
++        {"inputs": {"call": 0},
++         "observations": {"input": _digest(b"m"), "output": _digest(b"m")}},
++    ]),
++    ("serialization-roundtrip", None, "input", [
++        {"inputs": {"call": 0},
++         "observations": {"input": _digest(b"s"), "output": _digest(b"s")}},
++    ]),
++    ("serialization-roundtrip", None, "output", [
++        {"inputs": {"call": 0},
++         "observations": {"input": _digest(b"s"), "output": _digest(b"s")}},
++    ]),
++    ("signature-verification", None, "expected", [
++        {"inputs": {"call": 0},
++         "observations": {"expected": "accept", "accepted": "true"}},
++    ]),
++    ("signature-verification", None, "accepted", [
++        {"inputs": {"call": 0},
++         "observations": {"expected": "reject", "accepted": "false"}},
++    ]),
++]
++
++
++@pytest.mark.parametrize(
++    "property_id,variable,field,calls", _MANDATORY_ERROR_CASES,
++    ids=[f"{case[0]}-{case[2]}" for case in _MANDATORY_ERROR_CASES])
++def test_observation_error_in_mandatory_field_is_inconclusive(property_id, variable, field,
++                                                               calls):
++    for index in range(len(calls)):
++        errored = list(calls)
++        errored[index] = _typed_error_call(calls[index], field)
++        payload = _property_payload(property_id, errored, variable)
++        assessed = evidence.assess(payload)
++        assert assessed["verdict"] == "insufficient", assessed
++        assert field in assessed["detail"]
++        assert _probe_outcome(payload) == "inconclusive"
++    all_errored = [_typed_error_call(call, field) for call in calls]
++    payload = _property_payload(property_id, all_errored, variable)
++    assert evidence.assess(payload)["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_observation_error_in_one_of_two_calls_with_other_real_digest_is_inconclusive():
++    payload = _property_payload("nonce-uniqueness", [
++        _typed_error_call({"inputs": {"call": 0}, "observations": {"iv": _digest(b"iv-0")}}, "iv"),
++        {"inputs": {"call": 1}, "observations": {"iv": _digest(b"iv-1")}},
++    ], "iv")
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "вызове 0" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_observation_error_beats_identical_real_digests():
++    payload = _nonce_payload(_digest(b"fixed-iv"), _digest(b"fixed-iv"))
++    payload["calls"][1] = _typed_error_call(payload["calls"][1], "iv")
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_reserved_unhashable_value_is_rejected_by_contract():
++    payload = _nonce_payload(evidence.UNHASHABLE, _digest(b"iv-1"))
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "зарезервирован" in assessed["detail"]
++    assert "observation_errors" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++@pytest.mark.parametrize("bad_errors", [
++    {"iv": "reproduced"},
++    {"iv": "ok"},
++    {"iv": "UNHASHABLE"},
++    {"iv": ""},
++    {"iv": 1},
++    {"iv": True},
++    {"iv": None},
++    {"iv": {"status": "unhashable"}},
++    {"iv": ["unhashable"]},
++    {"bad name": "unhashable"},
++    {"../iv": "unhashable"},
++])
++def test_forged_or_malformed_error_status_is_rejected(bad_errors):
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = bad_errors
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++@pytest.mark.parametrize("raw_errors", [None, [], "unhashable", 1])
++def test_non_mapping_observation_errors_is_rejected(raw_errors):
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = raw_errors
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_same_name_with_value_and_error_is_rejected():
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = {"iv": evidence.UNHASHABLE}
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "одновременно" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_real_sha256_digests_remain_valid_with_typed_errors_supported():
++    same = _digest(b"fixed-iv")
++    distinct = _digest(b"iv-1")
++    assert len(same) == 64 and same != evidence.UNHASHABLE
++    violated = _nonce_payload(same, same)
++    assert evidence.assess(violated)["verdict"] == "violation"
++    assert _probe_outcome(violated) == "reproduced"
++    held = _nonce_payload(_digest(b"iv-0"), distinct)
++    assert evidence.assess(held)["verdict"] == "holds"
++    assert _probe_outcome(held) == "not-reproduced"
++
++
++def test_observation_error_on_unknown_name_is_rejected():
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = {"secret": evidence.UNHASHABLE}
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "неизвестного имени" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_observation_error_on_known_but_non_mandatory_name_is_rejected():
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = {"output": evidence.UNHASHABLE}
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "необязательного" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_observation_error_on_mandatory_output_is_inconclusive():
++    payload = {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": {"id": "domain-separation"},
++        "target": {"operation": "derive"},
++        "calls": [
++            {"inputs": {"context": "a"}, "observations": {},
++             "observation_errors": {"output": evidence.UNHASHABLE}},
++            {"inputs": {"context": "b"}, "observations": {"output": _digest(b"b")}},
++        ],
++    }
++    assert evidence.assess(payload)["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_duplicate_observation_error_is_inconclusive():
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0] = _typed_error_call(payload["calls"][0], "iv")
++    payload["calls"][0]["observation_errors"] = {
++        "iv": evidence.DUPLICATE_OBSERVATION}
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert evidence.DUPLICATE_OBSERVATION in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
+ def test_missing_toolchain_is_unsupported(monkeypatch, tmp_path):
+     monkeypatch.setattr(languages.shutil, "which", lambda name: None)
+     (tmp_path / "demo.go").write_text("package main\nfunc f() {}\n", encoding="utf-8")
+@@ -560,6 +832,184 @@ def test_changing_value_between_calls_is_detected(tmp_path, language):
+     assert first != second
+ 
+ 
++_DUPLICATE_SOURCES = {
++    "java": DYNAMIC_SOURCES["java"],
++    "c": DYNAMIC_SOURCES["c"],
++    "c++": DYNAMIC_SOURCES["c++"],
++    "kotlin": (
++        "demo.kt", "fun encrypt(plain: ByteArray): ByteArray {\n"
++        "    val iv = byteArrayOf(1,2,3,4,5,6,7,8)\n"
++        "    return iv\n"
++        "}\n", 3, "encrypt", {"plain": "x"}, languages.kotlin_program),
++}
++
++
++@pytest.mark.parametrize("language", sorted(_DUPLICATE_SOURCES))
++def test_duplicate_observation_name_is_reported_as_error(tmp_path, language):
++    _require_toolchain(language)
++    filename, source, line, function, args, builder = _DUPLICATE_SOURCES[language]
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv", "iv"], args, language)
++    program = builder(test, str(tmp_path))
++    result = _run_direct(program, tmp_path / "work")
++    assert result.get("protocol") == evidence.PROTOCOL
++    assert _observations(result, 0) == {}
++    assert result["calls"][0]["observation_errors"] == {
++        "iv": evidence.DUPLICATE_OBSERVATION}
++    assert _probe_outcome(result) == "inconclusive"
++    assert evidence.assess(result)["verdict"] == "insufficient"
++
++
++_DUPLICATE_BEFORE_RENDER_SOURCES = {
++    "java": {
++        "duplicate-precedes-render": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  static final class Flaky {\n"
++            "    int renders = 0;\n"
++            "    public String toString() {\n"
++            "      renders++;\n"
++            "      return \"value-\" + renders;\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Flaky iv = new Flaky();\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 11, "encrypt"),
++        "render-throws-on-repeat": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  static final class Flaky {\n"
++            "    int renders = 0;\n"
++            "    public String toString() {\n"
++            "      renders++;\n"
++            "      if (renders > 1) throw new IllegalStateException(\"render exploded\");\n"
++            "      return \"value\";\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Flaky iv = new Flaky();\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 12, "encrypt"),
++        "first-digest-fails": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    java.security.Security.removeProvider(\"SUN\");\n"
++            "    String iv = \"value\";\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 5, "encrypt"),
++        "first-render-throws-then-repeat": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  static final class Once {\n"
++            "    public String toString() {\n"
++            "      throw new IllegalStateException(\"render exploded\");\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Once iv = new Once();\n"
++            "    for (int i = 0; i < 2; i++) {\n"
++            "      try {\n"
++            "        return plain;\n"
++            "      } catch (RuntimeException ignored) {\n"
++            "        continue;\n"
++            "      }\n"
++            "    }\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 11, "encrypt"),
++    },
++    "kotlin": {
++        "duplicate-precedes-render": (
++            "demo.kt",
++            "class Flaky {\n"
++            "    private var renders = 0\n"
++            "    override fun toString(): String {\n"
++            "        renders++\n"
++            "        return \"value-\" + renders\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Flaky()\n"
++            "    return plain\n"
++            "}\n", 10, "encrypt"),
++        "render-throws-on-repeat": (
++            "demo.kt",
++            "class Flaky {\n"
++            "    private var renders = 0\n"
++            "    override fun toString(): String {\n"
++            "        renders++\n"
++            "        if (renders > 1) throw IllegalStateException(\"render exploded\")\n"
++            "        return \"value\"\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Flaky()\n"
++            "    return plain\n"
++            "}\n", 11, "encrypt"),
++        "first-digest-fails": (
++            "demo.kt",
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    java.security.Security.removeProvider(\"SUN\")\n"
++            "    val iv = byteArrayOf(1,2,3,4,5,6,7,8)\n"
++            "    return plain\n"
++            "}\n", 4, "encrypt"),
++        "first-render-throws-then-repeat": (
++            "demo.kt",
++            "class Once {\n"
++            "    override fun toString(): String {\n"
++            "        throw IllegalStateException(\"render exploded\")\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Once()\n"
++            "    for (i in 0 until 2) {\n"
++            "        try {\n"
++            "            return plain\n"
++            "        } catch (exc: RuntimeException) {\n"
++            "            continue\n"
++            "        }\n"
++            "    }\n"
++            "    return plain\n"
++            "}\n", 10, "encrypt"),
++    },
++}
++
++
++@pytest.mark.parametrize("language", sorted(_DUPLICATE_BEFORE_RENDER_SOURCES))
++@pytest.mark.parametrize(
++    "scenario", sorted(_DUPLICATE_BEFORE_RENDER_SOURCES["java"]))
++@pytest.mark.parametrize("repeats", [2, 3])
++def test_duplicate_name_is_registered_before_render_and_hash(
++        tmp_path, language, scenario, repeats):
++    _require_toolchain(language)
++    filename, source, line, function = (
++        _DUPLICATE_BEFORE_RENDER_SOURCES[language][scenario])
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"] * repeats,
++                 {"plain": "x"}, language)
++    program = {
++        "java": languages.java_program,
++        "kotlin": languages.kotlin_program,
++    }[language](test, str(tmp_path))
++    result = _run_direct(program, tmp_path / "work")
++    assert result.get("protocol") == evidence.PROTOCOL
++    for call in result["calls"]:
++        assert call["observations"] == {}
++        assert call["observation_errors"] == {
++            "iv": evidence.DUPLICATE_OBSERVATION}
++    assert _probe_outcome(result) == "inconclusive"
++    assert evidence.assess(result)["verdict"] == "insufficient"
++
++
+ @pytest.mark.parametrize("language", sorted(DYNAMIC_SOURCES))
+ def test_changing_value_is_not_reproduced_inside_real_sandbox(tmp_path, language):
+     _require_sandbox()
+@@ -581,6 +1031,7 @@ def test_changing_value_is_not_reproduced_inside_real_sandbox(tmp_path, language
+     assert record["outcome"] == "inconclusive"
+     assert record["status"] == "needs-manual-review"
+     assert record["advisory"] is True
++    assert record["observations_verdict"] == "not-reproduced"
+     assert evidence.assess(record["probe_result"])["verdict"] == "holds"
+ 
+ 
+diff --git a/tests/test_xmodule_integration.py b/tests/test_xmodule_integration.py
+index 0f5d4dd..56c4b38 100644
+--- a/tests/test_xmodule_integration.py
++++ b/tests/test_xmodule_integration.py
+@@ -68,7 +68,7 @@ requires_sandbox = pytest.mark.skipif(
+ 
+ 
+ @requires_sandbox
+-def test_a_static_iv_is_reproduced_by_running_the_function(tmp_path):
++def test_a_static_iv_produces_an_advisory_reproduced_observation(tmp_path):
+     records = _run(tmp_path, FIXED_IV)
+     assert len(records) == 1
+     record = records[0]
+@@ -81,7 +81,7 @@ def test_a_static_iv_is_reproduced_by_running_the_function(tmp_path):
+ 
+ 
+ @requires_sandbox
+-def test_a_fresh_iv_is_refuted_and_the_value_never_reaches_the_record(tmp_path):
++def test_a_fresh_iv_is_advisory_not_reproduced_and_never_leaks_into_the_record(tmp_path):
+     records = _run(tmp_path, FRESH_IV)
+     record = records[0]
+     assert record["outcome"] == "inconclusive"
+@@ -247,7 +247,7 @@ def test_a_scan_with_generated_tests_reports_the_evidence(tmp_path):
+ 
+ 
+ @requires_sandbox
+-def test_a_static_nonce_is_confirmed_end_to_end(tmp_path):
++def test_a_static_nonce_stays_advisory_needs_manual_review_end_to_end(tmp_path):
+     from pqreadiness.cli import run_scan
+     from pqreadiness.finding import finding
+ 
