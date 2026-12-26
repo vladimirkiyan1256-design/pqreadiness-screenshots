@@ -1253,7 +1253,7 @@ def _build_process_filter(machine, deny_exec=False, notif_exec=False):
         raise SeccompInstallError(
             "seccomp-user-notif-unsupported: machine %s not enabled "
             "(x86_64-only until the aarch64 acceptance run)" % machine)
-    native_arch = ARCH.get(machine)
+    native_arch = AUDIT_ARCH.get(machine)
     prlimit = PRLIMIT64.get(machine)
     clone = CLONE_SYSCALL.get(machine)
     if native_arch is None or prlimit is None or clone is None:
@@ -1379,7 +1379,7 @@ sentinel. The worker calls `_fail(str(exc))` on `SeccompInstallError` before any
 def install_process_filter_notif():
     machine = platform.machine()
     if (machine not in SECCOMP_SYSCALL or machine not in EXECVE_SYSCALL
-            or machine not in ARCH):
+            or machine not in AUDIT_ARCH):
         raise SeccompInstallError(
             "seccomp-user-notif-unsupported: unsupported machine %r" % machine)
     if machine not in NOTIF_MACHINES:
@@ -2793,48 +2793,64 @@ asserted; no test may use `pytest.skip`/`xfail` when `PQR_REQUIRE_BWRAP=1`.
    keeps HEAD's `_exec_worker` steps (`harness.py:1081-1101`) when not confined.
 12. **prlimit64 policy matches HEAD (revision 8, mandatory)** — the builder and the
    installed filter must implement exactly HEAD `_install_child_filter()`
-   (`harness.py:823-842`): pid 0 only; write allowed only for resource 0 (`RLIMIT_CPU`);
+   (`harness.py:822-842`): pid 0 only; write allowed only for resource 0 (`RLIMIT_CPU`);
    read-only query allowed for any resource; every other request denied with `EPERM`.
-   Unit/adversarial tests (no real listener required):
+   Unit/adversarial tests (no real listener required); every builder test loads
+   `_SECCOMP_SOURCE` into a namespace first and calls `_build_process_filter(machine,
+   deny_exec=False, notif_exec=False)` there (the builder uses `AUDIT_ARCH`, fixed in
+   revision 9):
    - `test_build_process_filter_prlimit64_cpu_change_allowed`: `nr == PRLIMIT64[machine]`,
      `args[0] == 0`, `args[1] == 0`, `args[2]` non-zero (`new_limit` pointer) → `ALLOW`;
      also `args[2]` with only the high word non-zero → `ALLOW` (HEAD checks resource first).
    - `test_build_process_filter_prlimit64_nproc_change_denied`: resource 6
-     (`RLIMIT_NPROC`), `args[0] == 0`, `args[2]` non-zero → `DENY` (`EPERM`). Parametrized
-     over every other resource in `{1: RLIMIT_FSIZE, 2: RLIMIT_DATA, 3: RLIMIT_STACK,
-     4: RLIMIT_CORE, 5: RLIMIT_RSS, 6: RLIMIT_NPROC, 7: RLIMIT_NOFILE, 8: RLIMIT_MEMLOCK,
-     9: RLIMIT_AS, 10: RLIMIT_LOCKS, 11: RLIMIT_SIGPENDING, 12: RLIMIT_MSGQUEUE,
-     13: RLIMIT_NICE, 14: RLIMIT_RTPRIO, 15: RLIMIT_RTTIME}` and both pointer words zero
-     → `ALLOW` (read-only query).
+     (`RLIMIT_NPROC`), `args[0] == 0`, `args[2]` low non-zero → `DENY` (`EPERM`).
+     Parametrized over every other write resource in `{1: RLIMIT_FSIZE, 2: RLIMIT_DATA,
+     3: RLIMIT_STACK, 4: RLIMIT_CORE, 5: RLIMIT_RSS, 6: RLIMIT_NPROC, 7: RLIMIT_NOFILE,
+     8: RLIMIT_MEMLOCK, 9: RLIMIT_AS, 10: RLIMIT_LOCKS, 11: RLIMIT_SIGPENDING,
+     12: RLIMIT_MSGQUEUE, 13: RLIMIT_NICE, 14: RLIMIT_RTPRIO, 15: RLIMIT_RTTIME}` (a
+     `new_limit` pointer with low != 0 is also `DENY` for each of them). This test asserts
+     writes only; read-only queries are the next test (revision 9 split them).
    - `test_build_process_filter_prlimit64_query_allowed_for_any_resource`: a read-only query
-     (`args[2]` low == 0 and high == 0) is `ALLOW` for resource 0 and resource 6 and a
-     sample of other resources; this is the `getrlimit`/`prlimit(0, resource, NULL, ptr)`
-     path and does not change any limit.
+     (`args[2]` low == 0 and high == 0) is `ALLOW` for every resource in `0..15` and for
+     an out-of-range value (`16`, `0xffffffff`), with `args[0] == 0`; this is the
+     `getrlimit`/`prlimit(0, resource, NULL, ptr)` path and does not change any limit.
    - `test_build_process_filter_prlimit64_denies_nonzero_pid_and_high_word`: low word of
      `args[0]` != 0 → `DENY`; for resource != 0, `args[2]` low == 0 but high != 0 → `DENY`
      (not a NULL pointer).
    - `test_build_process_filter_prlimit64_has_no_lowering_claim_or_check`: assert the
      builder denies resource 6 writes regardless of what a lower/higher value would be
      (the filter cannot inspect the `struct rlimit`), and that the only write resources
-     constant is `(0,)`; a positive control asserts the disassembly contains no memory
-     load from the `new_limit` pointer.
-   - `test_prlimit64_policy_matches_head_install_child_filter`: extract
-     `_install_child_filter()` from `git show HEAD:pqreadiness/harness.py` (or compare
-     against a committed copy of HEAD `harness.py:823-842`) and assert the same table:
-     allowed write resource set `{0}`, query allowed for every resource, pid 0 only.
-     If the comparison needs `git`, run it in the static checks (§F.3), not in the kernel
-     job.
+     constant is `(0,)` (found by reading the `PRLIMIT_WRITE_RESOURCES` assignment in
+     `_SECCOMP_SOURCE`; it is not a module-level import). Positive control: every load in
+     the resolved program is `BPF_LD_W_ABS` (`0x20`) at a `seccomp_data` offset in
+     `{0, 4, 16, 24, 32, 36}` and there is no other load opcode; cBPF cannot dereference a
+     user pointer, so no instruction can read `*new_limit` (there is no disassembler; this
+     is an opcode check, revision 9 wording).
+   - `test_prlimit64_policy_matches_head_install_child_filter`: pin the base commit
+     `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` (`git show
+     4e6d37f:pqreadiness/harness.py`), not `HEAD`, because after P1-C lands `HEAD` holds
+     the new code and the comparison would compare the filter with itself. At that commit
+     `_install_child_filter()` is inside the `_SUPERVISOR` source string, so the extractor
+     execs that string (or compares with a committed fixture copy of its prlimit64 rule)
+     and asserts the same table: allowed write resource set `{0}`, query allowed for
+     every resource, pid 0 only. Run it in the static checks (§F.3), not in the kernel job.
    - `test_installed_prlimit64_filter_enforces_head_policy` (adversarial, real kernel, no
-     listener): in a forked child first set known limits (for example `RLIMIT_CPU` soft/hard
-     `(100, 100)`, `RLIMIT_NPROC` `(64, 64)`), then install `_build_process_filter` (no
-     `NEW_LISTENER`; `deny_exec=False, notif_exec=False`), then call `prlimit64` directly:
-     lowering `RLIMIT_CPU` to `(50, 50)` succeeds; setting `RLIMIT_CPU` soft/hard above
-     the hard limit (`(200, 200)`) fails with `EPERM` (kernel hard-limit check, not
-     seccomp); changing `RLIMIT_NPROC` (resource 6), `RLIMIT_NOFILE` (7) and `RLIMIT_AS`
-     (9) fails with `EPERM` and `getrlimit` shows the old values; read-only query
-     (`new_limit == NULL`) for `RLIMIT_CPU`, `RLIMIT_NPROC` and `RLIMIT_AS` succeeds;
-     non-zero pid fails with `EPERM` from the filter. The test fails, never skips, when
-     seccomp filter installation is unavailable.
+     listener): in a forked child first set known limits (`RLIMIT_CPU` soft/hard
+     `(100, 100)`; do not lower `RLIMIT_NPROC` below the UID's current task count — it is
+     counted per UID for every process of that user and earlier P1-C runs hit `EAGAIN`
+     when the UID had more tasks than the limit, so use a value above the current UID
+     task count or skip setting `RLIMIT_NPROC`), then set `prctl(PR_SET_NO_NEW_PRIVS, 1)`
+     and register the program directly with `prctl(PR_SET_SECCOMP,
+     SECCOMP_MODE_FILTER=2, &fprog)` (`_SECCOMP_SOURCE` has only
+     `install_process_filter_notif()`, which attaches a listener; revision 9 makes this
+     install helper explicit in the test), then call `libc.syscall(302, ...)`
+     (`prlimit64`) directly: lowering `RLIMIT_CPU` to `(50, 50)` succeeds; setting
+     `RLIMIT_CPU` soft/hard above the hard limit (`(200, 200)`) fails with `EPERM`
+     (kernel hard-limit check, not seccomp); changing `RLIMIT_NPROC` (resource 6),
+     `RLIMIT_NOFILE` (7) and `RLIMIT_AS` (9) fails with `EPERM` and `getrlimit` shows the
+     old values; read-only query (`new_limit == NULL`) for `RLIMIT_CPU`, `RLIMIT_NPROC`
+     and `RLIMIT_AS` succeeds; non-zero pid fails with `EPERM` from the filter. The test
+     fails, never skips, when seccomp filter installation is unavailable.
 
 ### F.2 Real-bwrap tests (`tests/test_p1c_real_bwrap.py`, mandatory, fail not skip)
 
@@ -4011,4 +4027,130 @@ Line numbers in the final file (4014 lines total):
 | §8.6 this location index | 3992-4014 |
 
 End of revision 8.
+
+## Revision 9: independent check of revision 8 design, mandatory tests and hidden-check sync (2026-12-26)
+
+Scope: design and audit documents only. No production code, `tests/*`, assertions, workflow,
+generated reports, commits or pushes were changed. Edited files:
+
+- this file: `AUDIT_ARCH` name fix in §B.6.0 listing, item 12 test wording (§F.1), this
+  revision;
+- `examples/branch-audit-2026-12-24/P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md`: stale
+  `prlimit64` claim corrected (row 3, §3, sync notes).
+  `HEAD` stays `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`.
+
+### 9.1 Hidden-check document synchronized with revision 8
+
+`P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md` stated that the comment/constant
+`PRLIMIT_WRITE_RESOURCES = (0, 6)` at `harness.py:108` matched HEAD policy. That was wrong:
+HEAD `_install_child_filter()` (`harness.py:822-842` at `4e6d37f`) allows a write only for
+resource 0 (`RLIMIT_CPU`), denies resource 6 (`RLIMIT_NPROC`) writes (`harness.py:835-842`)
+and has no lowering check; revision 8 §B.6.0 sets `(0,)`. The document now says so in a sync
+note, row 3, §3 and the conclusion. Only the docstring changes of hidden-check item 3 are
+kept.
+
+The unstaged working tree still has `PRLIMIT_WRITE_RESOURCES = (0, 6)` with the "lowering
+only" comment (`pqreadiness/harness.py:108`). It was left untouched (this pass makes no code
+edits); it is a behavior divergence from HEAD policy and must be changed to `(0,)` before
+P1-C is committed. Existing tests do not pin the `(0, 6)` write: the new item 12 test does.
+
+### 9.2 Listing defects found in revision 8 and fixed in place
+
+1. `_build_process_filter` used `ARCH.get(machine)` and `install_process_filter_notif()`
+   tested `machine not in ARCH`, but the proposed `_SECCOMP_SOURCE` preamble defines
+   `AUDIT_ARCH` (§B.6.0 constants block). Executing the quoted constants and builder blocks
+   raised `NameError: name 'ARCH' is not defined`; every item 12 builder test would have
+   failed for that reason. Both references are changed to `AUDIT_ARCH` (same lines).
+2. Item 12 test list, corrected in §F.1 (revision 9):
+   - `..._has_no_lowering_claim_or_check`: "disassembly" replaced by an opcode check (the
+     resolved program contains only `BPF_LD_W_ABS` at `seccomp_data` offsets
+     `{0, 4, 16, 24, 32, 36}`); cBPF has no pointer dereference, so no load can read
+     `*new_limit`. The test also reads `PRLIMIT_WRITE_RESOURCES` from `_SECCOMP_SOURCE`
+     (it is not a module-level import).
+   - `..._policy_matches_head_install_child_filter`: `git show HEAD` replaced by the pinned
+     base commit `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`; after P1-C lands, `HEAD` would
+     compare the filter with itself. At `4e6d37f` `_install_child_filter()` is inside the
+     `_SUPERVISOR` source string, so the extractor must exec that string or compare with a
+     committed fixture. Moved to §F.3 static checks.
+   - `..._installed_prlimit64_filter_enforces_head_policy`: made the listener-less install
+     explicit (`prctl(PR_SET_NO_NEW_PRIVS, 1)` then `prctl(PR_SET_SECCOMP,
+     SECCOMP_MODE_FILTER=2, &fprog)`) because `_SECCOMP_SOURCE` defines only
+     `install_process_filter_notif()`; the test calls `libc.syscall(302, ...)` directly.
+     Removing the suggestion to lower `RLIMIT_NPROC` to 64: `RLIMIT_NPROC` is counted per
+     UID across all processes, and the earlier P1-C run hit `EAGAIN` when the UID already
+     had 70 tasks against a limit of 64.
+   - `..._nproc_change_denied` now asserts writes only; the query-allowed assertion is in
+     `..._query_allowed_for_any_resource`, parametrized over `0..15`, `16`, `0xffffffff`.
+     Each builder test states that it loads `_SECCOMP_SOURCE` into a namespace first.
+
+### 9.3 prlimit64 equivalence: evidence
+
+Method (scratch script in `/tmp/rev8check/sim.py`, Python 3.11.2): extracted the constants
+block and the builder block from this file, executed them, and evaluated both BPF programs
+with a small cBPF interpreter over a packed `struct seccomp_data`. The HEAD program is a
+hand transcription of `_install_child_filter()` from
+`git show 4e6d37f:pqreadiness/harness.py:827-847` (x86_64; comment `822-826`).
+
+- Requests compared: 880 = pids `{0, 1, 2, 0xffffffff, 0x100000000}` x resources
+  `0..19` plus `0xffffffff`, `0x100000006` x `new_limit` `(low, high)` in `{(0,0), (1,0),
+  (0,1), (1,1), (0xffffffff,0), (0,0xffffffff), (0xffffffff,0xffffffff), (0x12345678,9)}`.
+  Result: **0 mismatches** between the HEAD program and the proposed builder.
+- Proposed program: 45 instructions; HEAD program: 44 instructions (the difference is the
+  new `clone3`/`fork`/`vfork`/`clone` rules, documented in §B.6.0; `prlimit64` decisions are
+  unchanged).
+
+| Request (`pid`, `resource`, `new_limit` low/high) | HEAD | proposed |
+|---|---|---|
+| `0, 0, 1/0` (set `RLIMIT_CPU`) | ALLOW | ALLOW |
+| `0, 0, 0/1` (CPU, high word only non-zero) | ALLOW | ALLOW |
+| `0, 0, 0/0` (query CPU) | ALLOW | ALLOW |
+| `0, 6, 1/0` (set `RLIMIT_NPROC`) | DENY | DENY |
+| `0, 6, 0/0` (query NPROC) | ALLOW | ALLOW |
+| `0, 6, 0/1` (NPROC, high word only) | DENY | DENY |
+| `0, 7, 1/0`; `0, 9, 1/0` (set NOFILE, AS) | DENY | DENY |
+| `0, 16, 1/0` (out-of-range resource write) | DENY | DENY |
+| `1, 0, 0/0` (non-zero pid) | DENY | DENY |
+| any, wrong arch / x32 syscall number | DENY | DENY |
+
+Control syscalls: `read` (0) ALLOW in both; `kill` (62) DENY in both; `clone3` (435)
+ALLOW at HEAD and ENOSYS in the proposed filter (intended P1-C change); `execve` ALLOW in
+both when `deny_exec=False, notif_exec=False`. Conclusion: the item 12 claim that the
+proposed builder implements HEAD's `prlimit64` rule holds for the whole tested request
+space; before the `AUDIT_ARCH` fix the quoted code could not run at all.
+
+### 9.4 Mandatory real-bwrap tests (the 15 names in §E `MANDATORY`)
+
+The set in §E and the 15 names listed in §F.2 are identical (15/15, checked by extracting
+both lists from this file). Reviewed each against the design text and kernel behavior; no
+blocking defect found in T1-T15:
+
+| # | Test | Check |
+|---|---|---|
+| 1 | `required_features_present` | `SECCOMP_GET_NOTIF_SIZES == (80, 24, 64)` matches the struct sizes in §B.6.0; x86_64 `pidfd_open` 434 / `pidfd_getfd` 438; consistent |
+| 2 | `pid_namespace_identity_gate` | matches §B.3 `req.pid`/expected-TID rules and §E gate |
+| 3 | `handshake_fd_layout` | matches handshake `hs == 4` branch (`set_inheritable`, no `dup2(4, 4)`) and the fd layout in §B.3 |
+| 4 | `ready_only_after_install` | matches §B.3 state machine (`READY` last, missing/truncated READY fails closed) |
+| 5 | `initial_exec_succeeds_and_second_exec_denied` | matches `DENY_ALL` `-EPERM`; minor: payload detail `second-execve-blocked` is named only in this test line, not in the design's failure-detail table — the implementation PR should define that detail string or relax the assertion |
+| 6 | `second_exec_methods_denied` | `execveat` denied in §B.6.0; `fexecve` uses `execveat` on glibc; consistent |
+| 7 | `second_exec_from_pthread_denied` | `req.pid` is the TID (`task_pid_vnr`) and every thread's `execve` is notified; consistent |
+| 8 | `self_seccomp_cannot_relax_notification` | (a) inherited `USER_NOTIF` wins over target `ALLOW`; (b) `ERRNO|ENOSYS` wins over `USER_NOTIF`; (c) a winning `USER_NOTIF` filter without a listener returns `ENOSYS`; (d) second `NEW_LISTENER` returns `EBUSY` with a re-review clause; consistent |
+| 9 | `listener_fd_not_inherited_and_target_isolated` | matches §B.3/§B.6.1 close-before-exec and process-attestation fields |
+| 10 | `relay_death_target_gets_enosys` | closing the listener wakes the blocked notification with `ENOSYS`; consistent |
+| 11 | `resolution_rejects_env_and_shebang_scripts` | matches §B.8 resolution rules; direct shebang accepted, `env`/shell rejected |
+| 12 | `existing_generated_run_commands` | the eight commands match the §B.8.5 table (lines 2205-2216) |
+| 13 | `ready_notification_race_stress` | 50 iterations, assertions on outcomes; consistent |
+| 14 | `target_cannot_open_relay_proc_fds` | matches §B.4.1 (same uid, relay non-dumpable, `CapEff` bit 19 clear, `EACCES`) |
+| 15 | `target_pidfd_getfd_denied` | matches §B.4.1 (`PTRACE_MODE_ATTACH_REALCREDS`, `EPERM`) |
+
+### 9.5 Revision 9 self-check
+
+- `AUDIT_ARCH` references: `grep -n 'ARCH'` over the §B.6.0 builder/installer listing shows
+  no remaining bare `ARCH` inside `_SECCOMP_SOURCE`.
+- Re-ran the `/tmp/rev8check/sim.py` comparison after the `AUDIT_ARCH` edit: the constants
+  and builder blocks execute with no alias, 880/880 prlimit64 cases match HEAD.
+- Item 12 edit grew §F.1 item 12 from 44 to 60 lines; the revision 8 location index (§8.6)
+  stays valid for content before line 2794, and every index line after that shifts by +16
+  (revision 8 index kept as written).
+- Not verified in this pass: no real kernel/bwrap run of the design (it is not implemented);
+  the unit tests in §F.1 items 1-11 were not re-executed or added (design-only pass).
 
