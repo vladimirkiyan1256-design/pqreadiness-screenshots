@@ -1,0 +1,36 @@
+HEAD: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+BRANCH: feat/stage6-dependency-reporting
+--- git status --short ---
+ M .github/workflows/crypto-readiness.yml
+ M .mlai/CONVENTIONS.md
+ M pqreadiness-out/cbom.json
+ M pqreadiness-out/report.html
+ M pqreadiness-out/report.md
+ M pqreadiness-out/report.pdf
+ M pqreadiness-out/sarif.json
+ M pqreadiness-out/scan.json
+ M pqreadiness-out/snapshot.json
+ M pqreadiness-out/vex.json
+ M pqreadiness/harness.py
+ M pqreadiness/verification/evidence.py
+ M pqreadiness/xmodule/graph.py
+ M pqreadiness/xmodule/languages.py
+ M tests/conftest.py
+ M tests/test_languages.py
+ M tests/test_python_supervisor.py
+ M tests/test_xmodule_graph.py
+ M tests/test_xmodule_integration.py
+?? SP1_CRYPTO_FINDINGS_VERIFICATION.md
+?? SP1_END_TO_END_EXPLOITABILITY_AUDIT.md
+?? benchmark/
+?? docs/AUDIT_BACKLOG.md
+?? docs/audit-50e51d4-reports.patch
+?? docs/audit-50e51d4.md
+?? docs/benchmark/
+?? docs/master-technical-specification.md
+?? docs/pqreadiness-doc-contract-audit.md
+?? examples/branch-audit-2026-12-24/
+?? examples/pqreadiness-out/
+?? tests/test_p1c_notif.py
+?? tests/test_p1c_process_isolation.py
+?? tests/test_p1c_real_bwrap.py
