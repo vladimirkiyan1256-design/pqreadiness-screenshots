@@ -1,0 +1,1402 @@
+diff --git a/pqreadiness-out/cbom.json b/pqreadiness-out/cbom.json
+index df27dcb..3d01b5b 100644
+--- a/pqreadiness-out/cbom.json
++++ b/pqreadiness-out/cbom.json
+@@ -1,10 +1,10 @@
+ {
+   "bomFormat": "CycloneDX",
+   "specVersion": "1.6",
+-  "serialNumber": "urn:uuid:e35ad712-8139-58a3-89af-fa387d455c92",
++  "serialNumber": "urn:uuid:b0b919de-94cd-5168-b95c-950a7dabbd97",
+   "version": 1,
+   "metadata": {
+-    "timestamp": "2026-12-24T16:02:01Z",
++    "timestamp": "2026-12-26T16:42:36Z",
+     "tools": {
+       "components": [
+         {
+@@ -22,7 +22,7 @@
+   "components": [
+     {
+       "type": "cryptographic-asset",
+-      "bom-ref": "urn:uuid:066c6fc1-c35b-5c8f-9b79-3d3c3699842a",
++      "bom-ref": "urn:uuid:31c4540c-47e0-5c42-b35e-870f1fc31b8c",
+       "name": "SHA-256",
+       "cryptoProperties": {
+         "assetType": "algorithm",
+@@ -35,7 +35,7 @@
+         "occurrences": [
+           {
+             "location": "pqreadiness/harness.py",
+-            "line": 295,
++            "line": 862,
+             "additionalContext": "return hashlib.sha256(_canonical(result).encode(\"utf-8\")).hexdigest()"
+           }
+         ]
+@@ -43,7 +43,7 @@
+     },
+     {
+       "type": "cryptographic-asset",
+-      "bom-ref": "urn:uuid:814a01ea-4d33-5da8-82f9-af00ea2dbccd",
++      "bom-ref": "urn:uuid:fdbe28b8-ae8f-540d-964d-4238a45bfbc6",
+       "name": "SHA-256",
+       "cryptoProperties": {
+         "assetType": "algorithm",
+@@ -56,7 +56,7 @@
+         "occurrences": [
+           {
+             "location": "pqreadiness/harness.py",
+-            "line": 343,
++            "line": 910,
+             "additionalContext": "return len(raw) == hashlib.sha256().digest_size"
+           }
+         ]
+@@ -64,7 +64,7 @@
+     },
+     {
+       "type": "cryptographic-asset",
+-      "bom-ref": "urn:uuid:62dfbad0-af0c-5bf3-aab0-483a4a8d4bdc",
++      "bom-ref": "urn:uuid:dba592e9-c62b-57d9-9e8a-37cc75f3e449",
+       "name": "SHA-256",
+       "cryptoProperties": {
+         "assetType": "algorithm",
+@@ -77,7 +77,7 @@
+         "occurrences": [
+           {
+             "location": "pqreadiness/harness.py",
+-            "line": 670,
++            "line": 1238,
+             "additionalContext": "probe_hash = hashlib.sha256(script.encode(\"utf-8\")).hexdigest()"
+           }
+         ]
+@@ -85,7 +85,7 @@
+     },
+     {
+       "type": "cryptographic-asset",
+-      "bom-ref": "urn:uuid:3473a612-7989-5354-af5e-fe591be9b398",
++      "bom-ref": "urn:uuid:9a3d18cc-fb23-5790-a14d-621771c44467",
+       "name": "SHA-256",
+       "cryptoProperties": {
+         "assetType": "algorithm",
+@@ -98,7 +98,7 @@
+         "occurrences": [
+           {
+             "location": "pqreadiness/harness.py",
+-            "line": 1245,
++            "line": 2320,
+             "additionalContext": "probe_hash = hashlib.sha256(_canonical("
+           }
+         ]
+@@ -106,7 +106,7 @@
+     },
+     {
+       "type": "cryptographic-asset",
+-      "bom-ref": "urn:uuid:d0613f08-d69c-52df-95e4-5efc33d9e28d",
++      "bom-ref": "urn:uuid:9c787c79-6158-5b51-9381-29e2b9bbd796",
+       "name": "Hash reused across contexts without a domain tag",
+       "cryptoProperties": {
+         "assetType": "algorithm",
+@@ -118,7 +118,7 @@
+         "occurrences": [
+           {
+             "location": "pqreadiness/harness.py",
+-            "line": 1245,
++            "line": 2320,
+             "additionalContext": "probe_hash = hashlib.sha256(_canonical("
+           }
+         ]
+@@ -714,7 +714,7 @@
+     },
+     {
+       "type": "cryptographic-asset",
+-      "bom-ref": "urn:uuid:2ec4d234-86a3-5752-9c45-bcc4f53c9981",
++      "bom-ref": "urn:uuid:14a305c6-f315-5cda-b8bf-42805549bf72",
+       "name": "Hash reused across contexts without a domain tag",
+       "cryptoProperties": {
+         "assetType": "algorithm",
+@@ -726,7 +726,7 @@
+         "occurrences": [
+           {
+             "location": "pqreadiness/xmodule/languages.py",
+-            "line": 517,
++            "line": 523,
+             "additionalContext": "\\tsum := sha256.Sum256([]byte(text))"
+           }
+         ]
+@@ -734,7 +734,7 @@
+     },
+     {
+       "type": "cryptographic-asset",
+-      "bom-ref": "urn:uuid:e723d893-b052-5f40-be4f-1def65faed7f",
++      "bom-ref": "urn:uuid:907c763e-4bf7-5c35-a989-d8a79cd09e33",
+       "name": "Hash reused across contexts without a domain tag",
+       "cryptoProperties": {
+         "assetType": "algorithm",
+@@ -746,7 +746,7 @@
+         "occurrences": [
+           {
+             "location": "pqreadiness/xmodule/languages.py",
+-            "line": 634,
++            "line": 640,
+             "additionalContext": "public static String sha256(String text) {"
+           }
+         ]
+@@ -754,7 +754,7 @@
+     },
+     {
+       "type": "cryptographic-asset",
+-      "bom-ref": "urn:uuid:014ac807-8c0a-5ec4-ae6d-3579f6d6d166",
++      "bom-ref": "urn:uuid:1b2cc7fd-2aef-569b-9021-28334728f6f9",
+       "name": "Hash reused across contexts without a domain tag",
+       "cryptoProperties": {
+         "assetType": "algorithm",
+@@ -766,7 +766,7 @@
+         "occurrences": [
+           {
+             "location": "pqreadiness/xmodule/languages.py",
+-            "line": 663,
++            "line": 669,
+             "additionalContext": "String[] pair = new String[]{name, sha256(render(value))};"
+           }
+         ]
+@@ -1125,11 +1125,11 @@
+     },
+     {
+       "name": "pqreadiness:project_commit",
+-      "value": "4c1a9bc50caeefa294f5e967db406b56aed33817"
++      "value": "86188452dba28ffdefb51dcc11cacafd05a72ca0"
+     },
+     {
+       "name": "pqreadiness:fresh_as_of",
+-      "value": "2026-12-24"
++      "value": "2026-12-26"
+     }
+   ]
+ }
+\ No newline at end of file
+diff --git a/pqreadiness-out/report.html b/pqreadiness-out/report.html
+index 75903f2..eae7fc4 100644
+--- a/pqreadiness-out/report.html
++++ b/pqreadiness-out/report.html
+@@ -85,9 +85,9 @@ footer { margin-top:40px; color:var(--muted); font-size:13px; }
+ }
+ </style></head><body>
+ <h1>Готовность к постквантовой миграции</h1>
+-<div class="meta">текущий каталог · <a href="https://github.com/vladimirkiyan1256-design/pqreadiness">https://github.com/vladimirkiyan1256-design/pqreadiness</a> · 2026-12-24 16:02 UTC</div>
++<div class="meta">текущий каталог · <a href="https://github.com/vladimirkiyan1256-design/pqreadiness">https://github.com/vladimirkiyan1256-design/pqreadiness</a> · 2026-12-26 16:42 UTC</div>
+ <div class="panel"><div class="scores">
+-<div class="grade"><span class="grade-label">Риск сегодня</span>B</div><div class="grade pq"><span class="grade-label">PQ-готовность</span>A</div></div><ul><li>Риск сегодня: B (83.5 из 100) — единичные слабые места, не критичные</li><li>Готовность к постквантовой миграции: A (100.0 из 100) — квантово-уязвимые, но рабочие сегодня алгоритмы</li><li>Криптографическая реализация (сегодня): B (83.5 из 100) — слабые и устаревшие алгоритмы в собственном коде, вклад в штраф 16.5; информационные находки с нулевым штрафом не считаются подтверждёнными проблемами</li><li>Уязвимости зависимостей: A (100.0 из 100) — уязвимых версий 0, штраф 0 к «Риску сегодня»; на PQ-готовность не влияют</li><li>Постквантовая готовность: A (100.0 из 100) — квантово-уязвимых алгоритмов 0, штраф 0; уязвимости зависимостей в эту оценку не входят</li><li>Найдено активов: 41 (критично 0, высоких 0, средних 4, низких 0)</li><li>Квантово-уязвимых: 0; устаревших: 3</li><li>Просканировано файлов: 128; эндпоинтов: 0</li><li>По категориям: weak_primitive 41</li><li>По контексту использования: хеширование 41</li><li>Зависимостей в манифестах: 8 — уязвимых версий не найдено (сверено по: снимок CVE: 468268 записей; OSV, срез 2026-12-11: 8 экосистем, 293329 записей)</li><li>Подавлено по базе исключений: 5</li><li>Пропущено тестовых файлов (юнит-тесты, по умолчанию): 125</li><li>Исключено по умолчанию: 27 файлов (тестовые корпуса, примеры и бенчмарки по умолчанию)</li></ul></div>
++<div class="grade"><span class="grade-label">Риск сегодня</span>B</div><div class="grade pq"><span class="grade-label">PQ-готовность</span>A</div></div><ul><li>Риск сегодня: B (83.5 из 100) — единичные слабые места, не критичные</li><li>Готовность к постквантовой миграции: A (100.0 из 100) — квантово-уязвимые, но рабочие сегодня алгоритмы</li><li>Криптографическая реализация (сегодня): B (83.5 из 100) — слабые и устаревшие алгоритмы в собственном коде, вклад в штраф 16.5; информационные находки с нулевым штрафом не считаются подтверждёнными проблемами</li><li>Уязвимости зависимостей: A (100.0 из 100) — уязвимых версий 0, штраф 0 к «Риску сегодня»; на PQ-готовность не влияют</li><li>Постквантовая готовность: A (100.0 из 100) — квантово-уязвимых алгоритмов 0, штраф 0; уязвимости зависимостей в эту оценку не входят</li><li>Найдено активов: 41 (критично 0, высоких 0, средних 4, низких 0)</li><li>Квантово-уязвимых: 0; устаревших: 3</li><li>Просканировано файлов: 128; эндпоинтов: 0</li><li>По категориям: weak_primitive 41</li><li>По контексту использования: хеширование 41</li><li>Зависимостей в манифестах: 8 — уязвимых версий не найдено (сверено по: снимок CVE: 468268 записей; OSV, срез 2026-12-11: 8 экосистем, 293329 записей)</li><li>Подавлено по базе исключений: 5</li><li>Пропущено тестовых файлов (юнит-тесты, по умолчанию): 128</li><li>Исключено по умолчанию: 27 файлов (тестовые корпуса, примеры и бенчмарки по умолчанию)</li></ul></div>
+ 
+ <h2>Что делать в первую очередь</h2>
+ 
+@@ -99,7 +99,7 @@ footer { margin-top:40px; color:var(--muted); font-size:13px; }
+   <button type="button" id="f-reset">Сбросить</button>
+   <span id="f-count" class="filters-count" aria-live="polite"></span>
+ </div>
+-<table id='findings-table'><thead><tr><th>Поверхность</th><th>Где</th><th>Алгоритм</th><th>Риск</th><th>Замена</th></tr></thead><tbody><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/bankdata.py:332 sha-1 sha-256 or sha-3'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/bankdata.py:332</code></td><td data-label='Алгоритм'>SHA-1</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>SHA-256 or SHA-3</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/cbom.py:132 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/cbom.py:132</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/cloud_live.py:82 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/cloud_live.py:82</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/cloud_live.py:108 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/cloud_live.py:108</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/collect.py:211 sha-1 sha-256 or sha-3'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/collect.py:211</code></td><td data-label='Алгоритм'>SHA-1</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>SHA-256 or SHA-3</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/correlation.py:114 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/correlation.py:114</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/harness.py:295 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/harness.py:295</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/harness.py:343 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/harness.py:343</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/harness.py:670 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/harness.py:670</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/harness.py:1245 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/harness.py:1245</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='medium' data-search='pqreadiness/harness.py:1245 hash reused across contexts without a domain tag prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, dst), hkdf with an info argument'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/harness.py:1245</code></td><td data-label='Алгоритм'>Hash reused across contexts without a domain tag</td><td data-label='Риск' class='sev-medium'>средний</td><td data-label='Замена'>Prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, DST), HKDF with an info argument</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/identity.py:31 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/identity.py:31</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/llm/discovery.py:474 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/llm/discovery.py:474</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/memory.py:54 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/memory.py:54</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/memory.py:62 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/memory.py:62</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/research/conflicts.py:162 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/research/conflicts.py:162</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/research/gate.py:86 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/research/gate.py:86</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/research/sources.py:247 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/research/sources.py:247</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/research/sources.py:310 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/research/sources.py:310</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/research/sources.py:557 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/research/sources.py:557</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/rulepack.py:34 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/rulepack.py:34</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/verification/evidence.py:361 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/verification/evidence.py:361</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/verification/evidence.py:368 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/verification/evidence.py:368</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/vex.py:166 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/vex.py:166</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/waivers.py:20 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/waivers.py:20</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/attack_paths.py:386 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/attack_paths.py:386</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/fuzzing.py:177 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/fuzzing.py:177</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/graph.py:317 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/graph.py:317</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/graph.py:488 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/graph.py:488</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/integration.py:220 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/integration.py:220</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='medium' data-search='pqreadiness/xmodule/languages.py:517 hash reused across contexts without a domain tag prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, dst), hkdf with an info argument'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/languages.py:517</code></td><td data-label='Алгоритм'>Hash reused across contexts without a domain tag</td><td data-label='Риск' class='sev-medium'>средний</td><td data-label='Замена'>Prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, DST), HKDF with an info argument</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='medium' data-search='pqreadiness/xmodule/languages.py:634 hash reused across contexts without a domain tag prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, dst), hkdf with an info argument'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/languages.py:634</code></td><td data-label='Алгоритм'>Hash reused across contexts without a domain tag</td><td data-label='Риск' class='sev-medium'>средний</td><td data-label='Замена'>Prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, DST), HKDF with an info argument</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='medium' data-search='pqreadiness/xmodule/languages.py:663 hash reused across contexts without a domain tag prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, dst), hkdf with an info argument'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/languages.py:663</code></td><td data-label='Алгоритм'>Hash reused across contexts without a domain tag</td><td data-label='Риск' class='sev-medium'>средний</td><td data-label='Замена'>Prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, DST), HKDF with an info argument</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/properties.py:153 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/properties.py:153</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/properties.py:181 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/properties.py:181</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/properties.py:199 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/properties.py:199</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='scripts/build_corpus_citations.py:110 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>scripts/build_corpus_citations.py:110</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='scripts/build_crypto_corpus_v2.py:758 sha-1 sha-256 or sha-3'><td data-label='Поверхность'>код</td><td data-label='Где'><code>scripts/build_crypto_corpus_v2.py:758</code></td><td data-label='Алгоритм'>SHA-1</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>SHA-256 or SHA-3</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='scripts/build_crypto_corpus_v2.py:875 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>scripts/build_crypto_corpus_v2.py:875</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='scripts/build_crypto_corpus_v2.py:1113 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>scripts/build_crypto_corpus_v2.py:1113</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='scripts/collect_crypto_corpus.py:451 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>scripts/collect_crypto_corpus.py:451</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr class='no-match' hidden><td colspan='5'>Ничего не найдено: ослабьте фильтр или сбросьте его кнопкой.</td></tr></tbody></table>
++<table id='findings-table'><thead><tr><th>Поверхность</th><th>Где</th><th>Алгоритм</th><th>Риск</th><th>Замена</th></tr></thead><tbody><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/bankdata.py:332 sha-1 sha-256 or sha-3'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/bankdata.py:332</code></td><td data-label='Алгоритм'>SHA-1</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>SHA-256 or SHA-3</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/cbom.py:132 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/cbom.py:132</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/cloud_live.py:82 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/cloud_live.py:82</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/cloud_live.py:108 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/cloud_live.py:108</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/collect.py:211 sha-1 sha-256 or sha-3'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/collect.py:211</code></td><td data-label='Алгоритм'>SHA-1</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>SHA-256 or SHA-3</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/correlation.py:114 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/correlation.py:114</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/harness.py:862 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/harness.py:862</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/harness.py:910 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/harness.py:910</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/harness.py:1238 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/harness.py:1238</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/harness.py:2320 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/harness.py:2320</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='medium' data-search='pqreadiness/harness.py:2320 hash reused across contexts without a domain tag prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, dst), hkdf with an info argument'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/harness.py:2320</code></td><td data-label='Алгоритм'>Hash reused across contexts without a domain tag</td><td data-label='Риск' class='sev-medium'>средний</td><td data-label='Замена'>Prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, DST), HKDF with an info argument</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/identity.py:31 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/identity.py:31</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/llm/discovery.py:474 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/llm/discovery.py:474</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/memory.py:54 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/memory.py:54</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/memory.py:62 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/memory.py:62</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/research/conflicts.py:162 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/research/conflicts.py:162</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/research/gate.py:86 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/research/gate.py:86</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/research/sources.py:247 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/research/sources.py:247</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/research/sources.py:310 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/research/sources.py:310</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/research/sources.py:557 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/research/sources.py:557</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/rulepack.py:34 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/rulepack.py:34</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/verification/evidence.py:361 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/verification/evidence.py:361</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/verification/evidence.py:368 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/verification/evidence.py:368</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/vex.py:166 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/vex.py:166</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/waivers.py:20 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/waivers.py:20</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/attack_paths.py:386 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/attack_paths.py:386</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/fuzzing.py:177 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/fuzzing.py:177</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/graph.py:317 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/graph.py:317</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/graph.py:488 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/graph.py:488</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/integration.py:220 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/integration.py:220</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='medium' data-search='pqreadiness/xmodule/languages.py:523 hash reused across contexts without a domain tag prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, dst), hkdf with an info argument'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/languages.py:523</code></td><td data-label='Алгоритм'>Hash reused across contexts without a domain tag</td><td data-label='Риск' class='sev-medium'>средний</td><td data-label='Замена'>Prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, DST), HKDF with an info argument</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='medium' data-search='pqreadiness/xmodule/languages.py:640 hash reused across contexts without a domain tag prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, dst), hkdf with an info argument'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/languages.py:640</code></td><td data-label='Алгоритм'>Hash reused across contexts without a domain tag</td><td data-label='Риск' class='sev-medium'>средний</td><td data-label='Замена'>Prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, DST), HKDF with an info argument</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='medium' data-search='pqreadiness/xmodule/languages.py:669 hash reused across contexts without a domain tag prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, dst), hkdf with an info argument'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/languages.py:669</code></td><td data-label='Алгоритм'>Hash reused across contexts without a domain tag</td><td data-label='Риск' class='sev-medium'>средний</td><td data-label='Замена'>Prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, DST), HKDF with an info argument</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/properties.py:153 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/properties.py:153</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/properties.py:181 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/properties.py:181</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='pqreadiness/xmodule/properties.py:199 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>pqreadiness/xmodule/properties.py:199</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='scripts/build_corpus_citations.py:110 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>scripts/build_corpus_citations.py:110</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='scripts/build_crypto_corpus_v2.py:758 sha-1 sha-256 or sha-3'><td data-label='Поверхность'>код</td><td data-label='Где'><code>scripts/build_crypto_corpus_v2.py:758</code></td><td data-label='Алгоритм'>SHA-1</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>SHA-256 or SHA-3</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='scripts/build_crypto_corpus_v2.py:875 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>scripts/build_crypto_corpus_v2.py:875</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='scripts/build_crypto_corpus_v2.py:1113 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>scripts/build_crypto_corpus_v2.py:1113</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr data-row data-surface='source' data-lang='Python' data-sev='info' data-search='scripts/collect_crypto_corpus.py:451 sha-256 no change'><td data-label='Поверхность'>код</td><td data-label='Где'><code>scripts/collect_crypto_corpus.py:451</code></td><td data-label='Алгоритм'>SHA-256</td><td data-label='Риск' class='sev-info'>информационно</td><td data-label='Замена'>no change</td></tr><tr class='no-match' hidden><td colspan='5'>Ничего не найдено: ослабьте фильтр или сбросьте его кнопкой.</td></tr></tbody></table>
+ <section class="vulnerability-cards" id="vulnerability-cards">
+ <h2>Карточки уязвимостей</h2>
+ <p>Классы визуально различаются: подтверждённый дефект, вероятный дефект, гипотеза AI, криптографическая рекомендация.</p>
+@@ -108,7 +108,7 @@ footer { margin-top:40px; color:var(--muted); font-size:13px; }
+ <dt>Статус проверки</dt><dd>not-verified</dd>
+ <dt>Уверенность</dt><dd>unknown</dd>
+ <dt>Компонент</dt><dd>Hash reused across contexts without a domain tag</dd>
+-<dt>Расположение</dt><dd>pqreadiness/xmodule/languages.py:663</dd>
++<dt>Расположение</dt><dd>pqreadiness/xmodule/languages.py:669</dd>
+ <dt>Описание</dt><dd>Hash reused across contexts without a domain tag</dd>
+ <dt>Техническое объяснение</dt><dd>Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.</dd>
+ <dt>Почему это проблема безопасности</dt><dd>Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.</dd>
+@@ -122,7 +122,7 @@ footer { margin-top:40px; color:var(--muted); font-size:13px; }
+ <dt>Статус проверки</dt><dd>not-verified</dd>
+ <dt>Уверенность</dt><dd>unknown</dd>
+ <dt>Компонент</dt><dd>Hash reused across contexts without a domain tag</dd>
+-<dt>Расположение</dt><dd>pqreadiness/xmodule/languages.py:634</dd>
++<dt>Расположение</dt><dd>pqreadiness/xmodule/languages.py:640</dd>
+ <dt>Описание</dt><dd>Hash reused across contexts without a domain tag</dd>
+ <dt>Техническое объяснение</dt><dd>Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.</dd>
+ <dt>Почему это проблема безопасности</dt><dd>Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.</dd>
+@@ -136,7 +136,7 @@ footer { margin-top:40px; color:var(--muted); font-size:13px; }
+ <dt>Статус проверки</dt><dd>not-verified</dd>
+ <dt>Уверенность</dt><dd>unknown</dd>
+ <dt>Компонент</dt><dd>Hash reused across contexts without a domain tag</dd>
+-<dt>Расположение</dt><dd>pqreadiness/xmodule/languages.py:517</dd>
++<dt>Расположение</dt><dd>pqreadiness/xmodule/languages.py:523</dd>
+ <dt>Описание</dt><dd>Hash reused across contexts without a domain tag</dd>
+ <dt>Техническое объяснение</dt><dd>Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.</dd>
+ <dt>Почему это проблема безопасности</dt><dd>Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.</dd>
+@@ -150,7 +150,7 @@ footer { margin-top:40px; color:var(--muted); font-size:13px; }
+ <dt>Статус проверки</dt><dd>not-verified</dd>
+ <dt>Уверенность</dt><dd>unknown</dd>
+ <dt>Компонент</dt><dd>Hash reused across contexts without a domain tag</dd>
+-<dt>Расположение</dt><dd>pqreadiness/harness.py:1245</dd>
++<dt>Расположение</dt><dd>pqreadiness/harness.py:2320</dd>
+ <dt>Описание</dt><dd>Hash reused across contexts without a domain tag</dd>
+ <dt>Техническое объяснение</dt><dd>Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.</dd>
+ <dt>Почему это проблема безопасности</dt><dd>Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.</dd>
+@@ -178,7 +178,7 @@ footer { margin-top:40px; color:var(--muted); font-size:13px; }
+ <dt>Статус проверки</dt><dd>not-verified</dd>
+ <dt>Уверенность</dt><dd>unknown</dd>
+ <dt>Компонент</dt><dd>SHA-256</dd>
+-<dt>Расположение</dt><dd>pqreadiness/harness.py:295</dd>
++<dt>Расположение</dt><dd>pqreadiness/harness.py:862</dd>
+ <dt>Описание</dt><dd>SHA-256</dd>
+ <dt>Техническое объяснение</dt><dd>No post-quantum exposure for this use today.</dd>
+ <dt>Почему это проблема безопасности</dt><dd>No post-quantum exposure for this use today.</dd>
+@@ -318,7 +318,7 @@ footer { margin-top:40px; color:var(--muted); font-size:13px; }
+ <dt>Статус проверки</dt><dd>not-verified</dd>
+ <dt>Уверенность</dt><dd>unknown</dd>
+ <dt>Компонент</dt><dd>SHA-256</dd>
+-<dt>Расположение</dt><dd>pqreadiness/harness.py:343</dd>
++<dt>Расположение</dt><dd>pqreadiness/harness.py:910</dd>
+ <dt>Описание</dt><dd>SHA-256</dd>
+ <dt>Техническое объяснение</dt><dd>No post-quantum exposure for this use today.</dd>
+ <dt>Почему это проблема безопасности</dt><dd>No post-quantum exposure for this use today.</dd>
+@@ -332,7 +332,7 @@ footer { margin-top:40px; color:var(--muted); font-size:13px; }
+ <dt>Статус проверки</dt><dd>not-verified</dd>
+ <dt>Уверенность</dt><dd>unknown</dd>
+ <dt>Компонент</dt><dd>SHA-256</dd>
+-<dt>Расположение</dt><dd>pqreadiness/harness.py:670</dd>
++<dt>Расположение</dt><dd>pqreadiness/harness.py:1238</dd>
+ <dt>Описание</dt><dd>SHA-256</dd>
+ <dt>Техническое объяснение</dt><dd>No post-quantum exposure for this use today.</dd>
+ <dt>Почему это проблема безопасности</dt><dd>No post-quantum exposure for this use today.</dd>
+@@ -446,7 +446,7 @@ footer { margin-top:40px; color:var(--muted); font-size:13px; }
+ <dt>Статус проверки</dt><dd>not-verified</dd>
+ <dt>Уверенность</dt><dd>unknown</dd>
+ <dt>Компонент</dt><dd>SHA-256</dd>
+-<dt>Расположение</dt><dd>pqreadiness/harness.py:1245</dd>
++<dt>Расположение</dt><dd>pqreadiness/harness.py:2320</dd>
+ <dt>Описание</dt><dd>SHA-256</dd>
+ <dt>Техническое объяснение</dt><dd>No post-quantum exposure for this use today.</dd>
+ <dt>Почему это проблема безопасности</dt><dd>No post-quantum exposure for this use today.</dd>
+@@ -818,15 +818,15 @@ footer { margin-top:40px; color:var(--muted); font-size:13px; }
+ </section>
+ <h2>Проблемные места</h2>
+ <p class="meta">Файл, строка, фрагмент кода и замена — по убыванию риска.</p>
+-<article><h3><code>pqreadiness/harness.py</code></h3><div class='place'><h4 class='sev-medium'>код · строка 1245 · Hash reused across contexts without a domain tag · средний</h4><p>Ошибка реализации: алгоритм может быть верным, но код ослабляет его.</p><p class='note'>Почему это баг: Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.</p><pre><code>probe_hash = hashlib.sha256(_canonical(</code></pre><p class='replacement'>Замена: Prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, DST), HKDF with an info argument</p><p class='note'>Достижимость: Достижимость не определена: место внутри приватной функции `_execute_program` — до неё нет пути от публичного API в пределах файла.</p><p class='source'>Первоисточник: «Execution of PQC Migration ( OMB Memorandum M-26-15 &amp; OMB Memorandum M-23-02 ) : CISA helps drive the federal migration to PQC through migration planning, working with cloud service providers, identifying systems most vulnerable to quantum attacks, and assessing cryptographic inventory submissions from across the Federal Civilian Executive Branch (FCEB).» — <a href='https://www.cisa.gov/quantum'>CISA PQC, § CISA Approach</a></p></div></article><article><h3><code>pqreadiness/xmodule/languages.py</code></h3><div class='place'><h4 class='sev-medium'>код · строки 517–663 (3 вхождения) · Hash reused across contexts without a domain tag · средний</h4><p>Ошибка реализации: алгоритм может быть верным, но код ослабляет его.</p><p class='note'>Почему это баг: Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.</p><pre><code>\tsum := sha256.Sum256([]byte(text))</code></pre><p class='replacement'>Замена: Prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, DST), HKDF with an info argument</p><p class='note'>Достижимость: Достижимость не определена: место вне распознанных функций.</p><p class='source'>Первоисточник: «Execution of PQC Migration ( OMB Memorandum M-26-15 &amp; OMB Memorandum M-23-02 ) : CISA helps drive the federal migration to PQC through migration planning, working with cloud service providers, identifying systems most vulnerable to quantum attacks, and assessing cryptographic inventory submissions from across the Federal Civilian Executive Branch (FCEB).» — <a href='https://www.cisa.gov/quantum'>CISA PQC, § CISA Approach</a></p></div></article>
++<article><h3><code>pqreadiness/harness.py</code></h3><div class='place'><h4 class='sev-medium'>код · строка 2320 · Hash reused across contexts without a domain tag · средний</h4><p>Ошибка реализации: алгоритм может быть верным, но код ослабляет его.</p><p class='note'>Почему это баг: Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.</p><pre><code>probe_hash = hashlib.sha256(_canonical(</code></pre><p class='replacement'>Замена: Prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, DST), HKDF with an info argument</p><p class='note'>Достижимость: Достижимость не определена: место внутри приватной функции `_execute_program` — до неё нет пути от публичного API в пределах файла.</p><p class='source'>Первоисточник: «Execution of PQC Migration ( OMB Memorandum M-26-15 &amp; OMB Memorandum M-23-02 ) : CISA helps drive the federal migration to PQC through migration planning, working with cloud service providers, identifying systems most vulnerable to quantum attacks, and assessing cryptographic inventory submissions from across the Federal Civilian Executive Branch (FCEB).» — <a href='https://www.cisa.gov/quantum'>CISA PQC, § CISA Approach</a></p></div></article><article><h3><code>pqreadiness/xmodule/languages.py</code></h3><div class='place'><h4 class='sev-medium'>код · строки 523–669 (3 вхождения) · Hash reused across contexts without a domain tag · средний</h4><p>Ошибка реализации: алгоритм может быть верным, но код ослабляет его.</p><p class='note'>Почему это баг: Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.</p><pre><code>\tsum := sha256.Sum256([]byte(text))</code></pre><p class='replacement'>Замена: Prefix every hash input with its purpose: sha256(b&quot;sig-challenge&quot; + …), hash_to_field(msg, DST), HKDF with an info argument</p><p class='note'>Достижимость: Достижимость не определена: место вне распознанных функций.</p><p class='source'>Первоисточник: «Execution of PQC Migration ( OMB Memorandum M-26-15 &amp; OMB Memorandum M-23-02 ) : CISA helps drive the federal migration to PQC through migration planning, working with cloud service providers, identifying systems most vulnerable to quantum attacks, and assessing cryptographic inventory submissions from across the Federal Civilian Executive Branch (FCEB).» — <a href='https://www.cisa.gov/quantum'>CISA PQC, § CISA Approach</a></p></div></article>
+ 
+ 
+ 
+ 
+ <h2>Модель угроз</h2><ul class="refs"><li>Защищаемые активы: криптографические материалы, видимые статическому анализу, — 41 актив(ов) на поверхностях: код (код, конфигурации, TLS-пробы эндпоинтов).</li><li>Нарушитель не персонифицирован; рассматриваются три класса возможностей: пассивный перехват записанного трафика, подделка подписи или MAC через баг реализации, внедрение уязвимой зависимости в цепочке поставки.</li><li>HNDL: квантово-уязвимых активов в найденном инвентаре нет.</li><li>Подделка данных: 4 баг(ов) реализации криптографии — на уязвимом пути возможны обход проверки подписи или MAC и утечка секрета.</li><li>Ограничения: вне области анализа остаются ключевой материал, HSM, прошивки и содержимое шифрованных каналов; отсутствие находки не доказывает отсутствие проблемы.</li><li>Это структурное описание угроз по данным сканирования, а не полноценный аудит безопасности системы.</li></ul>
+ <h2>План миграции</h2><section><h3>Волна 2 — код и конфигурация, 1–6 месяцев</h3><p>Замены локальные и проверяются обычными тестами: Hash reused across contexts without a domain tag.</p><ul><li>Разобрать найденное в коде и конфигурациях: Hash reused across contexts without a domain tag</li></ul></section><p class='meta'>Как проверить, что проблема устранена: после исправлений перезапустите скан по тому же пути — <code>pqreadiness scan &lt;путь&gt; --out &lt;каталог&gt; --pdf</code>; в CI ставьте гейт <code>--fail-on C --fail-on-new high</code>, чтобы сборка падала при появлении новых находок уровня critical/high. Совпадение находок до и после видно по стабильным ID в <code>scan.json</code>.</p>
+-<h2>Охват и свежесть</h2><ul class="refs"><li>Статус проверки: полный. Файлов просмотрено 128, исключено 27, тестовых пропущено 125.</li><li>База: снимок CVE: 468268 записей; OSV, срез 2026-12-11: 8 экосистем, 293329 записей, 2026-12-08 (свежая).</li><li>Учтено в оценке: 41 активов на поверхности source; TLS-эндпоинтов проверено 0.</li><li>Подавлено настройкой: 5 активов; причины и сроки — в политике проекта.</li></ul>
+-<h2>Паспорт прогона</h2><ul class="refs"><li>Сканер: pqreadiness 0.1.0; профиль: enterprise.</li><li>Проект: `текущий каталог`; версия: 4c1a9bc50cae (2026-12-24).</li><li>Набор правил: rule pack 2026.12.1, хеш правил `4fb93b7aa60ca6a6fc5d7a927b7847cccfecc23acc1705e81d71439d7d74511c`.</li><li>Конфигурация: хеш `1a0d4eaced6428039f2cee958b72c8ba656c0f302dc92f95081f1c6f10a01fe6` (профиль, исключения, подавления, база данных).</li><li>Свежесть данных: 2026-12-24.</li><li>Что входит: исходники, конфигурации, манифесты зависимостей, TLS-проба живого эндпоинта, если она запускалась.</li><li>Тестовые файлы по умолчанию пропускаются (`--include-tests` включает их обратно), поэтому баги реализации в тестах в баллы не входят.</li><li>Вендорный код (`vendor/`, `third_party/`) виден в списке активов (0 шт.), но штраф за него не начисляется.</li><li>Единица учёта — строка файла с одним алгоритмом; одинаковые (поверхность, файл, строка, алгоритм) считаются один раз.</li><li>Повторы одного алгоритма в разных местах дают отдельные строки, а штраф за них затухает внутри одного компонента (папки), не по всему репозиторию.</li><li>Количество активов между прогонами меняется вместе с набором файлов и этими правилами: сравнение по числу активов без учета коммита и профиля не показывает динамику риска.</li><li>Достижимость: для C строится граф вызовов от внешнего ввода; для Go, Rust, Java/Kotlin/C#, JS/TS и Python — эвристика «вызов лежит в экспортируемой функции, и её параметры используются на строке вызова». Статус «неизвестна» значит, что доказать не удалось: это не доказательство недостижимости, и риск она не снижает.</li></ul>
++<h2>Охват и свежесть</h2><ul class="refs"><li>Статус проверки: полный. Файлов просмотрено 128, исключено 27, тестовых пропущено 128.</li><li>База: снимок CVE: 468268 записей; OSV, срез 2026-12-11: 8 экосистем, 293329 записей, 2026-12-08 (свежая).</li><li>Учтено в оценке: 41 активов на поверхности source; TLS-эндпоинтов проверено 0.</li><li>Подавлено настройкой: 5 активов; причины и сроки — в политике проекта.</li></ul>
++<h2>Паспорт прогона</h2><ul class="refs"><li>Сканер: pqreadiness 0.1.0; профиль: enterprise.</li><li>Проект: `текущий каталог`; версия: 86188452dba2 (2026-12-26).</li><li>Набор правил: rule pack 2026.12.1, хеш правил `4fb93b7aa60ca6a6fc5d7a927b7847cccfecc23acc1705e81d71439d7d74511c`.</li><li>Конфигурация: хеш `1a0d4eaced6428039f2cee958b72c8ba656c0f302dc92f95081f1c6f10a01fe6` (профиль, исключения, подавления, база данных).</li><li>Свежесть данных: 2026-12-26.</li><li>Что входит: исходники, конфигурации, манифесты зависимостей, TLS-проба живого эндпоинта, если она запускалась.</li><li>Тестовые файлы по умолчанию пропускаются (`--include-tests` включает их обратно), поэтому баги реализации в тестах в баллы не входят.</li><li>Вендорный код (`vendor/`, `third_party/`) виден в списке активов (0 шт.), но штраф за него не начисляется.</li><li>Единица учёта — строка файла с одним алгоритмом; одинаковые (поверхность, файл, строка, алгоритм) считаются один раз.</li><li>Повторы одного алгоритма в разных местах дают отдельные строки, а штраф за них затухает внутри одного компонента (папки), не по всему репозиторию.</li><li>Количество активов между прогонами меняется вместе с набором файлов и этими правилами: сравнение по числу активов без учета коммита и профиля не показывает динамику риска.</li><li>Достижимость: для C строится граф вызовов от внешнего ввода; для Go, Rust, Java/Kotlin/C#, JS/TS и Python — эвристика «вызов лежит в экспортируемой функции, и её параметры используются на строке вызова». Статус «неизвестна» значит, что доказать не удалось: это не доказательство недостижимости, и риск она не снижает.</li></ul>
+ 
+ <footer>Отчёт сформирован pqreadiness. Оценка детерминированная; отсутствие находки не доказывает отсутствие проблемы.</footer>
+ <script>
+diff --git a/pqreadiness-out/report.md b/pqreadiness-out/report.md
+index f43b700..62da897 100644
+--- a/pqreadiness-out/report.md
++++ b/pqreadiness-out/report.md
+@@ -1,6 +1,6 @@
+ # Отчёт о готовности к постквантовой миграции: текущий каталог
+ 
+-Дата: 2026-12-24 16:02 UTC. Инструмент: pqreadiness.
++Дата: 2026-12-26 16:42 UTC. Инструмент: pqreadiness.
+ 
+ Источник: https://github.com/vladimirkiyan1256-design/pqreadiness
+ 
+@@ -18,17 +18,17 @@
+ - По контексту использования: хеширование 41
+ - Зависимостей в манифестах: 8 — уязвимых версий не найдено (сверено по: снимок CVE: 468268 записей; OSV, срез 2026-12-11: 8 экосистем, 293329 записей)
+ - Подавлено по базе исключений: 5
+-- Пропущено тестовых файлов (юнит-тесты, по умолчанию): 125
++- Пропущено тестовых файлов (юнит-тесты, по умолчанию): 128
+ - Исключено по умолчанию: 27 файлов (тестовые корпуса, примеры и бенчмарки по умолчанию)
+ 
+ ## Что делать в первую очередь
+ 
+ | Актив | Где | Риск | Контекст | Замена |
+ |---|---|---|---|---|
+-| Hash reused across contexts without a domain tag | pqreadiness/harness.py:1245 | средний | хеширование | Prefix every hash input with its purpose: sha256(b"sig-challenge" + …), hash_to_field(msg, DST), HKDF with an info argument |
+-| Hash reused across contexts without a domain tag | pqreadiness/xmodule/languages.py:517 | средний | хеширование | Prefix every hash input with its purpose: sha256(b"sig-challenge" + …), hash_to_field(msg, DST), HKDF with an info argument |
+-| Hash reused across contexts without a domain tag | pqreadiness/xmodule/languages.py:634 | средний | хеширование | Prefix every hash input with its purpose: sha256(b"sig-challenge" + …), hash_to_field(msg, DST), HKDF with an info argument |
+-| Hash reused across contexts without a domain tag | pqreadiness/xmodule/languages.py:663 | средний | хеширование | Prefix every hash input with its purpose: sha256(b"sig-challenge" + …), hash_to_field(msg, DST), HKDF with an info argument |
++| Hash reused across contexts without a domain tag | pqreadiness/harness.py:2320 | средний | хеширование | Prefix every hash input with its purpose: sha256(b"sig-challenge" + …), hash_to_field(msg, DST), HKDF with an info argument |
++| Hash reused across contexts without a domain tag | pqreadiness/xmodule/languages.py:523 | средний | хеширование | Prefix every hash input with its purpose: sha256(b"sig-challenge" + …), hash_to_field(msg, DST), HKDF with an info argument |
++| Hash reused across contexts without a domain tag | pqreadiness/xmodule/languages.py:640 | средний | хеширование | Prefix every hash input with its purpose: sha256(b"sig-challenge" + …), hash_to_field(msg, DST), HKDF with an info argument |
++| Hash reused across contexts without a domain tag | pqreadiness/xmodule/languages.py:669 | средний | хеширование | Prefix every hash input with its purpose: sha256(b"sig-challenge" + …), hash_to_field(msg, DST), HKDF with an info argument |
+ 
+ ## Модель угроз
+ 
+@@ -56,7 +56,7 @@
+ 
+ ### pqreadiness/harness.py
+ 
+-**код · строка 1245 · Hash reused across contexts without a domain tag · средний**
++**код · строка 2320 · Hash reused across contexts without a domain tag · средний**
+ 
+ Причина: Ошибка реализации: алгоритм может быть верным, но код ослабляет его.
+ 
+@@ -74,7 +74,7 @@ probe_hash = hashlib.sha256(_canonical(
+ 
+ ### pqreadiness/xmodule/languages.py
+ 
+-**код · строки 517–663 (3 вхождения) · Hash reused across contexts without a domain tag · средний**
++**код · строки 523–669 (3 вхождения) · Hash reused across contexts without a domain tag · средний**
+ 
+ Причина: Ошибка реализации: алгоритм может быть верным, но код ослабляет его.
+ 
+@@ -100,11 +100,11 @@ probe_hash = hashlib.sha256(_canonical(
+ | код | pqreadiness/cloud_live.py | 108 | SHA-256 | информационно |
+ | код | pqreadiness/collect.py | 211 | SHA-1 | информационно |
+ | код | pqreadiness/correlation.py | 114 | SHA-256 | информационно |
+-| код | pqreadiness/harness.py | 295 | SHA-256 | информационно |
+-| код | pqreadiness/harness.py | 343 | SHA-256 | информационно |
+-| код | pqreadiness/harness.py | 670 | SHA-256 | информационно |
+-| код | pqreadiness/harness.py | 1245 | SHA-256 | информационно |
+-| код | pqreadiness/harness.py | 1245 | Hash reused across contexts without a domain tag | средний |
++| код | pqreadiness/harness.py | 862 | SHA-256 | информационно |
++| код | pqreadiness/harness.py | 910 | SHA-256 | информационно |
++| код | pqreadiness/harness.py | 1238 | SHA-256 | информационно |
++| код | pqreadiness/harness.py | 2320 | SHA-256 | информационно |
++| код | pqreadiness/harness.py | 2320 | Hash reused across contexts without a domain tag | средний |
+ | код | pqreadiness/identity.py | 31 | SHA-256 | информационно |
+ | код | pqreadiness/llm/discovery.py | 474 | SHA-256 | информационно |
+ | код | pqreadiness/memory.py | 54 | SHA-256 | информационно |
+@@ -124,9 +124,9 @@ probe_hash = hashlib.sha256(_canonical(
+ | код | pqreadiness/xmodule/graph.py | 317 | SHA-256 | информационно |
+ | код | pqreadiness/xmodule/graph.py | 488 | SHA-256 | информационно |
+ | код | pqreadiness/xmodule/integration.py | 220 | SHA-256 | информационно |
+-| код | pqreadiness/xmodule/languages.py | 517 | Hash reused across contexts without a domain tag | средний |
+-| код | pqreadiness/xmodule/languages.py | 634 | Hash reused across contexts without a domain tag | средний |
+-| код | pqreadiness/xmodule/languages.py | 663 | Hash reused across contexts without a domain tag | средний |
++| код | pqreadiness/xmodule/languages.py | 523 | Hash reused across contexts without a domain tag | средний |
++| код | pqreadiness/xmodule/languages.py | 640 | Hash reused across contexts without a domain tag | средний |
++| код | pqreadiness/xmodule/languages.py | 669 | Hash reused across contexts without a domain tag | средний |
+ | код | pqreadiness/xmodule/properties.py | 153 | SHA-256 | информационно |
+ | код | pqreadiness/xmodule/properties.py | 181 | SHA-256 | информационно |
+ | код | pqreadiness/xmodule/properties.py | 199 | SHA-256 | информационно |
+@@ -137,7 +137,7 @@ probe_hash = hashlib.sha256(_canonical(
+ | код | scripts/collect_crypto_corpus.py | 451 | SHA-256 | информационно |
+ ## Охват и свежесть
+ 
+-- Статус проверки: полный. Файлов просмотрено 128, исключено 27, тестовых пропущено 125.
++- Статус проверки: полный. Файлов просмотрено 128, исключено 27, тестовых пропущено 128.
+ - База: снимок CVE: 468268 записей; OSV, срез 2026-12-11: 8 экосистем, 293329 записей, 2026-12-08 (свежая).
+ - Учтено в оценке: 41 активов на поверхности source; TLS-эндпоинтов проверено 0.
+ - Подавлено настройкой: 5 активов; причины и сроки — в политике проекта.
+@@ -145,10 +145,10 @@ probe_hash = hashlib.sha256(_canonical(
+ ## Паспорт прогона
+ 
+ - Сканер: pqreadiness 0.1.0; профиль: enterprise.
+-- Проект: `текущий каталог`; версия: 4c1a9bc50cae (2026-12-24).
++- Проект: `текущий каталог`; версия: 86188452dba2 (2026-12-26).
+ - Набор правил: rule pack 2026.12.1, хеш правил `4fb93b7aa60ca6a6fc5d7a927b7847cccfecc23acc1705e81d71439d7d74511c`.
+ - Конфигурация: хеш `1a0d4eaced6428039f2cee958b72c8ba656c0f302dc92f95081f1c6f10a01fe6` (профиль, исключения, подавления, база данных).
+-- Свежесть данных: 2026-12-24.
++- Свежесть данных: 2026-12-26.
+ - Что входит: исходники, конфигурации, манифесты зависимостей, TLS-проба живого эндпоинта, если она запускалась.
+ - Тестовые файлы по умолчанию пропускаются (`--include-tests` включает их обратно), поэтому баги реализации в тестах в баллы не входят.
+ - Вендорный код (`vendor/`, `third_party/`) виден в списке активов (0 шт.), но штраф за него не начисляется.
+@@ -180,7 +180,7 @@ probe_hash = hashlib.sha256(_canonical(
+ - **Критичность:** medium
+ - **Уверенность:** unknown
+ - **Компонент:** Hash reused across contexts without a domain tag
+-- **Расположение:** pqreadiness/xmodule/languages.py:663
++- **Расположение:** pqreadiness/xmodule/languages.py:669
+ - **Описание:** Hash reused across contexts without a domain tag
+ - **Техническое объяснение:** Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.
+ - **Почему это проблема безопасности:** Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.
+@@ -196,7 +196,7 @@ probe_hash = hashlib.sha256(_canonical(
+ - **Критичность:** medium
+ - **Уверенность:** unknown
+ - **Компонент:** Hash reused across contexts without a domain tag
+-- **Расположение:** pqreadiness/xmodule/languages.py:634
++- **Расположение:** pqreadiness/xmodule/languages.py:640
+ - **Описание:** Hash reused across contexts without a domain tag
+ - **Техническое объяснение:** Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.
+ - **Почему это проблема безопасности:** Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.
+@@ -212,7 +212,7 @@ probe_hash = hashlib.sha256(_canonical(
+ - **Критичность:** medium
+ - **Уверенность:** unknown
+ - **Компонент:** Hash reused across contexts without a domain tag
+-- **Расположение:** pqreadiness/xmodule/languages.py:517
++- **Расположение:** pqreadiness/xmodule/languages.py:523
+ - **Описание:** Hash reused across contexts without a domain tag
+ - **Техническое объяснение:** Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.
+ - **Почему это проблема безопасности:** Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.
+@@ -228,7 +228,7 @@ probe_hash = hashlib.sha256(_canonical(
+ - **Критичность:** medium
+ - **Уверенность:** unknown
+ - **Компонент:** Hash reused across contexts without a domain tag
+-- **Расположение:** pqreadiness/harness.py:1245
++- **Расположение:** pqreadiness/harness.py:2320
+ - **Описание:** Hash reused across contexts without a domain tag
+ - **Техническое объяснение:** Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.
+ - **Почему это проблема безопасности:** Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.
+@@ -260,7 +260,7 @@ probe_hash = hashlib.sha256(_canonical(
+ - **Критичность:** info
+ - **Уверенность:** unknown
+ - **Компонент:** SHA-256
+-- **Расположение:** pqreadiness/harness.py:295
++- **Расположение:** pqreadiness/harness.py:862
+ - **Описание:** SHA-256
+ - **Техническое объяснение:** No post-quantum exposure for this use today.
+ - **Почему это проблема безопасности:** No post-quantum exposure for this use today.
+@@ -420,7 +420,7 @@ probe_hash = hashlib.sha256(_canonical(
+ - **Критичность:** info
+ - **Уверенность:** unknown
+ - **Компонент:** SHA-256
+-- **Расположение:** pqreadiness/harness.py:343
++- **Расположение:** pqreadiness/harness.py:910
+ - **Описание:** SHA-256
+ - **Техническое объяснение:** No post-quantum exposure for this use today.
+ - **Почему это проблема безопасности:** No post-quantum exposure for this use today.
+@@ -436,7 +436,7 @@ probe_hash = hashlib.sha256(_canonical(
+ - **Критичность:** info
+ - **Уверенность:** unknown
+ - **Компонент:** SHA-256
+-- **Расположение:** pqreadiness/harness.py:670
++- **Расположение:** pqreadiness/harness.py:1238
+ - **Описание:** SHA-256
+ - **Техническое объяснение:** No post-quantum exposure for this use today.
+ - **Почему это проблема безопасности:** No post-quantum exposure for this use today.
+@@ -566,7 +566,7 @@ probe_hash = hashlib.sha256(_canonical(
+ - **Критичность:** info
+ - **Уверенность:** unknown
+ - **Компонент:** SHA-256
+-- **Расположение:** pqreadiness/harness.py:1245
++- **Расположение:** pqreadiness/harness.py:2320
+ - **Описание:** SHA-256
+ - **Техническое объяснение:** No post-quantum exposure for this use today.
+ - **Почему это проблема безопасности:** No post-quantum exposure for this use today.
+diff --git a/pqreadiness-out/report.pdf b/pqreadiness-out/report.pdf
+index dbb8ff81a4b4910d7e0216e122546762b9583157..65b08808c127eea01e8c8fe5b8be1f7ee257c1e1 100644
+GIT binary patch
+delta 10434
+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
+
+delta 10490
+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
+AqyPW_
+
+diff --git a/pqreadiness-out/sarif.json b/pqreadiness-out/sarif.json
+index 6fb7098..aab5e81 100644
+--- a/pqreadiness-out/sarif.json
++++ b/pqreadiness-out/sarif.json
+@@ -95,7 +95,7 @@
+                   "uri": "pqreadiness/harness.py"
+                 },
+                 "region": {
+-                  "startLine": 295
++                  "startLine": 862
+                 }
+               }
+             }
+@@ -126,7 +126,7 @@
+                   "uri": "pqreadiness/harness.py"
+                 },
+                 "region": {
+-                  "startLine": 343
++                  "startLine": 910
+                 }
+               }
+             }
+@@ -157,7 +157,7 @@
+                   "uri": "pqreadiness/harness.py"
+                 },
+                 "region": {
+-                  "startLine": 670
++                  "startLine": 1238
+                 }
+               }
+             }
+@@ -188,7 +188,7 @@
+                   "uri": "pqreadiness/harness.py"
+                 },
+                 "region": {
+-                  "startLine": 1245
++                  "startLine": 2320
+                 }
+               }
+             }
+@@ -219,7 +219,7 @@
+                   "uri": "pqreadiness/harness.py"
+                 },
+                 "region": {
+-                  "startLine": 1245
++                  "startLine": 2320
+                 }
+               }
+             }
+@@ -1118,7 +1118,7 @@
+                   "uri": "pqreadiness/xmodule/languages.py"
+                 },
+                 "region": {
+-                  "startLine": 517
++                  "startLine": 523
+                 }
+               }
+             }
+@@ -1149,7 +1149,7 @@
+                   "uri": "pqreadiness/xmodule/languages.py"
+                 },
+                 "region": {
+-                  "startLine": 634
++                  "startLine": 640
+                 }
+               }
+             }
+@@ -1180,7 +1180,7 @@
+                   "uri": "pqreadiness/xmodule/languages.py"
+                 },
+                 "region": {
+-                  "startLine": 663
++                  "startLine": 669
+                 }
+               }
+             }
+@@ -1362,8 +1362,8 @@
+           "rule_pack_hash": "4fb93b7aa60ca6a6fc5d7a927b7847cccfecc23acc1705e81d71439d7d74511c",
+           "config_hash": "1a0d4eaced6428039f2cee958b72c8ba656c0f302dc92f95081f1c6f10a01fe6",
+           "profile": "enterprise",
+-          "project_commit": "4c1a9bc50caeefa294f5e967db406b56aed33817",
+-          "fresh_as_of": "2026-12-24",
++          "project_commit": "86188452dba28ffdefb51dcc11cacafd05a72ca0",
++          "fresh_as_of": "2026-12-26",
+           "config": {
+             "profile": "enterprise",
+             "exclusions": [],
+diff --git a/pqreadiness-out/scan.json b/pqreadiness-out/scan.json
+index fae518e..5da50ba 100644
+--- a/pqreadiness-out/scan.json
++++ b/pqreadiness-out/scan.json
+@@ -8,8 +8,8 @@
+     "rule_pack_hash": "4fb93b7aa60ca6a6fc5d7a927b7847cccfecc23acc1705e81d71439d7d74511c",
+     "config_hash": "1a0d4eaced6428039f2cee958b72c8ba656c0f302dc92f95081f1c6f10a01fe6",
+     "profile": "enterprise",
+-    "project_commit": "4c1a9bc50caeefa294f5e967db406b56aed33817",
+-    "fresh_as_of": "2026-12-24",
++    "project_commit": "86188452dba28ffdefb51dcc11cacafd05a72ca0",
++    "fresh_as_of": "2026-12-26",
+     "config": {
+       "profile": "enterprise",
+       "exclusions": [],
+@@ -171,14 +171,14 @@
+   "findings": [
+     {
+       "id": "PQ-0cb553e484c6cbe2",
+-      "asset_id": "source|pqreadiness/harness.py|SHA-256|295",
++      "asset_id": "source|pqreadiness/harness.py|SHA-256|862",
+       "algorithm": "SHA-256",
+       "family": "hash",
+       "primitive": "hash",
+       "parameter": "",
+       "surface": "source",
+       "location": "pqreadiness/harness.py",
+-      "line": 295,
++      "line": 862,
+       "category": "weak_primitive",
+       "usage_context": "hash",
+       "risk": "No post-quantum exposure for this use today.",
+@@ -201,8 +201,8 @@
+         "surface": "source",
+         "language": "python",
+         "file": "pqreadiness/harness.py",
+-        "line_start": 295,
+-        "line_end": 295,
++        "line_start": 862,
++        "line_end": 862,
+         "evidence": "return hashlib.sha256(_canonical(result).encode(\"utf-8\")).hexdigest()",
+         "related_locations": [],
+         "data_flow": {
+@@ -232,14 +232,14 @@
+     },
+     {
+       "id": "PQ-402be6b1e4abd053",
+-      "asset_id": "source|pqreadiness/harness.py|SHA-256|343",
++      "asset_id": "source|pqreadiness/harness.py|SHA-256|910",
+       "algorithm": "SHA-256",
+       "family": "hash",
+       "primitive": "hash",
+       "parameter": "",
+       "surface": "source",
+       "location": "pqreadiness/harness.py",
+-      "line": 343,
++      "line": 910,
+       "category": "weak_primitive",
+       "usage_context": "hash",
+       "risk": "No post-quantum exposure for this use today.",
+@@ -262,8 +262,8 @@
+         "surface": "source",
+         "language": "python",
+         "file": "pqreadiness/harness.py",
+-        "line_start": 343,
+-        "line_end": 343,
++        "line_start": 910,
++        "line_end": 910,
+         "evidence": "return len(raw) == hashlib.sha256().digest_size",
+         "related_locations": [],
+         "data_flow": {
+@@ -293,14 +293,14 @@
+     },
+     {
+       "id": "PQ-50a041d89874f663",
+-      "asset_id": "source|pqreadiness/harness.py|SHA-256|670",
++      "asset_id": "source|pqreadiness/harness.py|SHA-256|1238",
+       "algorithm": "SHA-256",
+       "family": "hash",
+       "primitive": "hash",
+       "parameter": "",
+       "surface": "source",
+       "location": "pqreadiness/harness.py",
+-      "line": 670,
++      "line": 1238,
+       "category": "weak_primitive",
+       "usage_context": "hash",
+       "risk": "No post-quantum exposure for this use today.",
+@@ -323,8 +323,8 @@
+         "surface": "source",
+         "language": "python",
+         "file": "pqreadiness/harness.py",
+-        "line_start": 670,
+-        "line_end": 670,
++        "line_start": 1238,
++        "line_end": 1238,
+         "evidence": "probe_hash = hashlib.sha256(script.encode(\"utf-8\")).hexdigest()",
+         "related_locations": [],
+         "data_flow": {
+@@ -354,14 +354,14 @@
+     },
+     {
+       "id": "PQ-8f3fbf3cf7306104",
+-      "asset_id": "source|pqreadiness/harness.py|SHA-256|1245",
++      "asset_id": "source|pqreadiness/harness.py|SHA-256|2320",
+       "algorithm": "SHA-256",
+       "family": "hash",
+       "primitive": "hash",
+       "parameter": "",
+       "surface": "source",
+       "location": "pqreadiness/harness.py",
+-      "line": 1245,
++      "line": 2320,
+       "category": "weak_primitive",
+       "usage_context": "hash",
+       "risk": "No post-quantum exposure for this use today.",
+@@ -384,8 +384,8 @@
+         "surface": "source",
+         "language": "python",
+         "file": "pqreadiness/harness.py",
+-        "line_start": 1245,
+-        "line_end": 1245,
++        "line_start": 2320,
++        "line_end": 2320,
+         "evidence": "probe_hash = hashlib.sha256(_canonical(",
+         "related_locations": [],
+         "data_flow": {
+@@ -415,14 +415,14 @@
+     },
+     {
+       "id": "PQ-d0c802da9d90290e",
+-      "asset_id": "source|pqreadiness/harness.py|Hash reused across contexts without a domain tag|1245",
++      "asset_id": "source|pqreadiness/harness.py|Hash reused across contexts without a domain tag|2320",
+       "algorithm": "Hash reused across contexts without a domain tag",
+       "family": "protocol",
+       "primitive": "protocol",
+       "parameter": "",
+       "surface": "source",
+       "location": "pqreadiness/harness.py",
+-      "line": 1245,
++      "line": 2320,
+       "category": "implementation_bug",
+       "usage_context": "hash",
+       "risk": "Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.",
+@@ -445,8 +445,8 @@
+         "surface": "source",
+         "language": "python",
+         "file": "pqreadiness/harness.py",
+-        "line_start": 1245,
+-        "line_end": 1245,
++        "line_start": 2320,
++        "line_end": 2320,
+         "evidence": "probe_hash = hashlib.sha256(_canonical(",
+         "related_locations": [],
+         "data_flow": {
+@@ -2310,14 +2310,14 @@
+     },
+     {
+       "id": "PQ-91b7558b8a9040d6",
+-      "asset_id": "source|pqreadiness/xmodule/languages.py|Hash reused across contexts without a domain tag|517",
++      "asset_id": "source|pqreadiness/xmodule/languages.py|Hash reused across contexts without a domain tag|523",
+       "algorithm": "Hash reused across contexts without a domain tag",
+       "family": "protocol",
+       "primitive": "protocol",
+       "parameter": "",
+       "surface": "source",
+       "location": "pqreadiness/xmodule/languages.py",
+-      "line": 517,
++      "line": 523,
+       "category": "implementation_bug",
+       "usage_context": "hash",
+       "risk": "Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.",
+@@ -2340,8 +2340,8 @@
+         "surface": "source",
+         "language": "python",
+         "file": "pqreadiness/xmodule/languages.py",
+-        "line_start": 517,
+-        "line_end": 517,
++        "line_start": 523,
++        "line_end": 523,
+         "evidence": "\\tsum := sha256.Sum256([]byte(text))",
+         "related_locations": [],
+         "data_flow": {
+@@ -2371,14 +2371,14 @@
+     },
+     {
+       "id": "PQ-8319644cd672de2e",
+-      "asset_id": "source|pqreadiness/xmodule/languages.py|Hash reused across contexts without a domain tag|634",
++      "asset_id": "source|pqreadiness/xmodule/languages.py|Hash reused across contexts without a domain tag|640",
+       "algorithm": "Hash reused across contexts without a domain tag",
+       "family": "protocol",
+       "primitive": "protocol",
+       "parameter": "",
+       "surface": "source",
+       "location": "pqreadiness/xmodule/languages.py",
+-      "line": 634,
++      "line": 640,
+       "category": "implementation_bug",
+       "usage_context": "hash",
+       "risk": "Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.",
+@@ -2401,8 +2401,8 @@
+         "surface": "source",
+         "language": "python",
+         "file": "pqreadiness/xmodule/languages.py",
+-        "line_start": 634,
+-        "line_end": 634,
++        "line_start": 640,
++        "line_end": 640,
+         "evidence": "public static String sha256(String text) {",
+         "related_locations": [],
+         "data_flow": {
+@@ -2432,14 +2432,14 @@
+     },
+     {
+       "id": "PQ-62e2fd8f4ff6e5cd",
+-      "asset_id": "source|pqreadiness/xmodule/languages.py|Hash reused across contexts without a domain tag|663",
++      "asset_id": "source|pqreadiness/xmodule/languages.py|Hash reused across contexts without a domain tag|669",
+       "algorithm": "Hash reused across contexts without a domain tag",
+       "family": "protocol",
+       "primitive": "protocol",
+       "parameter": "",
+       "surface": "source",
+       "location": "pqreadiness/xmodule/languages.py",
+-      "line": 663,
++      "line": 669,
+       "category": "implementation_bug",
+       "usage_context": "hash",
+       "risk": "Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.",
+@@ -2462,8 +2462,8 @@
+         "surface": "source",
+         "language": "python",
+         "file": "pqreadiness/xmodule/languages.py",
+-        "line_start": 663,
+-        "line_end": 663,
++        "line_start": 669,
++        "line_end": 669,
+         "evidence": "String[] pair = new String[]{name, sha256(render(value))};",
+         "related_locations": [],
+         "data_flow": {
+@@ -2919,10 +2919,10 @@
+       },
+       "call-graph": {
+         "status": "ok",
+-        "functions": 1626,
+-        "edges": 2695,
++        "functions": 1634,
++        "edges": 2726,
+         "crypto_calls": 37,
+-        "unresolved": 6782,
++        "unresolved": 6810,
+         "limitations": [
+           "method close not found on _PinnedHTTPConnection",
+           "method close not found on _Text",
+@@ -2968,7 +2968,7 @@
+     "limitations": [
+       "анализаторы работают только по исходному коду Python и не выполняют его",
+       "отсутствие находки не означает отсутствия уязвимости",
+-      "call-graph: 6782 вызовов не разрешено статически"
++      "call-graph: 6810 вызовов не разрешено статически"
+     ],
+     "unknown": "отсутствие результата не интерпретируется как отсутствие уязвимости"
+   },
+@@ -2980,7 +2980,7 @@
+     "files": {
+       "scanned": 128,
+       "excluded": 27,
+-      "skipped_tests": 125,
++      "skipped_tests": 128,
+       "endpoints": 0,
+       "tls_in_scope": []
+     },
+@@ -3020,9 +3020,9 @@
+     },
+     "base": {
+       "source": "снимок CVE: 468268 записей; OSV, срез 2026-12-11: 8 экосистем, 293329 записей",
+-      "path": "/vercel/sandbox/repo/pqreadiness/data/cve-nvd-full.json.gz",
++      "path": "/tmp/p1c-rev5repo/pqreadiness/data/cve-nvd-full.json.gz",
+       "date": "2026-12-08",
+-      "age_days": 16,
++      "age_days": 18,
+       "freshness": "fresh"
+     },
+     "limits": {
+@@ -3049,7 +3049,7 @@
+       "status_class": "probable",
+       "confidence": "unknown",
+       "affected_component": "Hash reused across contexts without a domain tag",
+-      "location": "pqreadiness/xmodule/languages.py:663",
++      "location": "pqreadiness/xmodule/languages.py:669",
+       "description": "Hash reused across contexts without a domain tag",
+       "technical_explanation": "Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.",
+       "why_security_issue": "Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.",
+@@ -3071,7 +3071,7 @@
+       "status_class": "probable",
+       "confidence": "unknown",
+       "affected_component": "Hash reused across contexts without a domain tag",
+-      "location": "pqreadiness/xmodule/languages.py:634",
++      "location": "pqreadiness/xmodule/languages.py:640",
+       "description": "Hash reused across contexts without a domain tag",
+       "technical_explanation": "Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.",
+       "why_security_issue": "Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.",
+@@ -3093,7 +3093,7 @@
+       "status_class": "probable",
+       "confidence": "unknown",
+       "affected_component": "Hash reused across contexts without a domain tag",
+-      "location": "pqreadiness/xmodule/languages.py:517",
++      "location": "pqreadiness/xmodule/languages.py:523",
+       "description": "Hash reused across contexts without a domain tag",
+       "technical_explanation": "Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.",
+       "why_security_issue": "Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.",
+@@ -3115,7 +3115,7 @@
+       "status_class": "probable",
+       "confidence": "unknown",
+       "affected_component": "Hash reused across contexts without a domain tag",
+-      "location": "pqreadiness/harness.py:1245",
++      "location": "pqreadiness/harness.py:2320",
+       "description": "Hash reused across contexts without a domain tag",
+       "technical_explanation": "Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.",
+       "why_security_issue": "Two hash calls in one file, neither carrying a prefix, label or context argument, share one input space: a challenge from one protocol can be replayed as a commitment in another. A bare sha256 without a prefix is NOT a vulnerability by itself — the rule fires only when two untagged hashes coexist in the same file, and one hash call alone is never reported.",
+@@ -3159,7 +3159,7 @@
+       "status_class": "recommendation",
+       "confidence": "unknown",
+       "affected_component": "SHA-256",
+-      "location": "pqreadiness/harness.py:295",
++      "location": "pqreadiness/harness.py:862",
+       "description": "SHA-256",
+       "technical_explanation": "No post-quantum exposure for this use today.",
+       "why_security_issue": "No post-quantum exposure for this use today.",
+@@ -3379,7 +3379,7 @@
+       "status_class": "recommendation",
+       "confidence": "unknown",
+       "affected_component": "SHA-256",
+-      "location": "pqreadiness/harness.py:343",
++      "location": "pqreadiness/harness.py:910",
+       "description": "SHA-256",
+       "technical_explanation": "No post-quantum exposure for this use today.",
+       "why_security_issue": "No post-quantum exposure for this use today.",
+@@ -3401,7 +3401,7 @@
+       "status_class": "recommendation",
+       "confidence": "unknown",
+       "affected_component": "SHA-256",
+-      "location": "pqreadiness/harness.py:670",
++      "location": "pqreadiness/harness.py:1238",
+       "description": "SHA-256",
+       "technical_explanation": "No post-quantum exposure for this use today.",
+       "why_security_issue": "No post-quantum exposure for this use today.",
+@@ -3584,7 +3584,7 @@
+       "status_class": "recommendation",
+       "confidence": "unknown",
+       "affected_component": "SHA-256",
+-      "location": "pqreadiness/harness.py:1245",
++      "location": "pqreadiness/harness.py:2320",
+       "description": "SHA-256",
+       "technical_explanation": "No post-quantum exposure for this use today.",
+       "why_security_issue": "No post-quantum exposure for this use today.",
+diff --git a/pqreadiness-out/snapshot.json b/pqreadiness-out/snapshot.json
+index 0e63165..251b152 100644
+--- a/pqreadiness-out/snapshot.json
++++ b/pqreadiness-out/snapshot.json
+@@ -1,6 +1,6 @@
+ {
+   "version": 1,
+-  "created": "2026-12-24 16:02 UTC",
++  "created": "2026-12-26 16:42 UTC",
+   "target": ".",
+   "grade": "B",
+   "score": 83.5,
+@@ -13,35 +13,35 @@
+       "algorithm": "SHA-256",
+       "surface": "source",
+       "location": "pqreadiness/harness.py",
+-      "line": 295,
++      "line": 862,
+       "severity": "info"
+     },
+     "575deca54f5f5fcb28e84b5ec0f8eabb#1": {
+       "algorithm": "SHA-256",
+       "surface": "source",
+       "location": "pqreadiness/harness.py",
+-      "line": 343,
++      "line": 910,
+       "severity": "info"
+     },
+     "575deca54f5f5fcb28e84b5ec0f8eabb#2": {
+       "algorithm": "SHA-256",
+       "surface": "source",
+       "location": "pqreadiness/harness.py",
+-      "line": 670,
++      "line": 1238,
+       "severity": "info"
+     },
+     "575deca54f5f5fcb28e84b5ec0f8eabb#3": {
+       "algorithm": "SHA-256",
+       "surface": "source",
+       "location": "pqreadiness/harness.py",
+-      "line": 1245,
++      "line": 2320,
+       "severity": "info"
+     },
+     "91e929a64571c72b5c692495c9f26d80#0": {
+       "algorithm": "Hash reused across contexts without a domain tag",
+       "surface": "source",
+       "location": "pqreadiness/harness.py",
+-      "line": 1245,
++      "line": 2320,
+       "severity": "medium"
+     },
+     "5fb129f121076e8ad4c62598681e7c16#0": {
+@@ -244,21 +244,21 @@
+       "algorithm": "Hash reused across contexts without a domain tag",
+       "surface": "source",
+       "location": "pqreadiness/xmodule/languages.py",
+-      "line": 517,
++      "line": 523,
+       "severity": "medium"
+     },
+     "37402d9848da8d056c1184e8affaa391#1": {
+       "algorithm": "Hash reused across contexts without a domain tag",
+       "surface": "source",
+       "location": "pqreadiness/xmodule/languages.py",
+-      "line": 634,
++      "line": 640,
+       "severity": "medium"
+     },
+     "37402d9848da8d056c1184e8affaa391#2": {
+       "algorithm": "Hash reused across contexts without a domain tag",
+       "surface": "source",
+       "location": "pqreadiness/xmodule/languages.py",
+-      "line": 663,
++      "line": 669,
+       "severity": "medium"
+     },
+     "67c0b593a1ccedb930bc6a3870a85884#0": {
+diff --git a/pqreadiness-out/vex.json b/pqreadiness-out/vex.json
+index 943a311..be32319 100644
+--- a/pqreadiness-out/vex.json
++++ b/pqreadiness-out/vex.json
+@@ -2,7 +2,7 @@
+   "@context": "https://openvex.dev/ns/v0.2.0",
+   "@id": "urn:uuid:0e309bf5-03b7-35df-04fa-35bcd752ac4a",
+   "author": "pqreadiness",
+-  "timestamp": "2026-12-24T16:02:01Z",
++  "timestamp": "2026-12-26T16:42:36Z",
+   "version": 1,
+   "tooling": {
+     "name": "pqreadiness",
