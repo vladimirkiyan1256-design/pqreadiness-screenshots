@@ -10,49 +10,6 @@ index 93ac13b..fd17b7a 100644
          run: |
            pip install --quiet -e ".[dev]"
            set -o pipefail
-diff --git a/.mlai/CONVENTIONS.md b/.mlai/CONVENTIONS.md
-index 13e189a..d5b1c26 100644
---- a/.mlai/CONVENTIONS.md
-+++ b/.mlai/CONVENTIONS.md
-@@ -1,29 +1,11 @@
--# Conventions
--
--## Guards (added after a mistake repeated)
--- Before calling UI work done, render it in the browser at 390px and 1280px and check overflow, clipped text, overlap and contrast.
--- Generated HTML (report.py, web.py) must wrap long tokens: code needs `overflow-wrap:anywhere`, and so do reference links. A 74-character file path in a requirements list scrolled the 390px report sideways by 117px; `word-break` only on `article h3 code` and `td code` was not enough.
--- Python files are scanned by `pqreadiness/detect/python_ast.py`, not by the textual `RULES` in `patterns.py`. A new rule added to `RULES` for `.py` silently does nothing unless the file fails to parse; add the detection to the AST walker (and keep the textual one only as the fallback).
--- Every rule in `patterns.py` is gated by a language set, and a gap there is silent: the BN254/BLS12-381 rule was C-only, so Rust zk code built entirely on those curves produced one finding per repository, and `.sol` was not in `CODE_EXTENSIONS` at all. When adding an algorithm, check which languages the rule set covers and scan a real repository of that language.
--- The misuse patterns in `pqreadiness/detect/misuse.py` must match a **call**, not the name of a scheme: Rust and Python pass the padding or mode as a value, so a bare name fires on `use`/`import` (even a group over several lines), `struct`/`impl`/`static` declarations and the decrypt side — `rsa-pkcs1-encrypt` gave 10 false findings in `cryptography`. Suppression covers imports, declarations and the fixed half; `_FIXED_SIDE_CALL` matches the whole identifier, so `RSA_private_decrypt(` counts and `\b(?:decrypt|sign)\b` does not, `_` being a word character. Rust `Ecb`/`types::ECB`/`Cipher::aes_*_ecb()` are names, not modes (AES-KW drives ECB legitimately). `test_misuse.py::test_every_name_matching_pattern_is_a_known_exception` fails unless a pattern contains a call or is in `_NAME_MATCH_OK` with its reason.
--- `misuse.LANG_OF_EXT` is a second silent gate: a language missing there gets **no** bug classes at all, even though `source.py` scans its files (Java, Kotlin, Scala and C# were missing). Java and Kotlin name the mode in the JCA transformation string, so the ECB pattern matches `AES[\w]*/ECB/`; `"RSA/ECB/NoPadding"` is not an ECB mode. In Java and C# the padding constant also appears in constant tables (`map.put("RSA_NO_PADDING", …)`), so `rsa-no-padding` there requires a cipher call on the line (`Cipher.getInstance`, `CipherUtilities.GetCipher`, `…encrypt(`, `doFinal(`).
--- A primitive named after the algorithm is the algorithm, not a misuse, and the guard belongs to the declaring class or file: AES key wrap (RFC 3394) and CMAC (SP 800-38B) drive ECB one block at a time and KW's 8-byte IV is fixed by the standard; RSA-KEM (ISO 18033-2) applies the raw RSA transform to a random secret. `misuse._primitive_class` suppresses `ecb-mode`/`static-iv` in a class or file named `Kw`/`KeyWrap`/`Cmac` and `rsa-no-padding` only in `RsaKem` — tink-java gave 10 false findings without it. A bare `Kem` is too wide: `DotNetMLKemTest` would hide textbook RSA.
--- In Java `tag` is also a DER/ASN.1 tag, so `_MAC_WORD_JAVA` keeps only `mac|hmac|digest` for operator comparisons (`if (tag != expectedTag)` in tink's ASN.1 parser was a false MAC finding); `Arrays.equals(tag, expectedTag)` still counts, which is how an AEAD tag is compared. All other `tag` handling stays in `_MAC_WORD` and `MAC_EQUAL`.
--- `MAC_EQUAL` в `misuse.py` привязан к языку; `_MAC_WORD` = `mac|hmac|digest|tag` плюс цифры или `_`-голова (`hmac_value`), а `signature` исключено: в JS/web3 `m.signature === methodSignature` это подпись RPC-метода (ложная находка на `zksync-era`). После правки пересканировать `ruoyi` и `zksync-era` (ожидание 0).
--- Three silent gates found on geth. (1) A selector is not a package: `genesis.Nonce = header.Nonce.Uint64()` is a field conversion — in a Go file with imports only a `math/rand` import counts (`_go_math_rand`), and the method part carries `(?<![\w.])`. (2) A bare `NoPadding` outside Java, C# and Python names an encoding alphabet (`base32.NoPadding`); only `RSA_NO_PADDING` counts there. (3) A guard belongs to a variable, not a file: `KeyValidate`/`validate` on one key must not hide an unchecked `Uncompress` of another (`_go_guarded`/`_rust_guarded`). Rescan geth after touching these.
--- Rebuilding the crypto corpus on a machine without `scripts/collect_crypto_corpus.py` used to write `topics: []` for every rebuilt document (199 documents lost their topics in one remote run). Any derived field computed by an optional import must keep the previous value when that import fails, and say so on stderr; after every remote rebuild compare `stats-v2.json` topic counts against `HEAD`.
--- RFCXML tag names are case-sensitive: `<postalLine>` is camelCase, so tag lookups go through `_local(tag).lower()`. Re-fetching the XML sources needs www.rfc-editor.org, which is not on the default allowlist.
--- Short algorithm names in binary files count only as NUL-terminated strings: a bare `MD5` or `RC4` occurs by chance in multi-megabyte proof blobs and produced critical findings for sp1. Detection code that walks a large file must not slice the whole prefix per match — `callback_calls` did and a 7 MB generated C++ file took minutes; keep such cursors monotonic.
--- Source files above `MAX_FILE_BYTES` (2 MB) are cut by `source.split_chunks` into 256 KB pieces that start at a top-level definition and are scanned with a line offset — they are not skipped. Generated field arithmetic in risc0/sp1 (`poly_ext.rs`, 9–23 MB) used to be dropped with a "skipped, exceeds" error. Files above 64 MB are still skipped; when testing any limit change, scan a real multi-megabyte generated file and check the reported line numbers.
--- A `Cargo.lock` entry with `source = "git+...#<sha>"` is a fork: its version string says nothing about upstream, so it is never matched against the advisory base. It appears as `источник не проверен: git-зависимость url@sha` (info, no score effect) and `--verify-git-deps` shallow-fetches that one commit for crypto crates only (name filter, max 20, cache `~/.cache/pqreadiness/git`). Matching a fork by version produced a false all-clear or a false CVE.
--- Profiles live in `pqreadiness/profiles.py`: `enterprise` (default), `enterprise-pqc` (exposure weights 1.6/1.5/1.3/1.2 vs source 0.7, swap-vs-redesign metric) and `web3` (BN254/BLS12-381 out of the PQ axis, `zk_pq_score`). A new profile must be wired into `score()` and passed to **every** call site in `cli.py` — the console and `--json` once scored without the flag while reports used it (25/100 next to 100/100).
--- A low web3 PQ score is not proof the ZK exclusion failed: check `zk_curve_count` in `snapshot.json`; zkVM repos still land on F 25 because ECDSA/RSA/SHA remain.
--- `pdf/document.py` `table_row` must reserve the height of the whole wrapped replacement, not one line: a row near the bottom otherwise runs under the page number (sp1, zkevm-circuits).
--- Report a test, build or fix as passing only after running it in the same task; quote the command and its result, and write "Not verified:" otherwise.
--- `build_crypto_corpus_v2.py` checkpoints only between documents: a document killed mid-conversion restarts from scratch. A job is restarted when the session resumes, killing its child — a PDF that needs more than a few minutes of docling must run detached (`setsid nohup bash <loop> &`), never inside a job, or it is reported "running" every hour and never finishes.
--- After merging rebuilt PDFs into `data/crypto-corpus`, run `build_crypto_corpus_v2.py --repair-formulas --out data/crypto-corpus`: a rebuild reintroduces the formula artifacts listed in `formula-fixes.json`, and `tests/test_crypto_corpus.py::test_formula_fixes_already_applied` fails until they are repaired. Rebuild `citations-v2.json.gz` after that repair, not before.
--- Detection guards after the external audit: a match nested more than one character inside a string literal is documentation, not a call (`const documentation = "crypto.createHash('md5')"` produced a false MD5 asset). Java `Mac.getInstance("HmacMD5")` is HMAC-MD5, not HMAC-SHA1, and HmacSHA256 had no asset at all. MD2/MD4/RC2 have their own registry entries instead of aliasing to MD5/DES, and `Cipher.getInstance("RC2/…")` is mapped in `_cipher_name`. The BLS scalar guard covers ±3 lines, not the file (a checked `&a` used to hide an unchecked `&b` 8 lines lower). ML-KEM covers a classical key exchange only through an explicit hybrid group name (`X25519MLKEM768`, `SecP256r1MLKEM768`) or a token within ±3 lines; a mention anywhere in the file no longer hides an unrelated X25519 exchange. Python `ec.ECDSA(...)` is a signature asset, not ECDH.
- - Reachability for non-C sources is `detect/reach_lite.py`, not `reach.py`: it answers only "sits in an exported function, and does the call line use its parameters?" and never claims a call path. `reachable` there means an exported entry (Go capitalised, Rust `pub`, JVM public/protected, JS `export`, Python without `_`); a private enclosing function stays `unknown` with the reason. It parses only files that actually carry a candidate finding, so the full suite stays at ~70 s. Extending it means adding a parser to `_PARSERS` and a language to `LANGUAGES`, plus a test in `tests/test_reach_lite.py`. JWT `alg` maps through `_jwt_algorithm`: HS256 is HMAC-SHA256 (not a plain SHA-256 hash), ES256/384/512 keep P-256/P-384/P-521, EdDSA is Ed25519. `algorithm_by_name` is `lru_cache`d; `registry.lookup` is a plain dict read (0.13 µs) and needs no cache.
-+- The Python function regex in `reach_lite._PY` must take `-> ReturnType:` and a multi-line signature, and `_python_body` must start after the end of the signature match, not at the `def` line. It used to fail on both, so every annotated or wrapped Python function was invisible and Python reachability and the §7.3 data flow silently produced nothing. Pinned by `tests/test_reach_lite.py::test_python_return_annotation_and_multiline_signature_are_parsed`.
-+- `xmodule/flow.py` (§7.3) matches a sink by its evidence line, not by a bare-call regex: `_mentions(asset.evidence, name)` with `(?<![\w.])name(?![\w])` is what sees `hashlib.md5(key).digest()` and `Cipher(algorithms.AES(key), …)`, which `_CALL_SITE` (no nested parens, no dotted callee) never captures. The lookbehind is deliberate: `self.hmac_key` on a sink line is an attribute, not the tracked value. `run_scan` attaches paths through `flow.attach`, which builds the graph over the scan roots with the same `exclude`/`exclude_tests`, so a path never runs through a file the scan skipped. `flow.py` defines its own `Path` dataclass — the filesystem one is imported as `FsPath` there.
-+- `pqreadiness-out/` is committed output: any change to the generator, the rules or the scanner's own code makes the CI step "Committed reports match the scanner" red until `scripts/check_reports.py --write` runs and the eight artifacts are committed. This was red from 0b554d2 (the §2.2 finding model landed without a rebuild).
-+- `tests/test_stage6_reporting.py::test_benchmark_configs_enable_pdf` reads tracked fixtures in `tests/fixtures/benchmark_configs/`; the `benchmark/` directory is local and untracked, so no test may point at it. New files under `tests/fixtures/` raise `scope.files.excluded` in the scan report, so regenerate `pqreadiness-out/` in a clean checkout (no untracked `examples/pqreadiness-out/report.html`, origin URL `https://github.com/vladimirkiyan1256-design/pqreadiness`), otherwise CI's report check stays red.
-+- Naming a content-hash variable `digest` makes the scanner flag the comparison as a MAC check (`_MAC_WORD` contains `digest`). The graph parse cache compares SHA-256 content hashes, not tags, so the variable is `content_hash`.
- - Vendor host pages (Palo Alto, Fortinet, Cisco) are outside the allowlist and each accepts only some user agents: docs.fortinet.com and docs.paloaltonetworks.com need a browser UA, cisco.com refuses it and wants `pqreadiness-corpus/1.0 (...)`. `fetch_all(..., browser_ua=True)` retries with the next UA; `audit_crypto_corpus.fetch` falls back to the instabox machine.
--- `audit_corpus_formulas.py` keeps its known-broken list in `formulas-broken.json` (currently empty), so any artifact it reports is "new". On 2026-12-13 it reports 0 (база 0, новых 0), and `formula-fixes.json` holds 7 repairs — both `nist-fips-180-4` artifacts included (`\underbrace` figure → artwork, `\begin{array} { r l` stub torn from the 6.2.2 assignment table → drop), plus `nist-fips-197`, `nist-fips-203`, `nist-fips-204`, `nist-sp-800-56b-r2`, `nist-sp-800-90b`. What the formula checker does not cover is scrambled text, and that is now `audit_corpus_text.py`'s job: three rules — reversed table cells `) 0 ( 4 H` (≥2 per block), a series of LaTeX spaces `\,` in a paragraph (≥3), and reversed equations (doubled one-letter variables `a a b b` beside operators, PDF only). Thresholds were tuned on the live corpus: on 1142 documents and 44 PDFs they fire on the damage and on nothing else (`(CCID) 2 (` and `1\,000` must not count); before the repair they found 9 damaged blocks in `nist-fips-180-4`, after it 0. The third rule stays a heuristic: a reversed equation whose variables are all distinct after the flip (`T a b ROTL c d e …`) slips through, and loosening the operator threshold instead catches RFC hex dumps (rfc-2268/2991/3713) and re-flowed section titles. That gap is deliberate and pinned by `tests/test_audit_corpus_text.py::test_reversed_math_without_doubled_letters_is_a_known_gap` — if that test fails, the rule got stricter and the live corpus needs a false-positive sweep before the change is kept. Known damage lives in `text-broken.json` (currently empty), so the script fails only on new. The repair itself is `text-fixes.json` (§5.3.1–5.3.6.2 keyed by `after`/`count`/`expect_sha1`, §6.1.2–§6.2.2 keyed by exact `broken`→`text`), applied by `--repair-formulas` and idempotent.
--- Before finishing, stop the servers and background commands you started; long-lived work goes in a job or the preview.
-+- `audit_corpus_formulas.py` keeps its known-broken list in `formulas-broken.json` (currently empty), so any artifact it reports is "new". On 2026-12-13 it reports 0 (база 0, новых 0), and `formula-fixes.json` holds 7 repairs — both `nist-fips-180-4` artifacts included (`\underbrace` figure → artwork, `\begin{array} { r l` stub torn from the 6.2.2 assignment table → drop), plus `nist-fips-197`, `nist-fips-203`, `nist-fips-204`, `nist-sp-800-56b-r2`, `nist-sp-800-90b`. What the formula checker does not cover is scrambled text, and that is now `audit_corpus_text.py`'s job: three rules — reversed table cells `) 0 ( 4 H` (≥2 per block), a series of LaTeX spaces `\,` in a paragraph (≥3), and reversed equations (doubled one-letter variables `a a b b` beside operators, PDF only). Thresholds were tuned on the live corpus: on 1142 documents and 44 PDFs they fire on the damage and on nothing else (`(CCID) 2 (` and `1\,000` must not count); before the repair they found 9 damaged blocks in `nist-fips-180-4`, after it 0. The third rule stays a heuristic: a reversed equ
-+
-+## Guards (added after a mistake repeated)
-+- Do not skip tests to make a run pass unless the task asks for it.
 diff --git a/pqreadiness-out/cbom.json b/pqreadiness-out/cbom.json
 index df27dcb..577337f 100644
 --- a/pqreadiness-out/cbom.json
@@ -1955,7 +1912,7 @@ index 943a311..2604a88 100644
        "products": [
          {
 diff --git a/pqreadiness/harness.py b/pqreadiness/harness.py
-index 873fbde..acebe0b 100644
+index 873fbde..0a8c84b 100644
 --- a/pqreadiness/harness.py
 +++ b/pqreadiness/harness.py
 @@ -72,6 +72,7 @@ MAX_STDERR_BYTES = 64 * 1024
@@ -2546,15 +2503,16 @@ index 873fbde..acebe0b 100644
  
  class NetworkBlocked(OSError):
      """Raised instead of a connect: the harness runs probes offline."""
-@@ -146,11 +711,11 @@ if os.environ.get("PQR_TEST_LIMITS"):
+@@ -146,11 +711,12 @@ if os.environ.get("PQR_TEST_LIMITS"):
      _cpu = max(1, int(_limits["cpu_seconds"]))
      _mem = int(_limits["memory_mb"]) * 1024 * 1024
      _file = int(_limits["file_mb"]) * 1024 * 1024
 -    # The supervisor child filter only allows RLIMIT_CPU; the launcher has
 -    # already applied the other limits before exec, so these are best-effort.
-+    # The process filter only allows changing RLIMIT_CPU and RLIMIT_NPROC;
-+    # the launcher has already applied the other limits before exec, so
-+    # these are best-effort.  RLIMIT_NPROC keeps the launcher's value.
++    # The process filter only allows changing RLIMIT_CPU.
++    # RLIMIT_NPROC retains the launcher's inherited value; the launcher
++    # has already applied the other limits before exec, so these are
++    # best-effort.
      for _name, _value in (("RLIMIT_CPU", _cpu), ("RLIMIT_AS", _mem),
 -                          ("RLIMIT_FSIZE", _file), ("RLIMIT_CORE", 0),
 -                          ("RLIMIT_NPROC", 0)):
@@ -2562,7 +2520,7 @@ index 873fbde..acebe0b 100644
          if hasattr(_resource, _name):
              try:
                  _resource.setrlimit(getattr(_resource, _name), (_value, _value))
-@@ -192,6 +757,7 @@ def finish_evidence(property_id, calls, variable="", target="", detail=""):
+@@ -192,6 +758,7 @@ def finish_evidence(property_id, calls, variable="", target="", detail=""):
                 "calls": calls}
      _emit_payload(payload)
  '''
@@ -2570,7 +2528,7 @@ index 873fbde..acebe0b 100644
  
  
  @dataclass(frozen=True)
-@@ -636,7 +1202,8 @@ def _collect_process(command: list[str], *, cwd: str, timeout: float,
+@@ -636,7 +1203,8 @@ def _collect_process(command: list[str], *, cwd: str, timeout: float,
  
  
  def _parse_payload(raw: bytes) -> tuple[dict | None, str]:
@@ -2580,7 +2538,7 @@ index 873fbde..acebe0b 100644
      if len(raw) > MAX_PAYLOAD_BYTES:
          return None, f"probe payload exceeds {MAX_PAYLOAD_BYTES} bytes"
      try:
-@@ -781,14 +1348,7 @@ import ctypes, json, os, platform, selectors, subprocess, sys
+@@ -781,14 +1349,7 @@ import ctypes, json, os, platform, selectors, subprocess, sys
  MAX_PAYLOAD = 1024 * 1024
  PREFIX = "PQR_PROBE_PAYLOAD_V1:"
  PROTOCOL_FD = 3
@@ -2596,7 +2554,7 @@ index 873fbde..acebe0b 100644
  
  def _become_non_dumpable():
      try:
-@@ -803,56 +1363,7 @@ def _become_non_dumpable():
+@@ -803,56 +1364,7 @@ def _become_non_dumpable():
          raise OSError(code, "PR_SET_DUMPABLE failed: %s" % reason)
  
  def _install_child_filter():
@@ -2654,7 +2612,7 @@ index 873fbde..acebe0b 100644
  
  def _emit(payload):
      try:
-@@ -1000,13 +1511,15 @@ def main(argv):
+@@ -1000,13 +1512,15 @@ def main(argv):
  if __name__ == "__main__":
      raise SystemExit(main(sys.argv))
  """
@@ -2671,7 +2629,7 @@ index 873fbde..acebe0b 100644
  
  def _limits():
      return (
-@@ -1078,7 +1591,122 @@ def _harden():
+@@ -1078,7 +1592,122 @@ def _harden():
      except (OSError, AttributeError) as exc:
          _fail("cannot harden probe relay: %s" % exc)
  
@@ -2795,7 +2753,7 @@ index 873fbde..acebe0b 100644
      _apply_limits()
      os.dup2(0, 3)
      try:
-@@ -1089,24 +1717,369 @@ def _exec_worker(argv):
+@@ -1089,24 +1718,369 @@ def _exec_worker(argv):
      except OSError:
          pass
      os.dup2(2, 1)
@@ -3169,7 +3127,7 @@ index 873fbde..acebe0b 100644
              stdin=write_fd, stdout=None, stderr=None,
              close_fds=True, pass_fds=(write_fd,))
      except OSError as exc:
-@@ -1157,16 +2130,26 @@ def _relay(argv):
+@@ -1157,16 +2131,26 @@ def _relay(argv):
          _fail("protocol channel is closed")
      raise SystemExit(0)
  
@@ -3205,7 +3163,7 @@ index 873fbde..acebe0b 100644
  
  _PROGRAM_BINDS = ("/usr/local", "/opt", "/usr/include")
  
-@@ -1176,6 +2159,26 @@ def _program_binds() -> list[Path]:
+@@ -1176,6 +2160,26 @@ def _program_binds() -> list[Path]:
              if Path(name).exists() and Path(name) not in _RUNTIME_BINDS]
  
  
@@ -3232,7 +3190,7 @@ index 873fbde..acebe0b 100644
  def _program_path() -> str:
      entries: list[str] = []
      for name in ("go", "javac", "java", "rustc", "cargo", "node",
-@@ -1317,6 +2320,20 @@ def _execute_program(files: Mapping[str, str], commands: list[Mapping[str, Any]]
+@@ -1317,6 +2321,20 @@ def _execute_program(files: Mapping[str, str], commands: list[Mapping[str, Any]]
                          "PQR_LIMIT_NPROC": str(nproc),
                          "PQR_LIMIT_FILE": str(max(limits.file_mb, 64)
                                                if phase == "build" else limits.file_mb)}
@@ -3253,7 +3211,7 @@ index 873fbde..acebe0b 100644
              sandbox = [
                  binary, "--die-with-parent", "--new-session", "--clearenv",
                  "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
-@@ -1336,6 +2353,7 @@ def _execute_program(files: Mapping[str, str], commands: list[Mapping[str, Any]]
+@@ -1336,6 +2354,7 @@ def _execute_program(files: Mapping[str, str], commands: list[Mapping[str, Any]]
              launcher = [str(workdir / "_pqr_launch.py")]
              if phase != "build":
                  launcher.append(RELAY_FLAG)
@@ -4228,301 +4186,6 @@ index f99376c..79b3745 100644
 +    assert record["observations_verdict"] == "not-reproduced"
      assert evidence.assess(record["probe_result"])["verdict"] == "holds"
  
- 
-diff --git a/tests/test_python_supervisor.py b/tests/test_python_supervisor.py
-index 5a4e48d..42caea2 100644
---- a/tests/test_python_supervisor.py
-+++ b/tests/test_python_supervisor.py
-@@ -95,6 +95,55 @@ def test_child_cannot_open_self_or_supervisor_fd3(tmp_path):
-     assert "parent OPEN_ERR 13" in proc.stderr
- 
- 
-+def test_supervisor_is_non_dumpable_and_target_is_dumpable(tmp_path):
-+    instrument = tmp_path / "instrument"
-+    instrument.mkdir()
-+    (instrument / "sitecustomize.py").write_text(
-+        "import atexit, ctypes, os, sys\n"
-+        "def _report():\n"
-+        "    try:\n"
-+        "        value = ctypes.CDLL(None, use_errno=True).prctl(3, 0, 0, 0, 0)\n"
-+        "        line = 'PQR_DUMPABLE %s %d\\n' % (\n"
-+        "            os.path.basename(sys.argv[0]), value)\n"
-+        "    except Exception as exc:\n"
-+        "        line = 'PQR_DUMPABLE_ERR %r\\n' % (exc,)\n"
-+        "    try:\n"
-+        "        os.write(2, line.encode())\n"
-+        "    except OSError:\n"
-+        "        pass\n"
-+        "atexit.register(_report)\n",
-+        encoding="utf-8",
-+    )
-+    proc = _run_supervised(tmp_path, (
-+        "import ctypes, os, sys\n"
-+        "value = ctypes.CDLL(None, use_errno=True).prctl(3, 0, 0, 0, 0)\n"
-+        "print('TARGET_DUMPABLE', value, file=sys.stderr)\n"
-+        "for label, path in (('supervisor-fd3', '/proc/%d/fd/3' % os.getppid()),\n"
-+        "                    ('supervisor-mem', '/proc/%d/mem' % os.getppid()),\n"
-+        "                    ('self-mem', '/proc/self/mem')):\n"
-+        "    try:\n"
-+        "        fd = os.open(path, os.O_RDONLY)\n"
-+        "        os.close(fd)\n"
-+        "        print(label, 'OPEN_OK', file=sys.stderr)\n"
-+        "    except OSError as exc:\n"
-+        "        print(label, 'OPEN_ERR', exc.errno, file=sys.stderr)\n"
-+        "finish('not-reproduced', 'real')\n"
-+    ), env={"PYTHONPATH": str(instrument)})
-+    payload = _payload(proc)
-+    assert payload == {"outcome": "not-reproduced", "detail": "real"}
-+    assert "TARGET_DUMPABLE 1" in proc.stderr
-+    assert "supervisor-fd3 OPEN_ERR 13" in proc.stderr
-+    assert "supervisor-mem OPEN_ERR 13" in proc.stderr
-+    assert "self-mem OPEN_OK" in proc.stderr
-+    reports = {}
-+    for line in proc.stderr.splitlines():
-+        if line.startswith("PQR_DUMPABLE "):
-+            _, script, value = line.split()
-+            reports[script] = int(value)
-+    assert reports.get("probe.py") == 1
-+    assert reports.get("_pqr_supervisor.py") == 0
-+
-+
- _FAKE_CTYPES = '''\
- import os, sys
- 
-@@ -167,46 +216,40 @@ def test_supervisor_hardening_failure_emits_error_and_never_starts_worker(
-     assert "supervisor get_errno" in calls
- 
- 
--def test_supervisor_hardening_blocks_fd_open_while_dumpable_open_is_allowed(tmp_path):
-+def test_supervisor_hardening_blocks_fd_open_while_own_fd_open_is_allowed(tmp_path):
-     proc = _run_supervised(tmp_path, (
-         "import os, sys\n"
--        "sync_r, sync_w = os.pipe()\n"
-+        "try:\n"
-+        "    os.fork()\n"
-+        "    print('FORK_OK', file=sys.stderr)\n"
-+        "except OSError as exc:\n"
-+        "    print('FORK_ERR', exc.errno, file=sys.stderr)\n"
-         "r, w = os.pipe()\n"
--        "pid = os.fork()\n"
--        "if pid == 0:\n"
--        "    os.close(sync_w)\n"
--        "    try:\n"
--        "        os.read(sync_r, 1)\n"
--        "    finally:\n"
--        "        os._exit(0)\n"
--        "os.close(sync_r)\n"
-         "try:\n"
--        "    try:\n"
--        "        fd = os.open('/proc/%d/fd/%d' % (pid, w), os.O_WRONLY)\n"
--        "        os.close(fd)\n"
--        "        print('DUMPABLE_FD_OPEN_OK', file=sys.stderr)\n"
--        "    except OSError as exc:\n"
--        "        print('DUMPABLE_FD_OPEN_ERR', exc.errno, file=sys.stderr)\n"
--        "    try:\n"
--        "        fd = os.open('/proc/%d/fd/3' % os.getppid(), os.O_WRONLY)\n"
--        "        os.close(fd)\n"
--        "        print('SUPERVISOR_FD_OPEN_OK', file=sys.stderr)\n"
--        "    except OSError as exc:\n"
--        "        print('SUPERVISOR_FD_OPEN_ERR', exc.errno, file=sys.stderr)\n"
-+        "    fd = os.open('/proc/self/fd/%d' % w, os.O_WRONLY)\n"
-+        "    os.close(fd)\n"
-+        "    print('OWN_FD_OPEN_OK', file=sys.stderr)\n"
-+        "except OSError as exc:\n"
-+        "    print('OWN_FD_OPEN_ERR', exc.errno, file=sys.stderr)\n"
-+        "try:\n"
-+        "    fd = os.open('/proc/%d/fd/3' % os.getppid(), os.O_WRONLY)\n"
-+        "    os.close(fd)\n"
-+        "    print('SUPERVISOR_FD_OPEN_OK', file=sys.stderr)\n"
-+        "except OSError as exc:\n"
-+        "    print('SUPERVISOR_FD_OPEN_ERR', exc.errno, file=sys.stderr)\n"
-         "finally:\n"
--        "    os.write(sync_w, b'x')\n"
--        "    os.close(sync_w)\n"
-         "    os.close(r)\n"
-         "    os.close(w)\n"
--        "    os.waitpid(pid, 0)\n"
-         "os.write(int(os.environ['PQR_IPC_FD']),\n"
-         "         b'PQR_PROBE_PAYLOAD_V1:{\"outcome\":\"not-reproduced\","
-         "\"detail\":\"real\"}\\n')\n"
-     ), preamble=False)
-     payload = _payload(proc)
-     assert payload == {"outcome": "not-reproduced", "detail": "real"}
--    assert "DUMPABLE_FD_OPEN_OK" in proc.stderr
--    assert "DUMPABLE_FD_OPEN_ERR" not in proc.stderr
-+    assert "FORK_OK" not in proc.stderr
-+    assert "FORK_ERR 1" in proc.stderr
-+    assert "OWN_FD_OPEN_OK" in proc.stderr
-+    assert "OWN_FD_OPEN_ERR" not in proc.stderr
-     assert "SUPERVISOR_FD_OPEN_OK" not in proc.stderr
-     assert "SUPERVISOR_FD_OPEN_ERR 13" in proc.stderr
- 
-@@ -461,24 +504,19 @@ def test_probe_relay_refuses_to_start_when_it_cannot_become_non_dumpable(monkeyp
-     assert any(b"cannot harden probe relay" in data for _fd, data in written)
- 
- 
--def _child_filter_program(machine="x86_64"):
--    tree = ast.parse(harness._SUPERVISOR)
--    keep = []
--    for node in tree.body:
--        if isinstance(node, ast.Assign):
--            names = [t.id for t in node.targets if isinstance(t, ast.Name)]
--            if set(names) & {"DENY", "ALLOW", "BLOCKED", "PRLIMIT64", "ARCH"}:
--                keep.append(node)
--        elif isinstance(node, ast.FunctionDef) and node.name == "_install_child_filter":
--            keep.append(node)
-+def _child_filter_program(machine="x86_64", deny_exec=False):
-     import ctypes as real_ctypes
-+    import os as real_os
- 
-     captured = {}
- 
-     class FakeLib:
-         def prctl(self, op, *args):
--            if op == 22:
--                captured["program"] = args[1]._obj
-+            return 0
-+
-+        def syscall(self, number, op, flags, program):
-+            captured["syscall"] = (number, op, flags)
-+            captured["program"] = program._obj
-             return 0
- 
-     class FakeCtypes:
-@@ -492,10 +530,12 @@ def _child_filter_program(machine="x86_64"):
-         def machine():
-             return machine
- 
--    scope = {"ctypes": FakeCtypes(), "platform": FakePlatform}
--    exec(compile(ast.Module(body=keep, type_ignores=[]),
--                 "<supervisor>", "exec"), scope)
--    assert scope["_install_child_filter"]() == 0
-+    scope = {"ctypes": FakeCtypes(), "platform": FakePlatform, "os": real_os}
-+    exec(compile(harness._SECCOMP_SOURCE, "<seccomp>", "exec"), scope)
-+    assert scope["install_process_filter"](deny_exec) == 0
-+    seccomp_nr, mode, flags = captured["syscall"]
-+    expected = (317, 1, 1) if machine == "x86_64" else (277, 1, 1)
-+    assert (seccomp_nr, mode, flags) == expected
-     return captured["program"]
- 
- 
-@@ -528,6 +568,9 @@ def _run_filter(program, arch, nr, args=()):
-         elif ins.code == 0x35:
-             pc += 1 + (ins.jt if accumulator >= ins.k else ins.jf)
-             continue
-+        elif ins.code == 0x45:
-+            pc += 1 + (ins.jt if (accumulator & ins.k) != 0 else ins.jf)
-+            continue
-         elif ins.code == 0x06:
-             return ins.k
-         else:
-@@ -640,25 +683,22 @@ def test_supervisor_error_envelope_is_marked_and_distinguishable(tmp_path):
-     assert harness._supervisor_failure(payload) is True
- 
- 
--def test_child_forked_grandchild_also_gets_no_fd3(tmp_path):
-+def test_child_fork_is_blocked_so_no_grandchild_can_write_fd3(tmp_path):
-     proc = _run_supervised(tmp_path, (
-         "import os, sys\n"
--        "pid = os.fork()\n"
--        "if pid == 0:\n"
--        "    try:\n"
--        "        os.write(3, b'PQR_PROBE_PAYLOAD_V1:{\"outcome\":\"reproduced\"}\\n')\n"
--        "        os._exit(0)\n"
--        "    except OSError as exc:\n"
--        "        print('CHILD_WRITE_ERR', exc.errno, file=sys.stderr)\n"
--        "        os._exit(0)\n"
--        "os.waitpid(pid, 0)\n"
-+        "try:\n"
-+        "    pid = os.fork()\n"
-+        "    print('FORK_OK', pid, file=sys.stderr)\n"
-+        "except OSError as exc:\n"
-+        "    print('FORK_ERR', exc.errno, file=sys.stderr)\n"
-         "os.write(int(os.environ['PQR_IPC_FD']),\n"
-         "         b'PQR_PROBE_PAYLOAD_V1:{\"outcome\":\"not-reproduced\","
-         "\"detail\":\"real\"}\\n')\n"
-     ), preamble=False)
-     payload = _payload(proc)
-     assert payload == {"outcome": "not-reproduced", "detail": "real"}
--    assert "CHILD_WRITE_ERR 9" in proc.stderr
-+    assert "FORK_OK" not in proc.stderr
-+    assert "FORK_ERR 1" in proc.stderr
- 
- 
- def test_missing_child_payload_yields_error_frame_without_observations(tmp_path):
-@@ -729,7 +769,8 @@ def test_child_cannot_signal_kill_or_stop_supervisor(tmp_path):
-         "        print(label, 'SIGNAL_OK', file=sys.stderr)\n"
-         "    except OSError as exc:\n"
-         "        print(label, 'SIGNAL_ERR', exc.errno, file=sys.stderr)\n"
--        "pid = ctypes.CDLL(None).fork()\n"
-+        "libc = ctypes.CDLL(None, use_errno=True)\n"
-+        "pid = libc.fork()\n"
-         "if pid == 0:\n"
-         "    try:\n"
-         "        os.kill(parent, signal.SIGKILL)\n"
-@@ -739,6 +780,8 @@ def test_child_cannot_signal_kill_or_stop_supervisor(tmp_path):
-         "    os._exit(0)\n"
-         "if pid > 0:\n"
-         "    os.waitpid(pid, 0)\n"
-+        "if pid < 0:\n"
-+        "    print('fork FORK_ERR', ctypes.get_errno(), file=sys.stderr)\n"
-         "finish('not-reproduced', 'real')\n"
-     ))
-     payload = _payload(proc)
-@@ -746,7 +789,7 @@ def test_child_cannot_signal_kill_or_stop_supervisor(tmp_path):
-     assert "SIGNAL_OK" not in proc.stderr
-     assert "kill SIGNAL_ERR 1" in proc.stderr
-     assert "stop SIGNAL_ERR 1" in proc.stderr
--    assert "fork SIGNAL_ERR 1" in proc.stderr
-+    assert "fork FORK_ERR 1" in proc.stderr
- 
- 
- def test_forged_child_outcome_is_not_promoted_to_confirmed(tmp_path):
-diff --git a/tests/test_xmodule_graph.py b/tests/test_xmodule_graph.py
-index 63d218a..7c2af3e 100644
---- a/tests/test_xmodule_graph.py
-+++ b/tests/test_xmodule_graph.py
-@@ -407,3 +407,10 @@ def test_scan_reports_sequence_defects_through_the_unified_finding_model(tmp_pat
-     assert record["severity"] == "high"
-     assert record["file"] == "v.py" and record["line_start"] == 5
-     assert "padding oracle" in record["impact"]
-+
-+
-+def test_build_accepts_a_single_file_root(tmp_path):
-+    name = _write(tmp_path, "pkg/keys.py", PY_KEYS)
-+    graph = build(tmp_path / name)
-+    assert list(graph.files) == ["keys.py"]
-+    assert "file:keys.py" in graph.nodes
-diff --git a/tests/test_xmodule_integration.py b/tests/test_xmodule_integration.py
-index 0f5d4dd..56c4b38 100644
---- a/tests/test_xmodule_integration.py
-+++ b/tests/test_xmodule_integration.py
-@@ -68,7 +68,7 @@ requires_sandbox = pytest.mark.skipif(
- 
- 
- @requires_sandbox
--def test_a_static_iv_is_reproduced_by_running_the_function(tmp_path):
-+def test_a_static_iv_produces_an_advisory_reproduced_observation(tmp_path):
-     records = _run(tmp_path, FIXED_IV)
-     assert len(records) == 1
-     record = records[0]
-@@ -81,7 +81,7 @@ def test_a_static_iv_is_reproduced_by_running_the_function(tmp_path):
- 
- 
- @requires_sandbox
--def test_a_fresh_iv_is_refuted_and_the_value_never_reaches_the_record(tmp_path):
-+def test_a_fresh_iv_is_advisory_not_reproduced_and_never_leaks_into_the_record(tmp_path):
-     records = _run(tmp_path, FRESH_IV)
-     record = records[0]
-     assert record["outcome"] == "inconclusive"
-@@ -247,7 +247,7 @@ def test_a_scan_with_generated_tests_reports_the_evidence(tmp_path):
- 
- 
- @requires_sandbox
--def test_a_static_nonce_is_confirmed_end_to_end(tmp_path):
-+def test_a_static_nonce_stays_advisory_needs_manual_review_end_to_end(tmp_path):
-     from pqreadiness.cli import run_scan
-     from pqreadiness.finding import finding
  
 diff --git a/tests/test_p1c_notif.py b/tests/test_p1c_notif.py
 new file mode 100644
@@ -7486,3 +7149,298 @@ index 0000000..dc063f3
 +    assert set(results) == {str(n) for n in range(3, 65)}
 +    bad = {k: v for k, v in results.items() if v != "errno-1"}
 +    assert bad == {}, bad
+diff --git a/tests/test_python_supervisor.py b/tests/test_python_supervisor.py
+index 5a4e48d..42caea2 100644
+--- a/tests/test_python_supervisor.py
++++ b/tests/test_python_supervisor.py
+@@ -95,6 +95,55 @@ def test_child_cannot_open_self_or_supervisor_fd3(tmp_path):
+     assert "parent OPEN_ERR 13" in proc.stderr
+ 
+ 
++def test_supervisor_is_non_dumpable_and_target_is_dumpable(tmp_path):
++    instrument = tmp_path / "instrument"
++    instrument.mkdir()
++    (instrument / "sitecustomize.py").write_text(
++        "import atexit, ctypes, os, sys\n"
++        "def _report():\n"
++        "    try:\n"
++        "        value = ctypes.CDLL(None, use_errno=True).prctl(3, 0, 0, 0, 0)\n"
++        "        line = 'PQR_DUMPABLE %s %d\\n' % (\n"
++        "            os.path.basename(sys.argv[0]), value)\n"
++        "    except Exception as exc:\n"
++        "        line = 'PQR_DUMPABLE_ERR %r\\n' % (exc,)\n"
++        "    try:\n"
++        "        os.write(2, line.encode())\n"
++        "    except OSError:\n"
++        "        pass\n"
++        "atexit.register(_report)\n",
++        encoding="utf-8",
++    )
++    proc = _run_supervised(tmp_path, (
++        "import ctypes, os, sys\n"
++        "value = ctypes.CDLL(None, use_errno=True).prctl(3, 0, 0, 0, 0)\n"
++        "print('TARGET_DUMPABLE', value, file=sys.stderr)\n"
++        "for label, path in (('supervisor-fd3', '/proc/%d/fd/3' % os.getppid()),\n"
++        "                    ('supervisor-mem', '/proc/%d/mem' % os.getppid()),\n"
++        "                    ('self-mem', '/proc/self/mem')):\n"
++        "    try:\n"
++        "        fd = os.open(path, os.O_RDONLY)\n"
++        "        os.close(fd)\n"
++        "        print(label, 'OPEN_OK', file=sys.stderr)\n"
++        "    except OSError as exc:\n"
++        "        print(label, 'OPEN_ERR', exc.errno, file=sys.stderr)\n"
++        "finish('not-reproduced', 'real')\n"
++    ), env={"PYTHONPATH": str(instrument)})
++    payload = _payload(proc)
++    assert payload == {"outcome": "not-reproduced", "detail": "real"}
++    assert "TARGET_DUMPABLE 1" in proc.stderr
++    assert "supervisor-fd3 OPEN_ERR 13" in proc.stderr
++    assert "supervisor-mem OPEN_ERR 13" in proc.stderr
++    assert "self-mem OPEN_OK" in proc.stderr
++    reports = {}
++    for line in proc.stderr.splitlines():
++        if line.startswith("PQR_DUMPABLE "):
++            _, script, value = line.split()
++            reports[script] = int(value)
++    assert reports.get("probe.py") == 1
++    assert reports.get("_pqr_supervisor.py") == 0
++
++
+ _FAKE_CTYPES = '''\
+ import os, sys
+ 
+@@ -167,46 +216,40 @@ def test_supervisor_hardening_failure_emits_error_and_never_starts_worker(
+     assert "supervisor get_errno" in calls
+ 
+ 
+-def test_supervisor_hardening_blocks_fd_open_while_dumpable_open_is_allowed(tmp_path):
++def test_supervisor_hardening_blocks_fd_open_while_own_fd_open_is_allowed(tmp_path):
+     proc = _run_supervised(tmp_path, (
+         "import os, sys\n"
+-        "sync_r, sync_w = os.pipe()\n"
++        "try:\n"
++        "    os.fork()\n"
++        "    print('FORK_OK', file=sys.stderr)\n"
++        "except OSError as exc:\n"
++        "    print('FORK_ERR', exc.errno, file=sys.stderr)\n"
+         "r, w = os.pipe()\n"
+-        "pid = os.fork()\n"
+-        "if pid == 0:\n"
+-        "    os.close(sync_w)\n"
+-        "    try:\n"
+-        "        os.read(sync_r, 1)\n"
+-        "    finally:\n"
+-        "        os._exit(0)\n"
+-        "os.close(sync_r)\n"
+         "try:\n"
+-        "    try:\n"
+-        "        fd = os.open('/proc/%d/fd/%d' % (pid, w), os.O_WRONLY)\n"
+-        "        os.close(fd)\n"
+-        "        print('DUMPABLE_FD_OPEN_OK', file=sys.stderr)\n"
+-        "    except OSError as exc:\n"
+-        "        print('DUMPABLE_FD_OPEN_ERR', exc.errno, file=sys.stderr)\n"
+-        "    try:\n"
+-        "        fd = os.open('/proc/%d/fd/3' % os.getppid(), os.O_WRONLY)\n"
+-        "        os.close(fd)\n"
+-        "        print('SUPERVISOR_FD_OPEN_OK', file=sys.stderr)\n"
+-        "    except OSError as exc:\n"
+-        "        print('SUPERVISOR_FD_OPEN_ERR', exc.errno, file=sys.stderr)\n"
++        "    fd = os.open('/proc/self/fd/%d' % w, os.O_WRONLY)\n"
++        "    os.close(fd)\n"
++        "    print('OWN_FD_OPEN_OK', file=sys.stderr)\n"
++        "except OSError as exc:\n"
++        "    print('OWN_FD_OPEN_ERR', exc.errno, file=sys.stderr)\n"
++        "try:\n"
++        "    fd = os.open('/proc/%d/fd/3' % os.getppid(), os.O_WRONLY)\n"
++        "    os.close(fd)\n"
++        "    print('SUPERVISOR_FD_OPEN_OK', file=sys.stderr)\n"
++        "except OSError as exc:\n"
++        "    print('SUPERVISOR_FD_OPEN_ERR', exc.errno, file=sys.stderr)\n"
+         "finally:\n"
+-        "    os.write(sync_w, b'x')\n"
+-        "    os.close(sync_w)\n"
+         "    os.close(r)\n"
+         "    os.close(w)\n"
+-        "    os.waitpid(pid, 0)\n"
+         "os.write(int(os.environ['PQR_IPC_FD']),\n"
+         "         b'PQR_PROBE_PAYLOAD_V1:{\"outcome\":\"not-reproduced\","
+         "\"detail\":\"real\"}\\n')\n"
+     ), preamble=False)
+     payload = _payload(proc)
+     assert payload == {"outcome": "not-reproduced", "detail": "real"}
+-    assert "DUMPABLE_FD_OPEN_OK" in proc.stderr
+-    assert "DUMPABLE_FD_OPEN_ERR" not in proc.stderr
++    assert "FORK_OK" not in proc.stderr
++    assert "FORK_ERR 1" in proc.stderr
++    assert "OWN_FD_OPEN_OK" in proc.stderr
++    assert "OWN_FD_OPEN_ERR" not in proc.stderr
+     assert "SUPERVISOR_FD_OPEN_OK" not in proc.stderr
+     assert "SUPERVISOR_FD_OPEN_ERR 13" in proc.stderr
+ 
+@@ -461,24 +504,19 @@ def test_probe_relay_refuses_to_start_when_it_cannot_become_non_dumpable(monkeyp
+     assert any(b"cannot harden probe relay" in data for _fd, data in written)
+ 
+ 
+-def _child_filter_program(machine="x86_64"):
+-    tree = ast.parse(harness._SUPERVISOR)
+-    keep = []
+-    for node in tree.body:
+-        if isinstance(node, ast.Assign):
+-            names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+-            if set(names) & {"DENY", "ALLOW", "BLOCKED", "PRLIMIT64", "ARCH"}:
+-                keep.append(node)
+-        elif isinstance(node, ast.FunctionDef) and node.name == "_install_child_filter":
+-            keep.append(node)
++def _child_filter_program(machine="x86_64", deny_exec=False):
+     import ctypes as real_ctypes
++    import os as real_os
+ 
+     captured = {}
+ 
+     class FakeLib:
+         def prctl(self, op, *args):
+-            if op == 22:
+-                captured["program"] = args[1]._obj
++            return 0
++
++        def syscall(self, number, op, flags, program):
++            captured["syscall"] = (number, op, flags)
++            captured["program"] = program._obj
+             return 0
+ 
+     class FakeCtypes:
+@@ -492,10 +530,12 @@ def _child_filter_program(machine="x86_64"):
+         def machine():
+             return machine
+ 
+-    scope = {"ctypes": FakeCtypes(), "platform": FakePlatform}
+-    exec(compile(ast.Module(body=keep, type_ignores=[]),
+-                 "<supervisor>", "exec"), scope)
+-    assert scope["_install_child_filter"]() == 0
++    scope = {"ctypes": FakeCtypes(), "platform": FakePlatform, "os": real_os}
++    exec(compile(harness._SECCOMP_SOURCE, "<seccomp>", "exec"), scope)
++    assert scope["install_process_filter"](deny_exec) == 0
++    seccomp_nr, mode, flags = captured["syscall"]
++    expected = (317, 1, 1) if machine == "x86_64" else (277, 1, 1)
++    assert (seccomp_nr, mode, flags) == expected
+     return captured["program"]
+ 
+ 
+@@ -528,6 +568,9 @@ def _run_filter(program, arch, nr, args=()):
+         elif ins.code == 0x35:
+             pc += 1 + (ins.jt if accumulator >= ins.k else ins.jf)
+             continue
++        elif ins.code == 0x45:
++            pc += 1 + (ins.jt if (accumulator & ins.k) != 0 else ins.jf)
++            continue
+         elif ins.code == 0x06:
+             return ins.k
+         else:
+@@ -640,25 +683,22 @@ def test_supervisor_error_envelope_is_marked_and_distinguishable(tmp_path):
+     assert harness._supervisor_failure(payload) is True
+ 
+ 
+-def test_child_forked_grandchild_also_gets_no_fd3(tmp_path):
++def test_child_fork_is_blocked_so_no_grandchild_can_write_fd3(tmp_path):
+     proc = _run_supervised(tmp_path, (
+         "import os, sys\n"
+-        "pid = os.fork()\n"
+-        "if pid == 0:\n"
+-        "    try:\n"
+-        "        os.write(3, b'PQR_PROBE_PAYLOAD_V1:{\"outcome\":\"reproduced\"}\\n')\n"
+-        "        os._exit(0)\n"
+-        "    except OSError as exc:\n"
+-        "        print('CHILD_WRITE_ERR', exc.errno, file=sys.stderr)\n"
+-        "        os._exit(0)\n"
+-        "os.waitpid(pid, 0)\n"
++        "try:\n"
++        "    pid = os.fork()\n"
++        "    print('FORK_OK', pid, file=sys.stderr)\n"
++        "except OSError as exc:\n"
++        "    print('FORK_ERR', exc.errno, file=sys.stderr)\n"
+         "os.write(int(os.environ['PQR_IPC_FD']),\n"
+         "         b'PQR_PROBE_PAYLOAD_V1:{\"outcome\":\"not-reproduced\","
+         "\"detail\":\"real\"}\\n')\n"
+     ), preamble=False)
+     payload = _payload(proc)
+     assert payload == {"outcome": "not-reproduced", "detail": "real"}
+-    assert "CHILD_WRITE_ERR 9" in proc.stderr
++    assert "FORK_OK" not in proc.stderr
++    assert "FORK_ERR 1" in proc.stderr
+ 
+ 
+ def test_missing_child_payload_yields_error_frame_without_observations(tmp_path):
+@@ -729,7 +769,8 @@ def test_child_cannot_signal_kill_or_stop_supervisor(tmp_path):
+         "        print(label, 'SIGNAL_OK', file=sys.stderr)\n"
+         "    except OSError as exc:\n"
+         "        print(label, 'SIGNAL_ERR', exc.errno, file=sys.stderr)\n"
+-        "pid = ctypes.CDLL(None).fork()\n"
++        "libc = ctypes.CDLL(None, use_errno=True)\n"
++        "pid = libc.fork()\n"
+         "if pid == 0:\n"
+         "    try:\n"
+         "        os.kill(parent, signal.SIGKILL)\n"
+@@ -739,6 +780,8 @@ def test_child_cannot_signal_kill_or_stop_supervisor(tmp_path):
+         "    os._exit(0)\n"
+         "if pid > 0:\n"
+         "    os.waitpid(pid, 0)\n"
++        "if pid < 0:\n"
++        "    print('fork FORK_ERR', ctypes.get_errno(), file=sys.stderr)\n"
+         "finish('not-reproduced', 'real')\n"
+     ))
+     payload = _payload(proc)
+@@ -746,7 +789,7 @@ def test_child_cannot_signal_kill_or_stop_supervisor(tmp_path):
+     assert "SIGNAL_OK" not in proc.stderr
+     assert "kill SIGNAL_ERR 1" in proc.stderr
+     assert "stop SIGNAL_ERR 1" in proc.stderr
+-    assert "fork SIGNAL_ERR 1" in proc.stderr
++    assert "fork FORK_ERR 1" in proc.stderr
+ 
+ 
+ def test_forged_child_outcome_is_not_promoted_to_confirmed(tmp_path):
+diff --git a/tests/test_xmodule_graph.py b/tests/test_xmodule_graph.py
+index 63d218a..7c2af3e 100644
+--- a/tests/test_xmodule_graph.py
++++ b/tests/test_xmodule_graph.py
+@@ -407,3 +407,10 @@ def test_scan_reports_sequence_defects_through_the_unified_finding_model(tmp_pat
+     assert record["severity"] == "high"
+     assert record["file"] == "v.py" and record["line_start"] == 5
+     assert "padding oracle" in record["impact"]
++
++
++def test_build_accepts_a_single_file_root(tmp_path):
++    name = _write(tmp_path, "pkg/keys.py", PY_KEYS)
++    graph = build(tmp_path / name)
++    assert list(graph.files) == ["keys.py"]
++    assert "file:keys.py" in graph.nodes
+diff --git a/tests/test_xmodule_integration.py b/tests/test_xmodule_integration.py
+index 0f5d4dd..56c4b38 100644
+--- a/tests/test_xmodule_integration.py
++++ b/tests/test_xmodule_integration.py
+@@ -68,7 +68,7 @@ requires_sandbox = pytest.mark.skipif(
+ 
+ 
+ @requires_sandbox
+-def test_a_static_iv_is_reproduced_by_running_the_function(tmp_path):
++def test_a_static_iv_produces_an_advisory_reproduced_observation(tmp_path):
+     records = _run(tmp_path, FIXED_IV)
+     assert len(records) == 1
+     record = records[0]
+@@ -81,7 +81,7 @@ def test_a_static_iv_is_reproduced_by_running_the_function(tmp_path):
+ 
+ 
+ @requires_sandbox
+-def test_a_fresh_iv_is_refuted_and_the_value_never_reaches_the_record(tmp_path):
++def test_a_fresh_iv_is_advisory_not_reproduced_and_never_leaks_into_the_record(tmp_path):
+     records = _run(tmp_path, FRESH_IV)
+     record = records[0]
+     assert record["outcome"] == "inconclusive"
+@@ -247,7 +247,7 @@ def test_a_scan_with_generated_tests_reports_the_evidence(tmp_path):
+ 
+ 
+ @requires_sandbox
+-def test_a_static_nonce_is_confirmed_end_to_end(tmp_path):
++def test_a_static_nonce_stays_advisory_needs_manual_review_end_to_end(tmp_path):
+     from pqreadiness.cli import run_scan
+     from pqreadiness.finding import finding
+ 
