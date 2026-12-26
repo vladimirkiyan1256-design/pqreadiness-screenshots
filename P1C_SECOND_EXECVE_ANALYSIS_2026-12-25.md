@@ -1,15 +1,28 @@
-# P1-C second-execve security analysis — updated 2026-12-25 (revision 8)
+# P1-C second-execve security analysis — updated 2026-12-26 (revision 10)
 
-Status: **P1-C PARTIALLY VERIFIED — design revision 8, not implemented; audit baseline
+Status: **P1-C PARTIALLY VERIFIED — design revision 10 (design text unchanged since revision 9), not implemented; audit baseline
 HEAD `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`**. Do not merge B1–B6
 to `main`; P1A and P1B remain separate open security gates. Option 1 (seccomp `USER_NOTIF`)
 is approved as the architectural direction only; production implementation is **not**
-approved until an independent review accepts this revision. Revision 8 changes only
-this file: no production code, tests, assertions, skips/xfails, workflow, reports,
-artifacts, commits or Git state. Every code snippet below is design text marked NOT APPLIED.
-Hidden-check changes are analysed in `examples/branch-audit-2026-12-24/P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md`
-(table in §G); revision 8 adds the exact `pqreadiness/xmodule/languages.py` diff in
-§Revision 8 at the end of this file.
+approved until an independent review accepts the actual implementation diff, before commit
+or merge (§Revision 10). Revisions 8, 9 and 10 changed only audit documents: no production
+code, tests, assertions, skips/xfails, workflow, reports, artifacts, commits or Git state.
+Every code snippet below is design text marked NOT APPLIED.
+Hidden-check changes are analysed in `P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md`
+(table in §G); revision 8 added the exact `pqreadiness/xmodule/languages.py` diff in
+§Revision 8; revision 9 corrected the `prlimit64` design listing, item 12 test wording and
+the hidden-check sync (§Revision 9); revision 10 records the independent review result,
+makes the document paths explicit and states the implementation-PR plan (§Revision 10).
+
+**Where the audit documents live.** Both audit files are published at the root of the
+separate audit repository `vladimirkiyan1256-design/pqreadiness-screenshots` (branch `main`):
+`P1C_SECOND_EXECVE_ANALYSIS_2026-12-25.md` and `P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md`.
+In the `pqreadiness` working tree the same files are under
+`examples/branch-audit-2026-12-24/`. References to
+`examples/branch-audit-2026-12-24/...` in this document name the working-tree copy; the
+published copy has no directory prefix. Commit `66055f7` (2026-12-26 07:18:50 UTC) in
+`pqreadiness-screenshots` `main` published revision 9 of this file and the synchronized
+hidden-check document.
 
 **Audit baseline.** Every statement about existing code in this document is about HEAD
 `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492` of `pqreadiness`. The unstaged working tree is not
@@ -4154,3 +4167,99 @@ blocking defect found in T1-T15:
 - Not verified in this pass: no real kernel/bwrap run of the design (it is not implemented);
   the unit tests in §F.1 items 1-11 were not re-executed or added (design-only pass).
 
+## Revision 10: independent review of revision 9, editorial sync and implementation-PR plan (2026-12-26)
+
+Scope: audit documents only. No production code, `tests/*`, assertions, skips/xfails, workflow,
+generated reports, commits or pushes were changed. `HEAD` stays
+`4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`; the unstaged working tree, including
+`pqreadiness/harness.py:108`, is left as found.
+
+### 10.1 Editorial sync (this revision)
+
+- Title and Status now say revision 10 and state explicitly that revisions 8, 9 and 10
+  changed design and audit documents only, not production code.
+- The "Where the audit documents live" paragraph at the top names both repositories and
+  both paths: the working-tree copies under `examples/branch-audit-2026-12-24/` and the
+  published copies at the root of `vladimirkiyan1256-design/pqreadiness-screenshots`
+  `main` (commit `66055f7`, 2026-12-26 07:18:50 UTC).
+- Line numbers cited inside §Revision 8 and §Revision 9 keep their original values; the
+  header edit above them shifted later content by +13 lines.
+
+### 10.2 Independent review results carried into this document
+
+An independent read-only review of revision 9 (commit `66055f7` in the audit repository)
+and of the four post-hidden-check changes confirmed:
+
+1. **Four hidden-check changes: keep.** `languages.py` docstring/observations contract
+   describes fail-closed duplicate-name and unhashable handling; `test_xmodule_integration.py`
+   and `test_languages.py` assertions match the trust boundary set in `integration.py`
+   (`observations_trusted: False`, `advisory: True`) and still exercise `reproduced` /
+   `not-reproduced` as the advisory `observations_verdict`; `harness.py` docstrings describe
+   the untrusted-worker/workpiece boundary. Records with untrusted worker observations must
+   not become `confirmed`; earlier assertions that allowed that should not be restored.
+2. **`languages.py` duplicate-observation: behaviour change vs HEAD, kept.** Java/Kotlin
+   now register the name before render/hash and report any duplicate name as an error
+   instead of suppressing only equal `name + digest` pairs. Two different values under one
+   name, a failing `toString()`/render, or an unhashable value can no longer hide behind a
+   later value; a mandatory observation error must lead to `insufficient`, not `holds` or
+   `violation`. Evidence limits: Kotlin runtime cases were skipped without `kotlinc`;
+   C/C++ allocation-failure behaviour was verified by code reading only (no fault-injection
+   test); the reviewer did not rerun the tests.
+3. **`prlimit64` state separation.** Revision 9 design matches committed HEAD `4e6d37f`
+   (see §10.3). The unstaged working-tree `(0, 6)` is an error in the implementation, not
+   in the design.
+4. **Revision 9 design fixes confirmed:** `ARCH` → `AUDIT_ARCH` in both places where a
+   `NameError` would have occurred; the no-lowering test checks BPF opcodes; the HEAD
+   comparison is pinned to `4e6d37f`; the listener-less filter install is explicit
+   (`PR_SET_NO_NEW_PRIVS` then `PR_SET_SECCOMP`); write vs read-only `prlimit64` tests are
+   split; the `RLIMIT_NPROC` lowering suggestion is removed.
+5. **Mandatory tests 15/15 match §E ↔ §F.2.** Minor contract gap: test
+   `initial_exec_succeeds_and_second_exec_denied` expects detail `second-execve-blocked`,
+   which is not defined in the design outcomes table; the implementation PR must define it
+   or relax that assertion.
+6. **Kernel evidence limit.** The 880-case comparison in §9.3 is a local cBPF interpreter
+   comparison of two filters, useful for `prlimit64` equivalence but not a kernel
+   acceptance test for seccomp/`USER_NOTIF`.
+
+Review verdict: the design documents are developed enough to start an implementation PR,
+but P1-C is **not closed**; B1–B6 must not be merged into `main`. The next useful step is
+a separate audit of the actual implementation diff before commit or merge.
+
+### 10.3 `prlimit64` state table (do not mix these states)
+
+| State | `PRLIMIT_WRITE_RESOURCES` | Verdict |
+|---|---|---|
+| Committed HEAD `4e6d37f` | write allowed only for `RLIMIT_CPU` (0); query allowed for any resource; no lowering check | reference policy |
+| Unstaged working tree `pqreadiness/harness.py:108` | `(0, 6)` with "lowering only" comment | **error; must be `(0,)` before P1-C implementation lands** |
+| Revision 9/10 design (§B.6.0) | `(0,)` | correct |
+
+### 10.4 Implementation-PR plan (not started in this revision)
+
+Ordered; each item is a gate for the next:
+
+1. Fix working-tree `pqreadiness/harness.py:108`: `(0, 6)` → `(0,)`, remove the false
+   "lowering only" comment. No committed test pins `(0, 6)`; the new item 12 test (§F.1)
+   pins `(0,)`.
+2. Add the item 12 tests from §F.1 (builder tests with `AUDIT_ARCH`, installed-filter policy
+   test, opcode check, pinned base commit `4e6d37f`).
+3. Implement §B.6 `USER_NOTIF` per design: `_SECCOMP_SOURCE`, builder/installer, relay,
+   worker path, handshake, cleanup contour. Define the payload detail `second-execve-blocked`
+   in the failure-detail table (or relax test 5's assertion in a documented way).
+4. Pass the mandatory real-bwrap acceptance gate on x86_64 (§E, the 15 names in §F.2);
+   `aarch64` stays fail-closed with `seccomp-user-notif-unsupported`.
+5. Keep all existing tests; none deleted or weakened.
+6. Independent audit of the actual implementation diff before commit and merge; B1–B6
+   stay unmerged until that review passes.
+
+### 10.5 Revision 10 self-check
+
+- Not verified in this revision: no kernel/bwrap acceptance run (`USER_NOTIF` is not
+  implemented); the 880-case comparison is an interpreter run, not kernel acceptance;
+  Kotlin runtime cases remain skipped without `kotlinc`; the C/C++ malloc-failure path
+  has no fault-injection test.
+- The 12 passed / 9 skipped and 24 passed numbers cited in §Revision 8 are earlier
+  agent-run results; the independent reviewer did not rerun them.
+- Edited file: this document only. `P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md` was unchanged
+  in this revision.
+
+End of revision 10.
