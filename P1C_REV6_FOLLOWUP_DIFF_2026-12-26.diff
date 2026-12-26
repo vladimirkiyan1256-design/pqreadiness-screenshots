@@ -1,0 +1,199 @@
+diff --git a/pqreadiness/xmodule/languages.py b/pqreadiness/xmodule/languages.py
+--- a/pqreadiness/xmodule/languages.py
++++ b/pqreadiness/xmodule/languages.py
+@@ -16,11 +16,14 @@
+ including one whose first render threw, is omitted from observations and
+ recorded in the call's ``observation_errors`` map as ``duplicate-observation``.
+ A render failure or changed value cannot hide the duplicate or cause a later
+-value to be accepted as the observation.  A render/``toString`` failure or
+-a catchable digest-operation failure in Java and Kotlin is reported there as
+-``unhashable`` (never as an observation value), and a render failure never
+-propagates into the target; C/C++ also do when hashing or buffer allocation
+-fails.
++value to be accepted as the observation.  A render/``toString`` ``Exception``
++or a catchable digest-operation failure in Java and Kotlin is reported there
++as ``unhashable`` (never as an observation value) and does not propagate into
++the target; C/C++ also do when hashing or buffer allocation fails.  JVM
++``Error``s (``VirtualMachineError``, ``ThreadDeath``, ``LinkageError`` and
++other failures outside ``Exception``) are not caught as observation failures:
++they propagate out of ``observe`` and are recorded as the probe's execution
++``error`` instead.
+ ``unhashable`` is an observation failure, not an observed value: ``evidence.assess``
+ rejects it as an observation value and treats an ``observation_errors`` entry for
+ a mandatory observation as ``insufficient`` (inconclusive), never as a violation
+@@ -691,7 +694,7 @@
+         String digest;
+         try {
+             digest = sha256(render(value));
+-        } catch (Throwable exc) {
++        } catch (Exception exc) {
+             digest = "unhashable";
+         }
+         current.add(new String[]{name, digest});
+@@ -1133,7 +1136,7 @@
+         }
+         val digest = try {
+             sha256(render(value))
+-        } catch (exc: Throwable) {
++        } catch (exc: Exception) {
+             "unhashable"
+         }
+         current.add(arrayOf(name, digest))
+diff --git a/tests/test_languages.py b/tests/test_languages.py
+--- a/tests/test_languages.py
++++ b/tests/test_languages.py
+@@ -627,6 +627,10 @@
+     ts_run = [cmd["memory_mb"] for cmd in ts["commands"] if cmd["phase"] == "run"]
+     assert js_run == [2048], js["commands"]
+     assert ts_run == [2048], ts["commands"]
++    assert [cmd["argv"] for cmd in js["commands"]
++            if cmd["phase"] == "run"] == [["node", "probe.js"]], js["commands"]
++    assert [cmd["argv"] for cmd in ts["commands"]
++            if cmd["phase"] == "run"] == [["node", "out/probe.js"]], ts["commands"]
+ 
+ 
+ def test_csharp_falls_back_to_mono_csc_when_csc_is_missing(monkeypatch, tmp_path):
+@@ -1063,6 +1067,68 @@
+     assert _probe_outcome(result) == "inconclusive"
+     assert evidence.assess(result)["verdict"] == "insufficient"
+ 
++
++_JVM_FATAL_ERRORS = (
++    "OutOfMemoryError",
++    "StackOverflowError",
++    "ThreadDeath",
++    "LinkageError",
++)
++
++
++@pytest.mark.parametrize("language", ["java", "kotlin"])
++@pytest.mark.parametrize("error_class", _JVM_FATAL_ERRORS)
++def test_critical_jvm_error_is_not_reported_as_observation_error(
++        tmp_path, language, error_class):
++    _require_toolchain(language)
++    construct = (f"java.lang.{error_class}()" if error_class == "ThreadDeath"
++                 else f"java.lang.{error_class}(\"critical render failure\")")
++    if language == "java":
++        filename, line, function = "Demo.java", 9, "encrypt"
++        source = (
++            "public class Demo {\n"
++            "  static final class Fatal {\n"
++            "    public String toString() {\n"
++            f"      throw new {construct};\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Fatal iv = new Fatal();\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n")
++        builder = languages.java_program
++    else:
++        filename, line, function = "demo.kt", 8, "encrypt"
++        source = (
++            "class Fatal {\n"
++            "    override fun toString(): String {\n"
++            f"        throw {construct}\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Fatal()\n"
++            "    return plain\n"
++            "}\n")
++        builder = languages.kotlin_program
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"],
++                 {"plain": "x"}, language)
++    program = builder(test, str(tmp_path))
++    result = _run_direct(program, tmp_path / "work")
++    assert result.get("protocol") == evidence.PROTOCOL
++    expected = (f"{error_class}: null" if error_class == "ThreadDeath"
++                else f"{error_class}: critical render failure")
++    assert result["error"] == expected
++    for call in result["calls"]:
++        assert call["observations"] == {}
++        assert call["observation_errors"] == {}
++    assert evidence.UNHASHABLE not in json.dumps(result)
++    assert _probe_outcome(result) == "inconclusive"
++    assert evidence.assess(result)["verdict"] == "insufficient"
++
+ 
+ @pytest.mark.parametrize("language", sorted(DYNAMIC_SOURCES))
+ def test_changing_value_is_not_reproduced_inside_real_sandbox(tmp_path, language):
+diff --git a/tests/test_xmodule_integration.py b/tests/test_xmodule_integration.py
+--- a/tests/test_xmodule_integration.py
++++ b/tests/test_xmodule_integration.py
+@@ -51,14 +51,15 @@
+ )
+ 
+ 
+-def _run(tmp_path, source: str, material: str = "nonce", limits=None) -> list[dict]:
++def _run(tmp_path, source: str, material: str = "nonce", limits=None, *,
++         with_asset: bool = False):
+     (tmp_path / "cipher.py").write_text(source, encoding="utf-8")
+     graph = build(tmp_path)
+     sink_line = 5
+     asset = _asset("cipher.py", sink_line,
+                    _path("cipher.py", "seal", sink_line, "iv", material))
+     integration.run(graph, str(tmp_path), [asset], limits=limits)
+-    return asset.validation
++    return (asset.validation, asset) if with_asset else asset.validation
+ 
+ 
+ requires_sandbox = pytest.mark.skipif(
+@@ -69,7 +70,9 @@
+ 
+ @requires_sandbox
+ def test_a_static_iv_produces_an_advisory_reproduced_observation(tmp_path):
+-    records = _run(tmp_path, FIXED_IV)
++    from pqreadiness.finding import finding
++
++    records, asset = _run(tmp_path, FIXED_IV, with_asset=True)
+     assert len(records) == 1
+     record = records[0]
+     assert record["kind"] == "nonce-constant"
+@@ -77,17 +80,27 @@
+     assert record["status"] == "needs-manual-review"
+     assert record["observations_verdict"] == "reproduced"
+     assert record["advisory"] is True
++    assert record["observations_trusted"] is False
++    assert record["observations_integrity"] == "untrusted-worker"
+     assert record["limits"]["timeout"] == harness.DEFAULT_TIMEOUT
++    assert finding(asset)["verification_status"] == verify.MANUAL
++    assert finding(asset)["verification_status"] != verify.CONFIRMED
+ 
+ 
+ @requires_sandbox
+ def test_a_fresh_iv_is_advisory_not_reproduced_and_never_leaks_into_the_record(tmp_path):
+-    records = _run(tmp_path, FRESH_IV)
++    from pqreadiness.finding import finding
++
++    records, asset = _run(tmp_path, FRESH_IV, with_asset=True)
+     record = records[0]
+     assert record["outcome"] == "inconclusive"
+     assert record["status"] == "needs-manual-review"
+     assert record["observations_verdict"] == "not-reproduced"
+     assert record["advisory"] is True
++    assert record["observations_trusted"] is False
++    assert record["observations_integrity"] == "untrusted-worker"
++    assert finding(asset)["verification_status"] == verify.MANUAL
++    assert finding(asset)["verification_status"] != verify.CONFIRMED
+     payload = str(record)
+     assert "\\x00" not in payload and "IV = " not in payload
+ 
+@@ -263,9 +276,13 @@
+     assert records[0]["status"] == "needs-manual-review"
+     assert records[0]["observations_verdict"] == "reproduced"
+     assert records[0]["advisory"] is True
++    assert records[0]["observations_trusted"] is False
++    assert records[0]["observations_integrity"] == "untrusted-worker"
+     asset = next(asset for asset in result.assets
+                  if any(r is records[0] for r in asset.validation))
+     assert finding(asset)["verification_status"] == "needs-manual-review"
++    assert finding(asset)["verification_status"] == verify.MANUAL
++    assert finding(asset)["verification_status"] != verify.CONFIRMED
+ 
+ 
+ def test_the_finding_carries_the_evidence_and_the_status(tmp_path):
