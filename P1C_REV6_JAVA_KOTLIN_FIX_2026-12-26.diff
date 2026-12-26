@@ -1,0 +1,124 @@
+--- a/pqreadiness/xmodule/languages.py
++++ b/pqreadiness/xmodule/languages.py
+@@ -16,11 +16,11 @@
+ including one whose first render threw, is omitted from observations and
+ recorded in the call's ``observation_errors`` map as ``duplicate-observation``.
+ A render failure or changed value cannot hide the duplicate or cause a later
+-value to be accepted as the observation.  A catchable digest-operation failure
+-is reported there as ``unhashable`` (never as an observation value); C/C++
+-also do when hashing or
+-buffer allocation fails.  Render/``toString`` failures are not typed observation
+-errors.
++value to be accepted as the observation.  A render/``toString`` failure or
++a catchable digest-operation failure in Java and Kotlin is reported there as
++``unhashable`` (never as an observation value), and a render failure never
++propagates into the target; C/C++ also do when hashing or buffer allocation
++fails.
+ ``unhashable`` is an observation failure, not an observed value: ``evidence.assess``
+ rejects it as an observation value and treats an ``observation_errors`` entry for
+ a mandatory observation as ``insufficient`` (inconclusive), never as a violation
+@@ -688,7 +688,12 @@
+             if (!duplicates.contains(name)) duplicates.add(name);
+             return;
+         }
+-        String digest = sha256(render(value));
++        String digest;
++        try {
++            digest = sha256(render(value));
++        } catch (Throwable exc) {
++            digest = "unhashable";
++        }
+         current.add(new String[]{name, digest});
+     }
+ 
+@@ -743,15 +748,14 @@
+             json.append("{\\"inputs\\":{\\"call\\":").append(i).append("},\\"observations\\":{");
+             Set<String> dup = i < callDuplicates.size()
+                 ? new LinkedHashSet<>(callDuplicates.get(i)) : new LinkedHashSet<>();
+-            Map<String, String> seen = new LinkedHashMap<>();
+-            for (String[] pair : calls.get(i)) seen.putIfAbsent(pair[0], pair[1]);
++            List<String[]> observed = calls.get(i);
+             int j = 0;
+-            for (Map.Entry<String, String> item : seen.entrySet()) {
+-                if (dup.contains(item.getKey())) continue;
+-                if (item.getValue().equals("unhashable")) continue;
++            for (String[] pair : observed) {
++                if (dup.contains(pair[0])) continue;
++                if (pair[1].equals("unhashable")) continue;
+                 if (j++ > 0) json.append(',');
+-                json.append("\\"").append(escape(item.getKey())).append("\\":\\"")
+-                    .append(escape(item.getValue())).append("\\"");
++                json.append("\\"").append(escape(pair[0])).append("\\":\\"")
++                    .append(escape(pair[1])).append("\\"");
+             }
+             json.append("},\\"observation_errors\\":{");
+             int k = 0;
+@@ -760,11 +764,11 @@
+                 json.append("\\"").append(escape(name))
+                     .append("\\":\\"duplicate-observation\\"");
+             }
+-            for (Map.Entry<String, String> item : seen.entrySet()) {
+-                if (dup.contains(item.getKey())) continue;
+-                if (!item.getValue().equals("unhashable")) continue;
++            for (String[] pair : observed) {
++                if (dup.contains(pair[0])) continue;
++                if (!pair[1].equals("unhashable")) continue;
+                 if (k++ > 0) json.append(',');
+-                json.append("\\"").append(escape(item.getKey()))
++                json.append("\\"").append(escape(pair[0]))
+                     .append("\\":\\"unhashable\\"");
+             }
+             json.append("}}");
+@@ -1127,7 +1131,11 @@
+             if (name !in duplicates) duplicates.add(name)
+             return
+         }
+-        val digest = sha256(render(value))
++        val digest = try {
++            sha256(render(value))
++        } catch (exc: Throwable) {
++            "unhashable"
++        }
+         current.add(arrayOf(name, digest))
+     }
+ 
+--- a/tests/test_languages.py
++++ b/tests/test_languages.py
+@@ -790,6 +790,7 @@
+     java_program = languages._JAVA_PROBE
+     assert "calls.add(new ArrayList<>(current))" in java_program
+     assert "current.clear();" in java_program
++    assert "putIfAbsent" not in java_program
+     csharp_program = languages._CSHARP_PROBE
+     assert "calls.Add(new List<string[]>(current))" in csharp_program
+     assert "current.Clear();" in csharp_program
+@@ -1039,6 +1040,29 @@
+     assert _probe_outcome(result) == "inconclusive"
+     assert evidence.assess(result)["verdict"] == "insufficient"
+ 
++
++@pytest.mark.parametrize("language", sorted(_DUPLICATE_BEFORE_RENDER_SOURCES))
++def test_render_exception_is_reported_as_unhashable(tmp_path, language):
++    _require_toolchain(language)
++    filename, source, line, function = (
++        _DUPLICATE_BEFORE_RENDER_SOURCES[language]["first-render-throws-then-repeat"])
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"],
++                 {"plain": "x"}, language)
++    program = {
++        "java": languages.java_program,
++        "kotlin": languages.kotlin_program,
++    }[language](test, str(tmp_path))
++    result = _run_direct(program, tmp_path / "work")
++    assert result.get("protocol") == evidence.PROTOCOL
++    for call in result["calls"]:
++        assert call["observations"] == {}
++        assert call["observation_errors"] == {"iv": evidence.UNHASHABLE}
++    assert _probe_outcome(result) == "inconclusive"
++    assert evidence.assess(result)["verdict"] == "insufficient"
++
+ 
+ @pytest.mark.parametrize("language", sorted(DYNAMIC_SOURCES))
+ def test_changing_value_is_not_reproduced_inside_real_sandbox(tmp_path, language):
