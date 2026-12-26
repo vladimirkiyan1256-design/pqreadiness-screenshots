@@ -1,0 +1,49 @@
+{
+  "recordType": "independent-final-verification",
+  "runId": "independent-final-verification-2026-12-26T19:15:26Z",
+  "startedUtc": "2026-12-26T19:15:26Z",
+  "finishedUtc": "2026-12-26T19:22:11Z",
+  "workspace": "/vercel/sandbox/repo",
+  "gitHead": "4e6d37fa22eb81d3c4e89edc7873ff616f3b5492",
+  "cwd": "/vercel/sandbox/repo",
+  "python3Path": "/vercel/sandbox/.venv/bin/python3",
+  "python3Version": "Python 3.11.2",
+  "envProvisioning": {
+    "INSTABOX_SH_SSH": "present as an inherited environment variable from the Vault; value not recorded",
+    "output": "len 32 kinds [] has_placeholder False"
+  },
+  "command": "python3 - <<'PY'\nimport os\nv = os.environ.get(\"INSTABOX_SH_SSH\", \"\")\nkinds = []\nif \"BEGIN\" in v and \"PRIVATE KEY\" in v: kinds.append(\"private-key\")\nif v.startswith(\"ssh-\") or \" ssh-\" in v: kinds.append(\"public-key\")\nif \"@\" in v and \"\\n\" not in v: kinds.append(\"user@host-like\")\nif v.startswith(\"ssh \"): kinds.append(\"ssh-command\")\nif \"\\n\" in v: kinds.append(\"multiline\")\nif not v: kinds.append(\"empty\")\nprint(\"len\", len(v), \"kinds\", kinds, \"has_placeholder\", \"{{vault\" in v)\nPY\n",
+  "commandSha256": "13cf31a8567b0deb336a24ce3569fbf625aa3b2e1bf2dfdb49053ce95b8ac05a",
+  "stdout": "len 32 kinds [] has_placeholder False\n",
+  "stderrBytes": 0,
+  "exitCode": 0,
+  "checksPassed": 1,
+  "checksFailed": 0,
+  "checksPassedCommands": [
+    "python3 - <<'PY'\nimport os\nv = os.environ.get(\"INSTABOX_SH_SSH\", \"\")\nkinds = []\nif \"BEGIN\" in v and \"PRIVATE KEY\" in v: kinds.append(\"private-key\")\nif v.startswith(\"ssh-\") or \" ssh-\" in v: kinds.append(\"public-key\")\nif \"@\" in v and \"\\n\" not in v: kinds.append(\"user@host-like\")\nif v.startswith(\"ssh \"): kinds.append(\"ssh-command\")\nif \"\\n\" in v: kinds.append(\"multiline\")\nif not v: kinds.append(\"empty\")\nprint(\"len\", len(v), \"kinds\", kinds, \"has_placeholder\", \"{{vault\" in v)\nPY\n"
+  ],
+  "checksFailedCommands": [],
+  "verificationStatus": "passed",
+  "originalRecordUntouched": true,
+  "supportingChecks": {
+    "fullPytestSuite": {
+      "command": "PATH=\"$PWD/.venv/lib/python3.11/site-packages/pqr-kotlin/kotlinc/bin:$PATH\" PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider --tb=short",
+      "exitCode": 0,
+      "summary": "1888 passed, 75 skipped in 337.21s (0:05:37)",
+      "stderrBytes": 0,
+      "note": "bwrap is not installed on this machine; bwrap-dependent tests are among the 75 skipped."
+    },
+    "compileall": {
+      "command": "PYTHONPYCACHEPREFIX=/tmp/pqr-independent-pycache .venv/bin/python -m compileall -q pqreadiness tests scripts",
+      "exitCode": 0,
+      "stderrBytes": 0
+    },
+    "checkReports": {
+      "command": ".venv/bin/python scripts/check_reports.py",
+      "exitCode": 1,
+      "summary": "отчёты в pqreadiness-out не соответствуют генератору (94 расхождений)",
+      "note": "Pre-existing workspace state: pqreadiness-out reports in this working tree were not rebuilt against the uncommitted source changes. Reports were not modified, per the request."
+    }
+  },
+  "historyNote": "This is a new independent verification record. It does not modify or replace the original run record, which still shows checksPassed: 0 / checksFailed: 1 for python3 -; no source, tests, reports, PR or Git refs were changed."
+}

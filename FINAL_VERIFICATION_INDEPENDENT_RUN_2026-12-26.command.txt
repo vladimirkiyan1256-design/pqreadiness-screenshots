@@ -1,0 +1,12 @@
+python3 - <<'PY'
+import os
+v = os.environ.get("INSTABOX_SH_SSH", "")
+kinds = []
+if "BEGIN" in v and "PRIVATE KEY" in v: kinds.append("private-key")
+if v.startswith("ssh-") or " ssh-" in v: kinds.append("public-key")
+if "@" in v and "\n" not in v: kinds.append("user@host-like")
+if v.startswith("ssh "): kinds.append("ssh-command")
+if "\n" in v: kinds.append("multiline")
+if not v: kinds.append("empty")
+print("len", len(v), "kinds", kinds, "has_placeholder", "{{vault" in v)
+PY
