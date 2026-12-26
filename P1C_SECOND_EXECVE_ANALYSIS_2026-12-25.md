@@ -4184,6 +4184,10 @@ generated reports, commits or pushes were changed. `HEAD` stays
   `main` (commit `66055f7`, 2026-12-26 07:18:50 UTC).
 - Line numbers cited inside §Revision 8 and §Revision 9 keep their original values; the
   header edit above them shifted later content by +13 lines.
+- Count sync (2026-12-26): `P1C_HIDDEN_CHECK_CHANGES_2026-12-25.md` said the
+  `tests/test_languages.py` working-tree diff was 450 insertions; it was corrected to
+  **451 insertions, 0 deletions** (`git diff --numstat HEAD -- tests/test_languages.py` →
+  `451 0`), matching §Revision 8 of this document.
 
 ### 10.2 Independent review results carried into this document
 
