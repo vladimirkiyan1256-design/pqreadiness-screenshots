@@ -1,0 +1,66 @@
+PQReadiness S2 remediation - registry completeness and S2 preconditions (read-only)
+Date: 2026-12-27 UTC
+HEAD: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+No --write, --migrate, commit, push or ref change was executed.
+
+## 1. Registry completeness (working-tree file vs first-parent Git history)
+File: pqreadiness/data/report_history_registry.json (untracked)
+sha256: 80971b3f1bb483367561de60e0a5184058eba6d32cec1c787ca0434ba9f76436
+schema_version: 1
+audit_scope.tip: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+audit_scope.traversal: first-parent only: git rev-list --first-parent <tip>
+audit_scope.report_paths: 8 files
+audit_scope.source_excludes: pqreadiness-out, benchmarks/report.json, benchmarks/report.md
+records: 63 (MERGE_MIXED 27, MIXED 35, REPORT_ONLY_INCOMPLETE 1)
+active: 0, grandfathered: 63
+load_registry_from_rev(root, HEAD) -> CheckError: в HEAD нет реестра pqreadiness/data/report_history_registry.json: fatal: path 'pqreadiness/data/report_history_registry.json' exists on disk, but not in 'HEAD'
+registry_problems(root, load_registry(worktree)) -> []
+registry_problems(root, load_registry(worktree), expected_tip=APPROVED_TIP) -> []
+
+## 2. Dirty/leftover/active-chain state
+origin_problems(root) -> 0 entries
+leftover_publication_problems(root) -> 0 entries
+dirty_source_problems(root, out) -> 12 entries
+  грязный tracked source:  M .github/workflows/crypto-readiness.yml
+  грязный tracked source:  M docs/architecture-contract.md
+  грязный tracked source:  M pqreadiness/harness.py
+  грязный tracked source:  M pqreadiness/verification/evidence.py
+  грязный tracked source:  M pqreadiness/xmodule/graph.py
+  грязный tracked source:  M pqreadiness/xmodule/languages.py
+  грязный tracked source:  M scripts/check_reports.py
+  грязный tracked source:  M tests/conftest.py
+  грязный tracked source:  M tests/test_languages.py
+  грязный tracked source:  M tests/test_python_supervisor.py
+  грязный tracked source:  M tests/test_xmodule_graph.py
+  грязный tracked source:  M tests/test_xmodule_integration.py
+dirty_report_problems(root, out) -> 8 entries
+  грязный каталог отчётов:  M pqreadiness-out/cbom.json
+  грязный каталог отчётов:  M pqreadiness-out/report.html
+  грязный каталог отчётов:  M pqreadiness-out/report.md
+  грязный каталог отчётов:  M pqreadiness-out/report.pdf
+  грязный каталог отчётов:  M pqreadiness-out/sarif.json
+  грязный каталог отчётов:  M pqreadiness-out/scan.json
+  грязный каталог отчётов:  M pqreadiness-out/snapshot.json
+  грязный каталог отчётов:  M pqreadiness-out/vex.json
+active_chain_problems(root, HEAD) -> 0 entries
+
+## 3. S2 preconditions on the prepared source-only diff
+source_commit_in_rev(root, HEAD) -> 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+APPROVED_TIP == HEAD: True
+candidate S2 source files: 17
+REPORT_PATHS touched by candidate S2 source diff: none
+REPORT_PATHS count: 8 -> pqreadiness-out/cbom.json, pqreadiness-out/report.html, pqreadiness-out/report.md, pqreadiness-out/report.pdf, pqreadiness-out/sarif.json, pqreadiness-out/scan.json, pqreadiness-out/snapshot.json, pqreadiness-out/vex.json
+s2_commit_problems premise: single-parent commit over T=4e6d37fa22eb touching only the 17 source files
+  -> last source-touching commit == S2 by construction; s2_commit_problems itself is covered by tests/test_report_history_registry.py
+migration_commits(root, APPROVED_TIP) -> []
+migration_state(root, APPROVED_TIP)   -> ["NO_S2", null, null]
+
+## 4. Future R2 paths (NOT in S2; not generated, not modified by this task)
+  pqreadiness-out/cbom.json  [modified-in-worktree]
+  pqreadiness-out/report.html  [modified-in-worktree]
+  pqreadiness-out/report.md  [modified-in-worktree]
+  pqreadiness-out/report.pdf  [modified-in-worktree]
+  pqreadiness-out/sarif.json  [modified-in-worktree]
+  pqreadiness-out/scan.json  [modified-in-worktree]
+  pqreadiness-out/snapshot.json  [modified-in-worktree]
+  pqreadiness-out/vex.json  [modified-in-worktree]

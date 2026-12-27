@@ -1,0 +1,17 @@
+M	.github/workflows/crypto-readiness.yml
+M	docs/architecture-contract.md
+A	pqreadiness/data/report_history_registry.json
+M	pqreadiness/harness.py
+M	pqreadiness/verification/evidence.py
+M	pqreadiness/xmodule/graph.py
+M	pqreadiness/xmodule/languages.py
+M	scripts/check_reports.py
+M	tests/conftest.py
+M	tests/test_languages.py
+A	tests/test_p1c_notif.py
+A	tests/test_p1c_process_isolation.py
+A	tests/test_p1c_real_bwrap.py
+M	tests/test_python_supervisor.py
+A	tests/test_report_history_registry.py
+M	tests/test_xmodule_graph.py
+M	tests/test_xmodule_integration.py

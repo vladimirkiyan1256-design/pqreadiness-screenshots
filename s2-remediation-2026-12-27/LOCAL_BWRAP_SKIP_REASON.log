@@ -1,0 +1,24 @@
+sssssssssssssssssssss                                                    [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_p1c_real_bwrap.py:301: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:365: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:465: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:513: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:536: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:559: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:618: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:704: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:716: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:756: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:779: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:845: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:896: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:958: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1009: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1138: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1194: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1273: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1720: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1729: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1736: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+21 skipped in 0.32s

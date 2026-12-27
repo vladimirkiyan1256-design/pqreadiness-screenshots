@@ -1,0 +1,110 @@
+S2 remediation — test results and commands (2026-12-27 UTC)
+HEAD: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492 (unchanged; working tree only)
+
+=== Local cloud workspace (/vercel/sandbox/repo) ===
+
+1) Full pytest suite (final code)
+   Command: PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider --tb=short -rf
+   Exit code: 0
+   Result: 1907 passed, 106 skipped in 209.42s (0:03:29)
+   Log: LOCAL_FULL_PYTEST.log ; exit code: LOCAL_FULL_PYTEST.exit_code.txt
+   Notes: local host has no bwrap/kotlinc/tsc; bwrap-dependent tests skip with
+          "bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported"
+          (tests/test_p1c_real_bwrap.py:1009). No failures.
+
+2) Affected suites (final code)
+   Command: PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider \
+            tests/test_check_reports.py tests/test_report_history_registry.py \
+            tests/test_p1c_notif.py tests/test_p1c_process_isolation.py \
+            tests/test_p1c_real_bwrap.py tests/test_python_supervisor.py \
+            tests/test_xmodule_integration.py tests/test_xmodule_graph.py \
+            tests/test_languages.py --tb=short -rf
+   Exit code: 0
+   Result: 440 passed, 86 skipped in 99.88s (0:01:39)
+   Log: LOCAL_AFFECTED_SUITES.log ; exit code: LOCAL_AFFECTED_SUITES.exit_code.txt
+
+3) tests/test_languages.py after the docstring edit
+   Command: PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_languages.py
+   Exit code: 0
+   Result: 207 passed, 51 skipped in 61.46s (0:01:01)
+   Log: LOCAL_TEST_LANGUAGES.log
+
+4) tests/test_p1c_real_bwrap.py local skip check
+   Command: PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -rs -p no:cacheprovider tests/test_p1c_real_bwrap.py --tb=no
+   Exit code: 0
+   Result: skipped (1 skip reason line) — "bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported"
+   Log: LOCAL_BWRAP_SKIP_REASON.log
+
+5) compileall
+   Command: .venv/bin/python -m compileall -q pqreadiness tests scripts
+   Exit code: 0 (printed COMPILEALL_OK)
+
+6) Diff whitespace
+   Command: git diff --check HEAD
+   Exit code: 0, no output
+   File: GIT_DIFF_CHECK.txt
+
+7) Source-only path set
+   File: SOURCE_ONLY_PATH_CHECK.txt
+   Result: 17 files in S2 diff; 0 of REPORT_PATHS touched; 0 deleted files vs 4e6d37f
+   Files: S2_SOURCE_ONLY_DIFF_4e6d37f.diff, S2_SOURCE_ONLY_NAME_STATUS.txt,
+          S2_SOURCE_ONLY_STAT.txt, S2_TESTS_ONLY_DIFF_4e6d37f.diff
+
+8) Registry completeness + clean detached worktree at HEAD (+ untracked registry)
+   Command: git worktree add --detach /tmp/pqr-detached-clean-20261227b 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+            cp pqreadiness/data/report_history_registry.json <worktree>/pqreadiness/data/
+            python (working-tree scripts/check_reports.py against clean root)
+   Exit code: 0 (script prints its own results)
+   Result: registry sha256 80971b3f1bb483367561de60e0a5184058eba6d32cec1c787ca0434ba9f76436
+           registry_problems: []
+           registry_problems(expected_tip=APPROVED_TIP): []
+           load_registry_from_rev(root, "HEAD"): CheckError — registry not in HEAD (exists on disk only)
+           check_clean_head: found ["в HEAD нет реестра ... exists on disk, but not in 'HEAD'"], findings=0
+           dirty_source_problems: 0 ; leftover_publication_problems: [] ; active_chain_problems: []
+           migration_state: ('NO_S2', None, None)
+   File: CLEAN_DETACHED_WORKTREE_CHECK.txt
+   Worktree removed afterwards (git worktree remove --force).
+
+9) check_reports.py CLI on the live working tree
+   Command: PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/check_reports.py
+   Exit code: 1
+   Stdout: "живое рабочее дерево не проверялось: проверен только чистый detached worktree закоммиченного HEAD 4e6d37fa22eb (в рабочем дереве есть незакоммиченные изменения)"
+           "проверка закоммиченного HEAD ? не прошла (1 расхождений):"
+           "  - в HEAD нет реестра pqreadiness/data/report_history_registry.json: fatal: path ... exists on disk, but not in 'HEAD'"
+           "пересоберите: python scripts/check_reports.py --write"
+   Reason: the registry file is still uncommitted (it must be committed as part of S2; this run forbids commits).
+   Files: CHECK_REPORTS_CLI.stdout.txt, CHECK_REPORTS_CLI.stderr.txt (0 bytes), CHECK_REPORTS_CLI.exit_code.txt
+
+=== Instabox machine traffic-sim-3 (workspace /tmp/pqr-s2-check-20261227-d) ===
+Environment: Debian 13 (trixie), Linux 6.18.60-instabox, bwrap 0.12.0, OpenJDK 21.0.13.1,
+kotlinc /usr/local/bin/kotlinc, node v22.23.3, tsc /usr/local/bin/tsc; HEAD 4e6d37f, 494 commits.
+
+10) Full suite with real bwrap
+    Command: PYTHONDONTWRITEBYTECODE=1 PQR_REQUIRE_BWRAP=1 python3 -m pytest -q -p no:cacheprovider --tb=short -rf
+    Exit code: 0
+    Result: 2012 passed in 415.60s (0:06:55)
+    Log: INSTABOX_FULL_PYTEST.log ; exit code: INSTABOX_FULL_PYTEST.exit_code.txt
+    Note: this run started before the final docstring edit in tests/test_languages.py and the
+          test_s2_precondition_rejects_wrong_parent test in tests/test_report_history_registry.py.
+
+11) Targeted rerun after syncing the final two files (sha256 equal to local)
+    Command: PYTHONDONTWRITEBYTECODE=1 PQR_REQUIRE_BWRAP=1 python3 -m pytest -q -p no:cacheprovider \
+             tests/test_languages.py tests/test_report_history_registry.py tests/test_p1c_real_bwrap.py --tb=short -rf
+    Exit code: 0
+    Result: 303 passed in 272.27s (0:04:32)
+    Log: INSTABOX_TARGETED_RERUN.log ; exit code: INSTABOX_TARGETED_RERUN.exit_code.txt
+
+12) Real bwrap targeted run (new USER_NOTIF tests + boundary tests)
+    Command: PYTHONDONTWRITEBYTECODE=1 PQR_REQUIRE_BWRAP=1 python3 -m pytest -q -p no:cacheprovider \
+             tests/test_p1c_real_bwrap.py --tb=short -rf
+    Exit code: 0
+    Result: 21 passed in 22.26s
+    Log: INSTABOX_BWRAP_TARGETED.log
+
+13) Synced file hashes
+    Local sha256 of the 17 S2 files (computed in /vercel/sandbox/repo):
+      5800b5839608f7037eff151a1632f60eccd4842e6c850c21023786de7acd52cb  .github/workflows/crypto-readiness.yml
+      (full list: SHA256SUMS.txt)
+    tests/test_languages.py              d85680bf9421d76092d8429741a1aa9f01134a48e8263c5372436fb785c8cf53
+    tests/test_report_history_registry.py 1d48c594931242f18476acc67015a67bd92d902fd4d7f420415672e5ed8da68d
+    Remote sha256 (Instabox, printed by /tmp/sync_ib.py) matched the local values line for line.

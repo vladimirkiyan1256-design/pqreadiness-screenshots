@@ -1,0 +1,8 @@
+T = 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+S2 diff files: 17
+REPORT_PATHS: ['pqreadiness-out/cbom.json', 'pqreadiness-out/report.html', 'pqreadiness-out/report.md', 'pqreadiness-out/report.pdf', 'pqreadiness-out/sarif.json', 'pqreadiness-out/scan.json', 'pqreadiness-out/snapshot.json', 'pqreadiness-out/vex.json']
+report paths touched by S2 diff: []
+source files touched: ['.github/workflows/crypto-readiness.yml', 'docs/architecture-contract.md', 'pqreadiness/data/report_history_registry.json', 'pqreadiness/harness.py', 'pqreadiness/verification/evidence.py', 'pqreadiness/xmodule/graph.py', 'pqreadiness/xmodule/languages.py', 'scripts/check_reports.py']
+test files touched: ['tests/conftest.py', 'tests/test_languages.py', 'tests/test_p1c_notif.py', 'tests/test_p1c_process_isolation.py', 'tests/test_p1c_real_bwrap.py', 'tests/test_python_supervisor.py', 'tests/test_report_history_registry.py', 'tests/test_xmodule_graph.py', 'tests/test_xmodule_integration.py']
+deleted files vs T: []
+check: 17 files, 0 report paths, 0 deletions: True
