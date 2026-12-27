@@ -1,0 +1,38 @@
+S2 diff/hash manifest, 2026-12-27
+BASE: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492 (HEAD; unchanged, no commit/push/ref changes)
+
+Diff files (in this directory):
+  S2_FULL_DIFF_4e6d37f_WITH_NEW_FILES.diff  577077 bytes  sha256 4ac6daf200d19572057cb75079775b38915a1d10e9ece567b703200d2947bc28  [23 files: 21 tracked modified + 2 new untracked S2 files; git apply OK on clean 4e6d37f]
+  S2_TESTS_DIFF_4e6d37f.diff  67354 bytes  sha256 e0b906f486c8f5e1c5cfbd24811eaa7e2db4685984e8bd6748fc0fcb96e5ae70  [6 files under tests/: conftest.py + 4 tracked test files + new test_report_history_registry.py; git apply OK on clean 4e6d37f]
+  S2_FULL_DIFF_HEAD.diff  393416 bytes  sha256 b96571b7b7f05852963ef8da315a8c79cffeb40dc7d945936be717c22ea06e02  [earlier tracked-only diff, 21 files: lacks untracked registry and test_report_history_registry.py]
+
+Per-file sha256: local working tree vs clean 4e6d37f + full diff (git apply) vs Instabox test clone /tmp/pqr-s2-check-20261227-d
+status         local==apply local==clone sha256(local)                                                      path
+M              yes          NO           5800b5839608f7037eff151a1632f60eccd4842e6c850c21023786de7acd52cb  .github/workflows/crypto-readiness.yml
+M              yes          NO           129f03d297919d617f8c1c6728ac105e58274a37af8101ef4d8576d94f23c2de  .mlai/CONVENTIONS.md
+M              yes          NO           3a59e82c6ddb4f2ef8292017dc83ad5bc67606c0732292458d2bf3ec27d98417  docs/architecture-contract.md
+M              yes          NO           03bc3c713b60758feabbfe2189c8ca4391a6f7f1d1f4ebf912be73b1add87964  pqreadiness-out/cbom.json
+M              yes          NO           0218fd9587d3ad3bc0da54d39bbcc4c91eb91a7b1d141425a8a1a8166b8a8ba9  pqreadiness-out/report.html
+M              yes          NO           4862993aaa4363e2fc86257a6773292abba55704e5502a0c1cbfe0475edd9a2f  pqreadiness-out/report.md
+M              yes          NO           962763a71f6ab4067859c0a7d9b0e4b90443048307452dab44e7dc3d4ba0e610  pqreadiness-out/report.pdf
+M              yes          NO           c9af94f6443b73bacc73658bddb9e355f16f55cf29da21e81f31a364a321fa74  pqreadiness-out/sarif.json
+M              yes          NO           81e29126034616156544c5aafa3dd780b4018df0aab01b87804773cf94830b79  pqreadiness-out/scan.json
+M              yes          NO           93e8d42992af2180358108cc7f1118f37c17dea74e7ec1590fe3fa09b02c7866  pqreadiness-out/snapshot.json
+M              yes          NO           d85a47b9cb8bf534d93f235c56580dbf6a1cc89d4089b99034bb055883d972c5  pqreadiness-out/vex.json
+A(untracked)   yes          yes          80971b3f1bb483367561de60e0a5184058eba6d32cec1c787ca0434ba9f76436  pqreadiness/data/report_history_registry.json
+M              yes          yes          382586aa785b1fe85b6c27d2e116993556df842892fde8b45efd1ff1434770c4  pqreadiness/harness.py
+M              yes          yes          5170bef42764a713179f92513d6453db6154499cb111a0e1d0ec24c0d333a195  pqreadiness/verification/evidence.py
+M              yes          yes          c4d8a3df956d2c192c47970f06808c3f754b47f8a83f1669e06875dcd68b728c  pqreadiness/xmodule/graph.py
+M              yes          yes          308ab49032e14eaa0babde0c5225f364bcd5a6c78a735ac207a9d7fcfb953226  pqreadiness/xmodule/languages.py
+M              yes          yes          48148fe8e465c949b209760bf61a61b4076529e58e37a4672792e7985ba74b55  scripts/check_reports.py
+M              yes          yes          b2bd37f5f9400c8289a097bc422d13218bc0261ee006a24ae1e58133cca37ed8  tests/conftest.py
+M              yes          yes          67b445d55de99979ac0536e228704923ac336a1f34a72236c12a5263b726fe61  tests/test_languages.py
+M              yes          yes          0024c33c73856e30b4d66bcea40f19f5f467bab65a012a7a5d602186e3dd1649  tests/test_python_supervisor.py
+A(untracked)   yes          yes          881236f1d3e8bfc6cd34228211bbac7745fc34cb0438f8b4d336120a6a098e26  tests/test_report_history_registry.py
+M              yes          yes          6ee7b8189bed7a6ea58d129a6190bdb2d2a5f343e6e0f5ebacff132d3b3ea276  tests/test_xmodule_graph.py
+M              yes          yes          168bceff7ffea3ad869ee15de0a62d8f9d9f016d67281fa152be05acd4220e0b  tests/test_xmodule_integration.py
+
+Instabox clone: HEAD 4e6d37f + 12 uploaded files (harness.py, verification/evidence.py, xmodule/graph.py, xmodule/languages.py, scripts/check_reports.py, tests/conftest.py, tests/test_languages.py, tests/test_python_supervisor.py, tests/test_xmodule_graph.py, tests/test_xmodule_integration.py, tests/test_report_history_registry.py, pqreadiness/data/report_history_registry.json).
+The other 11 files of the full diff were at HEAD content in the clone (not uploaded): docs/architecture-contract.md, .github/workflows/crypto-readiness.yml, .mlai/CONVENTIONS.md, pqreadiness-out/cbom.json, report.html, report.md, report.pdf, sarif.json, scan.json, snapshot.json, vex.json.
+So the Instabox 258 passed / 20 passed runs covered the same code/test/data file bytes as the current working tree; docs/config/report files in the full diff differ from the clone and were not exercised by tests.
+

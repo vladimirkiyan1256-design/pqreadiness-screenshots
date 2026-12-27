@@ -1,0 +1,56 @@
+S2 verification test results (2026-12-27, read-only + test strengthening)
+HEAD: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+No commit, no push, no Git refs changed; no writes to pqreadiness-out/*.
+
+Local (this workspace, .venv):
+1. PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_languages.py --tb=short
+   207 passed, 51 skipped in 60.64s  (exit 0; bwrap/kotlinc unavailable locally -> sandbox/kotlin skips)
+2. PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_report_history_registry.py tests/test_python_supervisor.py tests/test_xmodule_graph.py tests/test_xmodule_integration.py --tb=short
+   98 passed, 14 skipped in 33.48s  (exit 0)
+
+Instabox (traffic-sim-3):
+Fresh full-history clone: /tmp/pqr-s2-check-20261227-d
+  cloned from https://github.com/vladimirkiyan1256-design/pqreadiness.git
+  HEAD = 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492; git rev-list --count HEAD = 494
+  working state: uploaded current pqreadiness/harness.py, verification/evidence.py,
+  xmodule/graph.py, xmodule/languages.py, scripts/check_reports.py, tests/conftest.py,
+  tests/test_languages.py, tests/test_python_supervisor.py, tests/test_xmodule_graph.py,
+  tests/test_xmodule_integration.py, tests/test_report_history_registry.py,
+  pqreadiness/data/report_history_registry.json
+  (/tmp/pqr2 was NOT used)
+3. PQR_REQUIRE_BWRAP=1 PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q -p no:cacheprovider tests/test_languages.py --tb=short
+   258 passed in 189.55s (0:03:09)  (exit 0)
+4. PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q -p no:cacheprovider tests/test_report_history_registry.py tests/test_python_supervisor.py tests/test_xmodule_graph.py tests/test_xmodule_integration.py --tb=short
+   112 passed in 21.69s  (exit 0)
+
+Registry completeness and check_reports.py in detached worktrees at HEAD 4e6d37f:
+5. /tmp/pqr-detached-s2-20261227 (HEAD + copied registry + current scripts/check_reports.py, tests/conftest.py, tests/test_report_history_registry.py):
+   load_registry_from_rev(root, "HEAD") -> CheckError:
+     в HEAD нет реестра pqreadiness/data/report_history_registry.json: fatal: path 'pqreadiness/data/report_history_registry.json' exists on disk, but not in 'HEAD'
+   schema_version=1, records=63, classes={MIXED:35, MERGE_MIXED:27, REPORT_ONLY_INCOMPLETE:1}, active=0, grandfathered=63
+   registry_problems(root, data) -> []
+   registry_problems(root, data, expected_tip=APPROVED_TIP) -> []
+   origin_problems(root) -> []
+   active_chain_problems(root, "HEAD") -> []
+   leftover_publication_problems(root) -> []
+   dirty_source_problems(root, report_dir) -> ['грязный tracked source:  M scripts/check_reports.py', 'грязный tracked source:  M tests/conftest.py'] (because current script/conftest were copied into the detached worktree)
+   dirty_report_problems(root, report_dir) -> 0
+   pytest tests/test_report_history_registry.py -> 14 passed in 15.31s (exit 0)
+   python scripts/check_reports.py -> EXIT:1
+     живое рабочее дерево не проверялось: проверен только чистый detached worktree закоммиченного HEAD 4e6d37fa22eb (в рабочем дереве есть незакоммиченные изменения)
+     проверка закоммиченного HEAD ? не прошла (1 расхождений):
+       - в HEAD нет реестра pqreadiness/data/report_history_registry.json: fatal: path 'pqreadiness/data/report_history_registry.json' exists on disk, but not in 'HEAD'
+     пересоберите: python scripts/check_reports.py --write
+6. /tmp/pqr-detached-clean-20261227 (clean HEAD + only untracked copy of registry):
+   git status --short -> ?? pqreadiness/data/report_history_registry.json
+   registry_problems(root, load_registry(root/REGISTRY_RELATIVE)) -> []
+   load_registry_from_rev(root, "HEAD") -> CheckError (same missing-in-HEAD message)
+   check_clean_head(root, root/'pqreadiness-out') -> found:
+     ["в HEAD нет реестра pqreadiness/data/report_history_registry.json: fatal: path 'pqreadiness/data/report_history_registry.json' exists on disk, but not in 'HEAD'"]
+   live_worktree_notice -> живое рабочее дерево не проверялось: проверен только чистый detached worktree закоммиченного HEAD 4e6d37fa22eb (в рабочем дереве есть незакоммиченные изменения)
+   Refusal reason: registry_problems passes completely against HEAD history; check_reports.py refuses only because
+   pqreadiness/data/report_history_registry.json is untracked and absent from HEAD commit 4e6d37f.
+   No --write / --migrate / report rebuild was executed.
+7. Instabox targeted JVM fatal-after-observation run on /tmp/pqr-s2-check-20261227-d:
+   PQR_REQUIRE_BWRAP=1 PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q -p no:cacheprovider tests/test_languages.py -k "critical_jvm_error" -v
+   20 passed, 238 deselected in 57.25s (exit 0)
