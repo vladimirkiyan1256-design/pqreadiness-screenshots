@@ -1,0 +1,10 @@
+REMOVED: -    assert program["commands"][0]["memory_mb"] == 1024
+REMOVED: -    assert "DUMPABLE_FD_OPEN_OK" in proc.stderr
+REMOVED: -    assert "DUMPABLE_FD_OPEN_ERR" not in proc.stderr
+REMOVED: -    assert scope["_install_child_filter"]() == 0
+REMOVED: -    assert "CHILD_WRITE_ERR 9" in proc.stderr
+REMOVED: -    assert "fork SIGNAL_ERR 1" in proc.stderr
+---
+removed_assert_lines: 6
+added_assert_lines: 137
+added_skip_or_xfail: 0

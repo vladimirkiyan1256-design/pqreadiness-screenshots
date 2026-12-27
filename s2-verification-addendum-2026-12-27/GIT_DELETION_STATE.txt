@@ -1,0 +1,9 @@
+HEAD: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+--- git diff --summary HEAD:
+(empty)
+--- git diff --name-status --diff-filter=D HEAD:
+(empty)
+--- git ls-files examples/branch-audit-2026-12-24 count:
+0
+--- tracked deletions in status:
+(none)

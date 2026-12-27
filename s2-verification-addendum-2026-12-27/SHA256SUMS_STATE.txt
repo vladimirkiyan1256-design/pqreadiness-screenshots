@@ -1,0 +1,12 @@
+--- SHA256SUMS files under examples:
+1964 examples/branch-audit-2026-12-24/s2-final-freeze-2026-12-27/SHA256SUMS.txt
+5797 examples/branch-audit-2026-12-24/s2-remediation-2026-12-27/SHA256SUMS.txt
+37 examples/branch-audit-2026-12-24/s2-verification-addendum-2026-12-27/SHA256SUMS_STATE.txt
+909 examples/branch-audit-2026-12-24/verification-package-2026-12-27/SHA256SUMS.txt
+--- freeze dir sha256sum -c summary:
+     21 OK
+--- SHA256SUMS.txt hashes (local vs published 8d283315):
+d080c98a0d2fbad41f3c077a9a2e3bdd3270545723bf57f04831123e9eaa0421  examples/branch-audit-2026-12-24/s2-final-freeze-2026-12-27/SHA256SUMS.txt
+d080c98a0d2fbad41f3c077a9a2e3bdd3270545723bf57f04831123e9eaa0421  -
+--- local freeze dir vs published tree:
+DIRS_IDENTICAL
