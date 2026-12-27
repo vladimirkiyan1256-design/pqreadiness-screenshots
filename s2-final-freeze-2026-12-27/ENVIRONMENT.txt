@@ -1,0 +1,3 @@
+uname -m: x86_64
+bwrap: absent
+skipped in full local suite: 106 skipped

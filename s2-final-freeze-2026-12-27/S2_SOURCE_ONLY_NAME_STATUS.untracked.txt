@@ -1,0 +1,5 @@
+A	pqreadiness/data/report_history_registry.json
+A	tests/test_p1c_notif.py
+A	tests/test_p1c_process_isolation.py
+A	tests/test_p1c_real_bwrap.py
+A	tests/test_report_history_registry.py

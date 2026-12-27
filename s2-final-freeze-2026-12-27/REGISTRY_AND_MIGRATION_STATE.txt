@@ -1,0 +1,7 @@
+records: 63
+active: 0 grandfathered: 63
+registry_problems (working-tree registry evaluated against APPROVED_TIP history): []
+migration_state: ('NO_S2', None, None)
+leftover_publication_problems: []
+dirty_source_problems: ['грязный tracked source:  M .github/workflows/crypto-readiness.yml', 'грязный tracked source:  M docs/architecture-contract.md', 'грязный tracked source:  M pqreadiness/harness.py', 'грязный tracked source:  M pqreadiness/verification/evidence.py', 'грязный tracked source:  M pqreadiness/xmodule/graph.py', 'грязный tracked source:  M pqreadiness/xmodule/languages.py', 'грязный tracked source:  M scripts/check_reports.py', 'грязный tracked source:  M tests/conftest.py', 'грязный tracked source:  M tests/test_languages.py', 'грязный tracked source:  M tests/test_python_supervisor.py', 'грязный tracked source:  M tests/test_xmodule_graph.py', 'грязный tracked source:  M tests/test_xmodule_integration.py']
+dirty_report_problems: ['грязный каталог отчётов:  M pqreadiness-out/cbom.json', 'грязный каталог отчётов:  M pqreadiness-out/report.html', 'грязный каталог отчётов:  M pqreadiness-out/report.md', 'грязный каталог отчётов:  M pqreadiness-out/report.pdf', 'грязный каталог отчётов:  M pqreadiness-out/sarif.json', 'грязный каталог отчётов:  M pqreadiness-out/scan.json', 'грязный каталог отчётов:  M pqreadiness-out/snapshot.json', 'грязный каталог отчётов:  M pqreadiness-out/vex.json']
