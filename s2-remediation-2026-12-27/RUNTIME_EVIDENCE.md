@@ -27,6 +27,22 @@ Result: exit 0, `303 passed in 272.27s` — log `INSTABOX_TARGETED_RERUN.log`.
 The full suite on Instabox with `PQR_REQUIRE_BWRAP=1` (before those two edits) was
 exit 0, `2012 passed in 415.60s` — log `INSTABOX_FULL_PYTEST.log` (no skips; real-bwrap tests included).
 
+### After the staging-contract follow-up (final files, synced by sha256)
+
+- Targeted rerun (real bwrap): `tests/test_check_reports.py tests/test_report_history_registry.py tests/test_p1c_real_bwrap.py`
+  → exit 0, `112 passed in 28.28s` — `INSTABOX_TARGETED_RERUN_STAGING.log`.
+- Full suite: `PQR_REQUIRE_BWRAP=1 python3 -m pytest -q -rsf -p no:cacheprovider --tb=short`
+  → exit 0, `1990 passed, 27 skipped in 388.62s` — `INSTABOX_FULL_PYTEST_STAGING.log`.
+  All 27 skips were `tests/test_languages.py:122: toolchain for kotlin is unavailable` even though
+  `kotlinc 2.5.0` is installed and a fresh `_run_smoke("kotlinc")` probe returned True in 4.1s;
+  treated as a transient smoke failure during that run, not a missing toolchain.
+- `tests/test_languages.py` rerun on the same files: exit 0, `258 passed in 206.74s`, 0 skipped
+  (includes the 27 kotlin cases and 21 real-bwrap cases) — `INSTABOX_LANGUAGES_RERUN_STAGING.log`.
+- Local skips (no bwrap/kotlinc/tsc/csharp): 106 instances from 58 SKIPPED lines, per-file and
+  per-reason table plus raw lines in `LOCAL_SKIPPED_TESTS.txt`.
+- USER_NOTIF runtime evidence is x86_64 only (kernel 6.18.60-instabox); aarch64 was not run and is
+  not proven.
+
 ### New tests in `tests/test_p1c_real_bwrap.py`
 
 | Test | Line | What it proves at runtime |
@@ -50,5 +66,6 @@ The Instabox bwrap run's log shows `21 passed`, which includes these boundary te
 
 - **Creating a real S2 commit and checking `source_commit(S2) == S2` against that commit**: NOT RUN — the task forbids commits, push and ref changes. Verified structurally (`SOURCE_ONLY_PATH_CHECK.txt`: S2 diff touches 17 files, 0 of the 8 `REPORT_PATHS`, 0 deletions) and by unit tests over temporary repositories in `tests/test_report_history_registry.py` (`test_s2_precondition_*`, lines 437–514).
 - **Real bwrap/USER_NOTIF tests on the local cloud workspace**: NOT RUN locally — `bwrap` is not installed on the gVisor host (`command -v bwrap` empty; 21 tests skip with the reason above). They were run on Instabox (bubblewrap 0.12.0, kernel 6.18.60-instabox).
-- **Hosted GitHub Actions CI**: NOT RUN — not requested in this remediation round; no push was made.
+- **Hosted GitHub Actions CI**: NOT RUN — the review forbids push/commit; the workflow only runs on pushed commits.
+- **aarch64 USER_NOTIF**: NOT RUN — no aarch64 host/emulator available; evidence is x86_64 only.
 - **R2 generation / report rebuild / `check_reports.py --write`**: NOT RUN — forbidden by the task (reports must not be regenerated or changed).

@@ -6889,7 +6889,7 @@ index 1dacdec..a39b51f 100644
          }
      }
 diff --git a/scripts/check_reports.py b/scripts/check_reports.py
-index 9d5ea37..4cc9e52 100644
+index 9d5ea37..c1b9508 100644
 --- a/scripts/check_reports.py
 +++ b/scripts/check_reports.py
 @@ -25,10 +25,14 @@ import copy
@@ -6907,7 +6907,7 @@ index 9d5ea37..4cc9e52 100644
  from pathlib import Path
  
  ROOT = Path(__file__).resolve().parent.parent
-@@ -828,20 +832,840 @@ def identity_differences(documents: dict[str, dict]) -> list[str]:
+@@ -828,20 +832,867 @@ def identity_differences(documents: dict[str, dict]) -> list[str]:
      return out
  
  
@@ -7333,10 +7333,13 @@ index 9d5ea37..4cc9e52 100644
 +    return [f"грязный каталог отчётов: {line}" for line in output.splitlines() if line.strip()]
 +
 +
-+def leftover_publication_problems(root: Path) -> list[str]:
++def leftover_publication_problems(root: Path, *, ignore: tuple[Path, ...] = ()) -> list[str]:
++    ignored = {Path(path) for path in ignore}
 +    out: list[str] = []
 +    for prefix in (STAGE_PREFIX, BACKUP_PREFIX):
 +        for path in sorted(root.glob(prefix + "*")):
++            if path in ignored:
++                continue
 +            out.append(f"обнаружено незавершённое состояние публикации: {path.name} "
 +                       f"({LEFTOVER_PUBLICATION_HINT})")
 +    return out
@@ -7445,7 +7448,8 @@ index 9d5ea37..4cc9e52 100644
 +    "требуется ручное восстановление: проверьте backup и staging вручную")
 +
 +
-+def publish_reports(root: Path, report_dir: Path, staging_dir: Path) -> None:
++def publish_reports(root: Path, report_dir: Path, staging_dir: Path,
++                    *, holder: Path | None = None) -> None:
 +    """Публикация staging в report_dir двумя rename(2); не crash-атомарна.
 +
 +    Гарантия ограничена обработкой исключений в процессе: если второй
@@ -7454,10 +7458,16 @@ index 9d5ea37..4cc9e52 100644
 +    staging остаётся на месте. Если процесс аварийно завершился между двумя
 +    rename(2), остаются backup (и, возможно, staging) при отсутствующем
 +    report_dir; последующие publish/migrate/--write обнаруживают leftover и
-+    отказываются работать до ручного восстановления. Атомарность при
-+    аварийном завершении процесса (crash-atomicity) не гарантируется.
++    отказываются работать до ручного восстановления. Через
++    _stage_and_publish() при ошибке публикации сохраняется его временный
++    каталог-владелец (STAGE_PREFIX) со staging, и он также обнаруживается как
++    leftover. ``holder`` — активный каталог-владелец, созданный
++    _stage_and_publish() для этого вызова; только он не считается leftover.
++    Атомарность при аварийном завершении процесса (crash-atomicity) не
++    гарантируется.
 +    """
-+    leftovers = leftover_publication_problems(root)
++    ignore = (holder,) if holder is not None else ()
++    leftovers = leftover_publication_problems(root, ignore=ignore)
 +    if leftovers:
 +        raise CheckError("; ".join(leftovers) + " — ручное восстановление, автоматическая починка запрещена")
 +    if not report_dir.exists():
@@ -7486,6 +7496,15 @@ index 9d5ea37..4cc9e52 100644
 +def _stage_and_publish(root: Path, report_dir: Path, expected_commit: str,
 +                       *, pinned: dict | None = None,
 +                       generator=None) -> None:
++    """Сгенерировать и проверить отчёты во временном staging, затем опубликовать.
++
++    Временный каталог-владелец (STAGE_PREFIX) удаляется при успехе, а также
++    при ошибке генерации или проверки staging. Если publish_reports() завершился
++    исключением, каталог-владелец со staging сохраняется (как и staging при
++    прямом вызове publish_reports()) и обнаруживается
++    leftover_publication_problems(): следующие publish/migrate/--write
++    отказываются работать до ручного разбора.
++    """
 +    leftovers = leftover_publication_problems(root)
 +    if leftovers:
 +        raise CheckError("; ".join(leftovers) + " — ручное восстановление, автоматическая починка запрещена")
@@ -7501,10 +7520,18 @@ index 9d5ea37..4cc9e52 100644
 +        if problems:
 +            raise CheckError("staging не прошёл проверку, публикация отменена: " +
 +                             "; ".join(problems[:MAX_DIFFS]))
-+        publish_reports(root, report_dir, staging)
-+    finally:
++    except BaseException:
 +        if holder.exists():
 +            shutil.rmtree(holder, ignore_errors=True)
++        raise
++    try:
++        publish_reports(root, report_dir, staging, holder=holder)
++    except BaseException:
++        if not staging.exists() and holder.exists():
++            shutil.rmtree(holder, ignore_errors=True)
++        raise
++    if holder.exists():
++        shutil.rmtree(holder, ignore_errors=True)
 +
 +
 +def migration_commits(root: Path, tip: str = APPROVED_TIP) -> list[str]:
@@ -7750,7 +7777,7 @@ index 9d5ea37..4cc9e52 100644
  def _display(path: Path) -> str:
      try:
          return str(path.relative_to(ROOT))
-@@ -941,17 +1765,89 @@ def check_reports(committed_dir: Path, fresh_dir: Path,
+@@ -941,17 +1792,89 @@ def check_reports(committed_dir: Path, fresh_dir: Path,
      return problems
  
  
@@ -12918,10 +12945,10 @@ index 5a4e48d..42caea2 100644
  def test_forged_child_outcome_is_not_promoted_to_confirmed(tmp_path):
 diff --git a/tests/test_report_history_registry.py b/tests/test_report_history_registry.py
 new file mode 100644
-index 0000000..f8757d3
+index 0000000..abbace5
 --- /dev/null
 +++ b/tests/test_report_history_registry.py
-@@ -0,0 +1,529 @@
+@@ -0,0 +1,650 @@
 +"""A2: реестр отчётной истории, активная цепочка и миграция T -> S2 -> R2."""
 +from __future__ import annotations
 +
@@ -13305,6 +13332,127 @@ index 0000000..f8757d3
 +    assert backup.is_dir() and (backup / "old.txt").exists()
 +    assert not report.exists()
 +    assert (staging / "scan.json").is_file()
++
++
++def test_stage_and_publish_keeps_temporary_staging_after_publication_error(
++        check_reports, tmp_path, monkeypatch):
++    root = tmp_path / "root"
++    root.mkdir()
++    report = root / "pqreadiness-out"
++    report.mkdir()
++    (report / "old.txt").write_text("old\n", encoding="utf-8")
++    real_replace = os.replace
++    calls = []
++
++    def flaky(src, dst):
++        src, dst = Path(src), Path(dst)
++        calls.append((src, dst))
++        if src.name == "report" and dst == report:
++            raise OSError(5, "simulated second rename failure")
++        return real_replace(src, dst)
++
++    monkeypatch.setattr(check_reports.os, "replace", flaky)
++    monkeypatch.setattr(check_reports, "validate_staged_reports", lambda *a, **k: [])
++    with pytest.raises(OSError):
++        check_reports._stage_and_publish(
++            root, report, "a" * 40,
++            generator=lambda out: (out / "scan.json").write_text("{}\n", encoding="utf-8"))
++    assert (report / "old.txt").read_text(encoding="utf-8") == "old\n"
++    assert not (report / "scan.json").exists()
++    assert not list(root.glob(check_reports.BACKUP_PREFIX + "*"))
++    holders = list(root.glob(check_reports.STAGE_PREFIX + "*"))
++    assert len(holders) == 1
++    staging = holders[0] / "report"
++    assert (staging / "scan.json").is_file()
++    assert calls[0][0] == report and calls[0][1].name.startswith(check_reports.BACKUP_PREFIX)
++    assert calls[1] == (staging, report)
++    assert calls[2][0].name.startswith(check_reports.BACKUP_PREFIX) and calls[2][1] == report
++    problems = check_reports.leftover_publication_problems(root)
++    assert len(problems) == 1 and holders[0].name in problems[0]
++    called = []
++    with pytest.raises(check_reports.CheckError):
++        check_reports._stage_and_publish(
++            root, report, "a" * 40, generator=lambda out: called.append(out))
++    assert called == []
++
++
++def test_stage_and_publish_keeps_backup_and_staging_when_rollback_fails(
++        check_reports, tmp_path, monkeypatch):
++    root = tmp_path / "root"
++    root.mkdir()
++    report = root / "pqreadiness-out"
++    report.mkdir()
++    (report / "old.txt").write_text("old\n", encoding="utf-8")
++    real_replace = os.replace
++    backups = []
++
++    def flaky(src, dst):
++        src, dst = Path(src), Path(dst)
++        if src.name == "report" and dst == report:
++            raise OSError(5, "simulated second rename failure")
++        if src.name.startswith(check_reports.BACKUP_PREFIX) and dst == report:
++            backups.append(src)
++            raise OSError(5, "simulated rollback failure")
++        return real_replace(src, dst)
++
++    monkeypatch.setattr(check_reports.os, "replace", flaky)
++    monkeypatch.setattr(check_reports, "validate_staged_reports", lambda *a, **k: [])
++    with pytest.raises(check_reports.CheckError) as excinfo:
++        check_reports._stage_and_publish(
++            root, report, "a" * 40,
++            generator=lambda out: (out / "scan.json").write_text("{}\n", encoding="utf-8"))
++    assert len(backups) == 1
++    backup = backups[0]
++    assert backup.is_dir() and (backup / "old.txt").read_text(encoding="utf-8") == "old\n"
++    assert not report.exists()
++    holders = list(root.glob(check_reports.STAGE_PREFIX + "*"))
++    assert len(holders) == 1
++    assert (holders[0] / "report" / "scan.json").is_file()
++    assert backup.name in str(excinfo.value)
++    assert "не удалён" in str(excinfo.value)
++    problems = check_reports.leftover_publication_problems(root)
++    assert len(problems) == 2
++    assert any(backup.name in line for line in problems)
++    assert any(holders[0].name in line for line in problems)
++    with pytest.raises(check_reports.CheckError):
++        check_reports._stage_and_publish(root, report, "a" * 40, generator=lambda out: None)
++
++
++def test_stage_and_publish_publishes_and_removes_temporary_holder(
++        check_reports, tmp_path, monkeypatch):
++    root = tmp_path / "root"
++    root.mkdir()
++    report = root / "pqreadiness-out"
++    report.mkdir()
++    (report / "old.txt").write_text("old\n", encoding="utf-8")
++    monkeypatch.setattr(check_reports, "validate_staged_reports", lambda *a, **k: [])
++    check_reports._stage_and_publish(
++        root, report, "a" * 40,
++        generator=lambda out: (out / "scan.json").write_text("{}\n", encoding="utf-8"))
++    assert (report / "scan.json").is_file()
++    assert not (report / "old.txt").exists()
++    assert not list(root.glob(check_reports.STAGE_PREFIX + "*"))
++    assert not list(root.glob(check_reports.BACKUP_PREFIX + "*"))
++    assert check_reports.leftover_publication_problems(root) == []
++
++
++def test_publish_reports_ignores_only_the_active_holder(check_reports, tmp_path):
++    root = tmp_path / "root"
++    root.mkdir()
++    report = root / "pqreadiness-out"
++    report.mkdir()
++    (report / "old.txt").write_text("old\n", encoding="utf-8")
++    holder = root / (check_reports.STAGE_PREFIX + "active")
++    staging = holder / "report"
++    staging.mkdir(parents=True)
++    (staging / "scan.json").write_text("{}\n", encoding="utf-8")
++    other = root / (check_reports.STAGE_PREFIX + "other")
++    other.mkdir()
++    with pytest.raises(check_reports.CheckError) as excinfo:
++        check_reports.publish_reports(root, report, staging, holder=holder)
++    assert other.name in str(excinfo.value)
++    assert holder.name not in str(excinfo.value)
++    assert (report / "old.txt").exists()
 +
 +
 +def test_publish_success_replaces_report_and_removes_backup(check_reports, tmp_path):

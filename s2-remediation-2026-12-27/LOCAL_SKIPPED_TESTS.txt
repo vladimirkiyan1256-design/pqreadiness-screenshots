@@ -1,0 +1,104 @@
+Local skipped tests — exact list and reasons
+============================================
+
+Source log: LOCAL_FULL_PYTEST_RSF.log (log format `pytest -q -rsf --tb=short` summary).
+Command:
+  PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -rsf --tb=short -p no:cacheprovider
+Result: 1911 passed, 106 skipped in 215.57s (0:03:35), exit code 0.
+
+Runtime where this ran:
+  uname -r: 4.19.0-gvisor
+  bwrap:    not installed (command -v bwrap -> empty)
+  kotlinc:  not installed
+  tsc:      not installed
+  java:     /opt/java/jdk/bin/java (21.0.13.1)
+  node:     /usr/local/bin/node (v24.23.0)
+
+Why the difference 1911 passed + 106 skipped = 2017 collected:
+  Instabox has bwrap plus kotlin/csharp/typescript toolchains, so the tests below run there
+  instead of skipping (prior Instabox full run: 2012 passed before the 4 new wrapper tests and
+  the wrong-parent/edit changes; this round's Instabox full run is in INSTABOX_FULL_PYTEST_STAGING.log).
+
+Skips by reason (58 SKIPPED lines, 106 test instances):
+  count  reason
+  -----  -------------------------------------------------------------------------------------------
+     54  bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+     23  toolchain for kotlin is unavailable (compiler/runtime missing or smoke test failed)
+     22  bubblewrap OS sandbox is unavailable
+      3  toolchain for csharp is unavailable (compiler/runtime missing or smoke test failed)
+      3  toolchain for typescript is unavailable (compiler/runtime missing or smoke test failed)
+      1  bubblewrap sandbox is not available
+
+Skips by file (test instances):
+  count  file
+  -----  -----------------------------------------
+     51  tests/test_languages.py
+     21  tests/test_p1c_real_bwrap.py
+     14  tests/test_xmodule_integration.py
+      8  tests/test_phase7_verification.py
+      4  tests/test_phase4_review.py
+      3  tests/test_stage4_verification.py
+      2  tests/test_stage5_xmodule.py
+      1  tests/test_integration_smoke.py
+      1  tests/test_phase11_final_integration.py
+      1  tests/test_remediation_phase7_8.py
+
+Raw SKIPPED lines from LOCAL_FULL_PYTEST_RSF.log (verbatim):
+SKIPPED [1] tests/test_integration_smoke.py:166: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [3] tests/test_languages.py:122: toolchain for csharp is unavailable (compiler/runtime missing or smoke test failed)
+SKIPPED [23] tests/test_languages.py:122: toolchain for kotlin is unavailable (compiler/runtime missing or smoke test failed)
+SKIPPED [3] tests/test_languages.py:122: toolchain for typescript is unavailable (compiler/runtime missing or smoke test failed)
+SKIPPED [22] tests/test_languages.py:131: bubblewrap OS sandbox is unavailable
+SKIPPED [1] tests/test_p1c_real_bwrap.py:301: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:365: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:465: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:513: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:536: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:559: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:618: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:704: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:716: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:756: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:779: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:845: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:896: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:958: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1009: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1138: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1194: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1273: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1720: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1729: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_p1c_real_bwrap.py:1736: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_phase11_final_integration.py:244: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_phase4_review.py:383: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_phase4_review.py:423: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_phase4_review.py:477: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_phase4_review.py:500: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_phase7_verification.py:295: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_phase7_verification.py:356: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_phase7_verification.py:381: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_phase7_verification.py:535: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_phase7_verification.py:548: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_phase7_verification.py:623: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [2] tests/test_phase7_verification.py:940: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_remediation_phase7_8.py:64: bubblewrap sandbox is not available
+SKIPPED [1] tests/test_stage4_verification.py:135: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_stage4_verification.py:157: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_stage4_verification.py:205: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_stage5_xmodule.py:105: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_stage5_xmodule.py:135: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:71: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:90: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:120: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:144: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:160: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:174: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:185: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:195: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:238: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:262: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:320: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:616: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:631: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
+SKIPPED [1] tests/test_xmodule_integration.py:729: bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported
