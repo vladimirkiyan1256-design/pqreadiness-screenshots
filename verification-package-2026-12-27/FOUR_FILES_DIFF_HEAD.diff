@@ -1,0 +1,3016 @@
+diff --git a/pqreadiness/harness.py b/pqreadiness/harness.py
+index 873fbde..a722f63 100644
+--- a/pqreadiness/harness.py
++++ b/pqreadiness/harness.py
+@@ -72,19 +72,586 @@ MAX_STDERR_BYTES = 64 * 1024
+ OBSERVATIONS_INTEGRITY = "untrusted-worker"
+ PROTOCOL_FD = 3
+ RELAY_FLAG = "--pqr-relay"
++CONFINE_FLAG = "--pqr-confine"
++TRUSTED_MOUNT = "/run/pqr-trusted"
++TRUSTED_LAUNCHER = TRUSTED_MOUNT + "/_pqr_launch.py"
++TRUSTED_SUPERVISOR = TRUSTED_MOUNT + "/_pqr_supervisor.py"
+ 
+ # Installed before the target module: no sockets, a fixed seed, and a single
+-# place that writes the machine-readable observation frame.  The trusted
+-# supervisor owns fd 3 (the protocol pipe to the trusted relay) and forms the
+-# only protocol frame; the relay validates and forwards it.  The untrusted
+-# target child never receives fd 3: it gets PQR_IPC_FD instead, sends
+-# observations over that untrusted IPC pipe, and its stdout is redirected to
+-# stderr, so ordinary target prints never touch the protocol.  The payload
+-# field "supervisor" is reserved: the supervisor strips it from every child
+-# payload before forming its own frame.  Direct use of
+-# this preamble without the supervisor falls back to fd 3 for the payload.
++# place that writes the machine-readable observation frame.  Trusted launcher,
++# relay and supervisor code live in a separate read-only mount at
++# TRUSTED_MOUNT, never in the writable workdir; the workdir only holds the
++# untrusted target.  Both the probe target and the generated program run phase
++# go through the confined relay: the worker gets a seccomp USER_NOTIF filter
++# on execve, the trusted relay grants exactly one CONTINUE for the initial
++# execve and then denies every later execve.  In the probe path the trusted
++# supervisor is the outer process: it runs the relay from TRUSTED_MOUNT against
++# the untrusted probe and re-envelopes the relay's payload on its stdout; the
++# probe receives fd 3 as the relay protocol pipe.  The generated program build
++# phase is a separate boundary: it runs the compiler in bwrap with the same
++# read-only trusted mount, but without the seccomp USER_NOTIF confinement, so
++# build artifacts are untrusted inputs to the separately confined run phase.
++# The untrusted child never owns the supervisor's protocol descriptor, and the
++# payload field "supervisor" is reserved: the supervisor strips it from every
++# child payload before forming its own frame.  Direct use of this preamble
++# without the supervisor falls back to fd 3 for the payload.
++_SECCOMP_SOURCE = r'''
++DENY = 0x00050001
++ENOSYS_RET = 0x00050026
++ALLOW = 0x7FFF0000
++PR_SET_NO_NEW_PRIVS = 38
++PR_SET_DUMPABLE = 4
++SECCOMP_SET_MODE_FILTER = 1
++SECCOMP_FILTER_FLAG_TSYNC = 1
++SECCOMP_FILTER_FLAG_NEW_LISTENER = 8
++SECCOMP_GET_NOTIF_SIZES = 3
++SECCOMP_RET_USER_NOTIF = 0x7FC00000
++SECCOMP_USER_NOTIF_FLAG_CONTINUE = 1
++NOTIF_MACHINES = ("x86_64",)
++CLONE_THREAD = 0x00010000
++BLOCKED = {
++    "x86_64": (62, 101, 129, 200, 234, 297, 310, 311, 424),
++    "aarch64": (117, 129, 130, 131, 138, 240, 270, 271, 424),
++}
++PRLIMIT64 = {"x86_64": 302, "aarch64": 261}
++ARCH = {"x86_64": 0xC000003E, "aarch64": 0xC00000B7}
++SECCOMP_SYSCALL = {"x86_64": 317, "aarch64": 277}
++CLONE_SYSCALL = {"x86_64": 56, "aarch64": 220}
++CLONE3_SYSCALL = {"x86_64": 435, "aarch64": 435}
++EXECVE_SYSCALL = {"x86_64": 59, "aarch64": 221}
++EXECVEAT_SYSCALL = {"x86_64": 322, "aarch64": 281}
++FORK_SYSCALL = {"x86_64": 57, "aarch64": None}
++VFORK_SYSCALL = {"x86_64": 58, "aarch64": None}
++PRLIMIT_WRITE_RESOURCES = (0,)
++
++class SeccompInstallError(OSError):
++    pass
++
++def _build_process_filter(machine, deny_exec=False, notif_exec=False):
++    native_arch = ARCH.get(machine)
++    prlimit = PRLIMIT64.get(machine)
++    clone = CLONE_SYSCALL.get(machine)
++    if native_arch is None or prlimit is None or clone is None:
++        raise SeccompInstallError(
++            "unsupported architecture for process filter: %s" % machine)
++    if deny_exec and notif_exec:
++        raise SeccompInstallError("deny_exec and notif_exec are mutually exclusive")
++    if notif_exec and machine not in NOTIF_MACHINES:
++        raise SeccompInstallError(
++            "seccomp-user-notif-unsupported: machine %s not enabled "
++            "(x86_64-only until the aarch64 acceptance run)" % machine)
++    ops = []
++    labels = {}
++    def label(name):
++        if name in labels:
++            raise SeccompInstallError("duplicate filter label: %s" % name)
++        labels[name] = len(ops)
++    def emit(code, k=0, jt=0, jf=0):
++        ops.append([code, k, jt, jf])
++    def deny_syscall(number):
++        emit(0x15, number, jt=0, jf=1)
++        emit(0x06, DENY)
++    # seccomp_data: nr at 0, arch at 4, args[i] u64 at 16 + 8*i.
++    emit(0x20, 4)                                    # load arch
++    emit(0x15, native_arch, jt="arch_ok", jf="deny")
++    label("arch_ok")
++    emit(0x20, 0)                                    # load nr
++    emit(0x35, 0x40000000, jt=0, jf=1)               # x32/high nr -> DENY
++    emit(0x06, DENY)
++    emit(0x15, prlimit, jt="prlimit", jf="not_prlimit")
++    label("prlimit")
++    emit(0x20, 16)                                   # args[0] low: pid
++    emit(0x15, 0, jt="pr_pid_ok", jf="deny")
++    label("pr_pid_ok")
++    emit(0x20, 24)                                   # args[1] low: resource
++    for resource in PRLIMIT_WRITE_RESOURCES:
++        emit(0x15, resource, jt="allow", jf=0)
++    emit(0x20, 32)                                   # args[2] low: new_limit
++    emit(0x15, 0, jt="pr_low_zero", jf="deny")
++    label("pr_low_zero")
++    emit(0x20, 36)                                   # args[2] high: new_limit
++    emit(0x15, 0, jt="allow", jf="deny")
++    label("not_prlimit")
++    emit(0x15, clone, jt="clone_check", jf="not_clone")
++    label("clone_check")
++    emit(0x20, 16)                                   # clone flags low word
++    emit(0x45, CLONE_THREAD, jt="allow", jf="deny")
++    label("not_clone")
++    emit(0x15, CLONE3_SYSCALL[machine], jt="clone3", jf="not_clone3")
++    label("clone3")
++    emit(0x06, ENOSYS_RET)
++    label("not_clone3")
++    deny_syscall(EXECVEAT_SYSCALL[machine])
++    if deny_exec:
++        deny_syscall(EXECVE_SYSCALL[machine])
++    elif notif_exec:
++        emit(0x15, EXECVE_SYSCALL[machine], jt="notif_exec", jf="not_execve")
++        label("notif_exec")
++        emit(0x06, SECCOMP_RET_USER_NOTIF)
++        label("not_execve")
++    fork = FORK_SYSCALL.get(machine)
++    vfork = VFORK_SYSCALL.get(machine)
++    if fork is not None:
++        deny_syscall(fork)
++    if vfork is not None:
++        deny_syscall(vfork)
++    for number in BLOCKED[machine]:
++        deny_syscall(number)
++    label("allow")
++    emit(0x06, ALLOW)
++    label("deny")
++    emit(0x06, DENY)
++    resolved = []
++    for index, (code, k, jt, jf) in enumerate(ops):
++        values = []
++        for jump in (jt, jf):
++            if isinstance(jump, str):
++                if jump not in labels:
++                    raise SeccompInstallError("unknown filter label: %s" % jump)
++                offset = labels[jump] - index - 1
++            else:
++                offset = jump
++            if not 0 <= offset <= 255:
++                raise SeccompInstallError("filter jump out of range")
++            values.append(offset)
++        resolved.append((code, values[0], values[1], k))
++    return resolved
++
++def install_process_filter(deny_exec):
++    machine = platform.machine()
++    code = _build_process_filter(machine, deny_exec)
++    seccomp_nr = SECCOMP_SYSCALL.get(machine)
++    if seccomp_nr is None:
++        raise SeccompInstallError(
++            "unsupported architecture for seccomp install: %s" % machine)
++    class Filter(ctypes.Structure):
++        _fields_ = [("code", ctypes.c_ushort), ("jt", ctypes.c_ubyte),
++                    ("jf", ctypes.c_ubyte), ("k", ctypes.c_uint)]
++    class Program(ctypes.Structure):
++        _fields_ = [("len", ctypes.c_ushort),
++                    ("filter", ctypes.POINTER(Filter))]
++    array = (Filter * len(code))(*[Filter(c, jt, jf, k)
++                                   for c, jt, jf, k in code])
++    program = Program(len(code), array)
++    try:
++        libc = ctypes.CDLL(None, use_errno=True)
++        ctypes.set_errno(0)
++        no_new_privs = libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)
++        if no_new_privs != 0:
++            err = ctypes.get_errno()
++            raise SeccompInstallError(
++                err, "PR_SET_NO_NEW_PRIVS failed: %s" % os.strerror(err))
++        ctypes.set_errno(0)
++        installed = libc.syscall(seccomp_nr, SECCOMP_SET_MODE_FILTER,
++                                 SECCOMP_FILTER_FLAG_TSYNC,
++                                 ctypes.byref(program))
++        if installed != 0:
++            err = ctypes.get_errno()
++            if err:
++                raise SeccompInstallError(
++                    err, "seccomp(TSYNC) filter failed: %s" % os.strerror(err))
++            raise SeccompInstallError(
++                "seccomp(TSYNC) filter failed: kernel returned %d" % installed)
++    except (AttributeError, OSError) as exc:
++        if isinstance(exc, SeccompInstallError):
++            raise
++        raise SeccompInstallError("seccomp install failed: %s" % exc)
++    return 0
++
++# ---- seccomp USER_NOTIF ABI, builder and notification helpers ----
++import array, errno, socket, stat, struct
++
++_IOC_WRITE = 1
++_IOC_READ = 2
++_IOC_DIRSHIFT = 30
++_IOC_SIZESHIFT = 16
++_IOC_TYPESHIFT = 8
++_IOC_NRSHIFT = 0
++
++_HAVE_CTYPES_STRUCT = all(hasattr(ctypes, name) for name in (
++    "Structure", "POINTER", "sizeof", "c_int", "c_uint", "c_uint16",
++    "c_uint32", "c_uint64", "c_int32", "c_int64"))
++
++if _HAVE_CTYPES_STRUCT:
++    class _SeccompData(ctypes.Structure):
++        _fields_ = [("nr", ctypes.c_int),
++                    ("arch", ctypes.c_uint32),
++                    ("instruction_pointer", ctypes.c_uint64),
++                    ("args", ctypes.c_uint64 * 6)]
++
++    class _SeccompNotif(ctypes.Structure):
++        _fields_ = [("id", ctypes.c_uint64),
++                    ("pid", ctypes.c_uint32),
++                    ("flags", ctypes.c_uint32),
++                    ("data", _SeccompData)]
++
++    class _SeccompNotifResp(ctypes.Structure):
++        _fields_ = [("id", ctypes.c_uint64),
++                    ("val", ctypes.c_int64),
++                    ("error", ctypes.c_int32),
++                    ("flags", ctypes.c_uint32)]
++
++    class _SeccompNotifSizes(ctypes.Structure):
++        _fields_ = [("notif", ctypes.c_uint16),
++                    ("resp", ctypes.c_uint16),
++                    ("data", ctypes.c_uint16)]
++
++    _SECCOMP_NOTIF_SIZE = ctypes.sizeof(_SeccompNotif)
++    _SECCOMP_NOTIF_RESP_SIZE = ctypes.sizeof(_SeccompNotifResp)
++    _SECCOMP_DATA_SIZE = ctypes.sizeof(_SeccompData)
++else:
++    _SECCOMP_NOTIF_SIZE = 80
++    _SECCOMP_NOTIF_RESP_SIZE = 24
++    _SECCOMP_DATA_SIZE = 64
++_SECCOMP_ID_VALID_SIZE = 8
++
++def _ioc(direction, ctype, nr, size):
++    return ((direction << _IOC_DIRSHIFT) | (size << _IOC_SIZESHIFT)
++            | (ord(ctype) << _IOC_TYPESHIFT) | (nr << _IOC_NRSHIFT))
++
++SECCOMP_IOCTL_NOTIF_RECV = _ioc(_IOC_WRITE | _IOC_READ, "!", 0, _SECCOMP_NOTIF_SIZE)
++SECCOMP_IOCTL_NOTIF_SEND = _ioc(_IOC_WRITE | _IOC_READ, "!", 1, _SECCOMP_NOTIF_RESP_SIZE)
++SECCOMP_IOCTL_NOTIF_ID_VALID = _ioc(_IOC_WRITE, "!", 2, _SECCOMP_ID_VALID_SIZE)
++
++class _NotifAbort(Exception):
++    pass
++
++STATE_INITIAL_EXEC_PENDING = "initial-exec-pending"
++STATE_CONTINUE_IN_FLIGHT = "continue-in-flight"
++STATE_DENY_ALL = "deny-all"
++STATE_ABORTED = "aborted"
++
++NOTIF_DETAIL_BLOCKED = "second-execve-blocked"
++
++def _kernel_notif_sizes(machine):
++    nr = SECCOMP_SYSCALL.get(machine)
++    if nr is None or machine not in NOTIF_MACHINES:
++        raise SeccompInstallError(
++            "seccomp-user-notif-unsupported: machine %s not enabled "
++            "(x86_64-only until the aarch64 acceptance run)" % machine)
++    sizes = _SeccompNotifSizes()
++    try:
++        libc = ctypes.CDLL(None, use_errno=True)
++        ctypes.set_errno(0)
++        rc = libc.syscall(ctypes.c_long(nr), ctypes.c_int(SECCOMP_GET_NOTIF_SIZES),
++                          ctypes.c_int(0), ctypes.byref(sizes))
++    except (AttributeError, OSError) as exc:
++        raise SeccompInstallError(
++            "seccomp-user-notif-unsupported: SECCOMP_GET_NOTIF_SIZES unavailable: %s" % exc)
++    if rc != 0:
++        err = ctypes.get_errno()
++        raise SeccompInstallError(
++            "seccomp-user-notif-unsupported: SECCOMP_GET_NOTIF_SIZES failed: %s (errno %d)"
++            % (os.strerror(err), err))
++    return (sizes.notif, sizes.resp, sizes.data)
++
++def _assert_notif_abi(machine):
++    if machine not in NOTIF_MACHINES:
++        raise SeccompInstallError(
++            "seccomp-user-notif-unsupported: machine %s not enabled "
++            "(x86_64-only until the aarch64 acceptance run)" % machine)
++    if not _HAVE_CTYPES_STRUCT:
++        raise SeccompInstallError(
++            "seccomp-user-notif-unsupported: ctypes.Structure unavailable")
++    layout_ok = (
++        _SECCOMP_NOTIF_SIZE == 80
++        and _SECCOMP_NOTIF_RESP_SIZE == 24
++        and _SECCOMP_DATA_SIZE == 64
++        and ctypes.sizeof(_SeccompNotifSizes) == 6
++        and _SeccompNotif.id.offset == 0
++        and _SeccompNotif.pid.offset == 8
++        and _SeccompNotif.flags.offset == 12
++        and _SeccompNotif.data.offset == 16
++        and _SeccompNotifResp.id.offset == 0
++        and _SeccompNotifResp.val.offset == 8
++        and _SeccompNotifResp.error.offset == 16
++        and _SeccompNotifResp.flags.offset == 20
++        and _SeccompData.args.offset == 16
++        and _SeccompData.instruction_pointer.offset == 8
++    )
++    ioctl_ok = (
++        SECCOMP_IOCTL_NOTIF_RECV == 0xC0502100
++        and SECCOMP_IOCTL_NOTIF_SEND == 0xC0182101
++        and SECCOMP_IOCTL_NOTIF_ID_VALID == 0x40082102
++    )
++    if not layout_ok or not ioctl_ok:
++        raise SeccompInstallError(
++            "seccomp-user-notif-unsupported: ABI struct layout or ioctl constants mismatch")
++    sizes = _kernel_notif_sizes(machine)
++    if tuple(sizes) != (80, 24, 64):
++        raise SeccompInstallError(
++            "seccomp-user-notif-unsupported: kernel notification sizes %r != (80, 24, 64)"
++            % (tuple(sizes),))
++
++def install_process_filter_notif():
++    machine = platform.machine()
++    if machine not in NOTIF_MACHINES:
++        raise SeccompInstallError(
++            "seccomp-user-notif-unsupported: machine %s not enabled "
++            "(x86_64-only until the aarch64 acceptance run)" % machine)
++    _assert_notif_abi(machine)
++    code = _build_process_filter(machine, deny_exec=False, notif_exec=True)
++    seccomp_nr = SECCOMP_SYSCALL.get(machine)
++    if seccomp_nr is None:
++        raise SeccompInstallError(
++            "seccomp-user-notif-unsupported: machine %s has no seccomp syscall" % machine)
++    class Filter(ctypes.Structure):
++        _fields_ = [("code", ctypes.c_ushort), ("jt", ctypes.c_ubyte),
++                    ("jf", ctypes.c_ubyte), ("k", ctypes.c_uint)]
++    class Program(ctypes.Structure):
++        _fields_ = [("len", ctypes.c_ushort),
++                    ("filter", ctypes.POINTER(Filter))]
++    array = (Filter * len(code))(*[Filter(c, jt, jf, k)
++                                   for c, jt, jf, k in code])
++    program = Program(len(code), array)
++    try:
++        libc = ctypes.CDLL(None, use_errno=True)
++        ctypes.set_errno(0)
++        if libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0:
++            err = ctypes.get_errno()
++            raise SeccompInstallError(
++                "seccomp-user-notif-unsupported: PR_SET_NO_NEW_PRIVS failed: %s (errno %d)"
++                % (os.strerror(err), err))
++        ctypes.set_errno(0)
++        listener = libc.syscall(ctypes.c_long(seccomp_nr),
++                                ctypes.c_int(SECCOMP_SET_MODE_FILTER),
++                                ctypes.c_int(SECCOMP_FILTER_FLAG_NEW_LISTENER),
++                                ctypes.byref(program))
++        if listener < 0:
++            err = ctypes.get_errno()
++            raise SeccompInstallError(
++                "seccomp-user-notif-unsupported: NEW_LISTENER failed: %s (errno %d)"
++                % (os.strerror(err), err))
++    except (AttributeError, OSError) as exc:
++        if isinstance(exc, SeccompInstallError):
++            raise
++        raise SeccompInstallError(
++            "seccomp-user-notif-unsupported: filter install failed: %s" % exc)
++    return listener
++
++def _notif_ioctl(fd, request, buf):
++    try:
++        libc = ctypes.CDLL(None, use_errno=True)
++        libc.ioctl.restype = ctypes.c_int
++        libc.ioctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_void_p]
++        ctypes.set_errno(0)
++        rc = libc.ioctl(fd, request, ctypes.cast(buf, ctypes.c_void_p))
++    except (AttributeError, OSError) as exc:
++        raise OSError(ctypes.get_errno() or errno.EIO, "ioctl unavailable: %s" % exc)
++    if rc < 0:
++        err = ctypes.get_errno()
++        raise OSError(err, os.strerror(err))
++    return rc
++
++def _parse_notif(buf):
++    if len(buf) != _SECCOMP_NOTIF_SIZE:
++        raise _NotifAbort("RECV buffer size %d != %d" % (len(buf), _SECCOMP_NOTIF_SIZE))
++    req = _SeccompNotif.from_buffer_copy(buf)
++    if req.flags != 0:
++        raise _NotifAbort("unsupported notification flags: %d" % req.flags)
++    return req
++
++def _notif_recv(listener_fd):
++    buf = ctypes.create_string_buffer(_SECCOMP_NOTIF_SIZE)
++    for _attempt in range(100):
++        try:
++            _notif_ioctl(listener_fd, SECCOMP_IOCTL_NOTIF_RECV, buf)
++            return bytes(buf.raw[:_SECCOMP_NOTIF_SIZE])
++        except OSError as exc:
++            if exc.errno == errno.EINTR:
++                continue
++            if exc.errno == errno.ENOENT:
++                return None
++            raise _NotifAbort("RECV failed: %s (errno %d)" % (exc.strerror, exc.errno))
++    raise _NotifAbort("RECV EINTR retry limit exceeded")
++
++def _notif_id_valid(listener_fd, req_id):
++    buf = ctypes.create_string_buffer(struct.pack("Q", req_id), _SECCOMP_ID_VALID_SIZE)
++    for _attempt in range(100):
++        try:
++            _notif_ioctl(listener_fd, SECCOMP_IOCTL_NOTIF_ID_VALID, buf)
++            return True
++        except OSError as exc:
++            if exc.errno == errno.EINTR:
++                continue
++            if exc.errno == errno.ENOENT:
++                return False
++            raise _NotifAbort("ID_VALID failed: %s (errno %d)" % (exc.strerror, exc.errno))
++    raise _NotifAbort("ID_VALID EINTR retry limit exceeded")
++
++def _notif_send(listener_fd, req_id, val=0, error=0, flags=0):
++    if error > 0:
++        raise _NotifAbort("invalid positive error response: %d" % error)
++    if flags & ~SECCOMP_USER_NOTIF_FLAG_CONTINUE:
++        raise _NotifAbort("invalid response flags: %d" % flags)
++    if flags and error:
++        raise _NotifAbort("CONTINUE combined with nonzero error")
++    resp = _SeccompNotifResp()
++    resp.id = req_id
++    resp.val = val
++    resp.error = error
++    resp.flags = flags
++    raw = bytes(resp)
++    assert len(raw) == _SECCOMP_NOTIF_RESP_SIZE
++    buf = ctypes.create_string_buffer(raw, _SECCOMP_NOTIF_RESP_SIZE)
++    for _attempt in range(100):
++        try:
++            _notif_ioctl(listener_fd, SECCOMP_IOCTL_NOTIF_SEND, buf)
++            return None
++        except OSError as exc:
++            if exc.errno == errno.EINTR:
++                continue
++            return "send failed: %s (errno %d)" % (os.strerror(exc.errno), exc.errno)
++    return "send EINTR retry limit exceeded"
++
++def _handle_notification(state, req, listener_fd, expected_tid, machine):
++    if state == STATE_ABORTED:
++        raise _NotifAbort("notification received after abort")
++    shape_ok = (req.data.nr == EXECVE_SYSCALL.get(machine)
++                and req.data.arch == ARCH.get(machine))
++    id_ok = _notif_id_valid(listener_fd, req.id)
++    def reject():
++        if not id_ok:
++            return
++        try:
++            _notif_send(listener_fd, req.id, val=0, error=-errno.EPERM, flags=0)
++        except _NotifAbort:
++            pass
++    if state == STATE_INITIAL_EXEC_PENDING:
++        if not shape_ok or not id_ok or req.pid != expected_tid:
++            state = STATE_ABORTED
++            reject()
++            return state, "initial notification rejected"
++        state = STATE_CONTINUE_IN_FLIGHT
++        try:
++            outcome = _notif_send(listener_fd, req.id, val=0, error=0,
++                                  flags=SECCOMP_USER_NOTIF_FLAG_CONTINUE)
++        except _NotifAbort as exc:
++            outcome = str(exc)
++        if outcome is not None:
++            return STATE_ABORTED, "initial CONTINUE failed: %s" % outcome
++        return STATE_DENY_ALL, None
++    if state == STATE_CONTINUE_IN_FLIGHT:
++        state = STATE_ABORTED
++        reject()
++        return state, "unexpected notification while CONTINUE in flight"
++    if state != STATE_DENY_ALL:
++        raise _NotifAbort("unknown relay state: %s" % state)
++    if not id_ok:
++        return state, None
++    try:
++        outcome = _notif_send(listener_fd, req.id, val=0, error=-errno.EPERM, flags=0)
++    except _NotifAbort as exc:
++        outcome = str(exc)
++    if outcome is not None:
++        return STATE_ABORTED, "DENY send failed: %s" % outcome
++    return state, None
++
++# ---- SCM_RIGHTS handshake helpers ----
++class _HandshakeError(Exception):
++    pass
++
++_UCRED = struct.Struct("iII")
++_HS_CTL = socket.CMSG_SPACE(4) + socket.CMSG_SPACE(_UCRED.size)
++HANDSHAKE_TIMEOUT = 5.0
++READY_MESSAGE = b"READY\n"
++
++def _send_listener_fd(sock, listener_fd):
++    payload = b"L"
++    anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [listener_fd]))]
++    try:
++        sent = sock.sendmsg([payload], anc)
++    except OSError:
++        return False
++    return sent == len(payload)
++
++def _send_ready(sock):
++    try:
++        return sock.send(READY_MESSAGE) == len(READY_MESSAGE)
++    except OSError:
++        return False
++
++def _recv_ready(sock, timeout):
++    try:
++        sock.settimeout(timeout)
++        data = sock.recv(len(READY_MESSAGE) + 1)
++    except OSError:
++        return False
++    return data == READY_MESSAGE
++
++def _collect_handshake_anc(anc):
++    new_fds = []
++    rights_records = 0
++    creds = []
++    malformed_rights = 0
++    unexpected = 0
++    for level, ctype, cdata in anc:
++        if level == socket.SOL_SOCKET and ctype == socket.SCM_RIGHTS:
++            rights_records += 1
++            if len(cdata) < 4 or len(cdata) % 4 != 0:
++                malformed_rights += 1
++                continue
++            values = array.array("i")
++            values.frombytes(cdata)
++            for value in values:
++                if value < 0:
++                    malformed_rights += 1
++                    continue
++                new_fds.append(value)
++        elif level == socket.SOL_SOCKET and ctype == socket.SCM_CREDENTIALS:
++            if len(cdata) != _UCRED.size:
++                malformed_rights += 1
++            else:
++                creds.append(_UCRED.unpack(cdata))
++        else:
++            unexpected += 1
++    return new_fds, rights_records, creds, malformed_rights, unexpected
++
++def _recv_listener_fd(sock, expected_pid):
++    fds = []
++    try:
++        try:
++            data, anc, flags, _address = sock.recvmsg(1, _HS_CTL)
++        except OSError as exc:
++            raise _HandshakeError("handshake recv failed: %s" % exc)
++        (new_fds, rights_records, creds, malformed_rights,
++         unexpected) = _collect_handshake_anc(anc)
++        fds.extend(new_fds)
++        if flags & socket.MSG_CTRUNC:
++            raise _HandshakeError("handshake ancillary data truncated")
++        if flags & socket.MSG_TRUNC:
++            raise _HandshakeError("handshake payload truncated")
++        if unexpected:
++            raise _HandshakeError("unexpected handshake ancillary records: %d" % unexpected)
++        if malformed_rights:
++            raise _HandshakeError("malformed handshake ancillary data")
++        if data == b"":
++            raise _HandshakeError("handshake EOF")
++        if data != b"L":
++            raise _HandshakeError("unexpected handshake payload")
++        if rights_records != 1 or len(fds) != 1:
++            raise _HandshakeError(
++                "expected exactly one listener fd (records=%d fds=%d)"
++                % (rights_records, len(fds)))
++        if len(creds) != 1:
++            raise _HandshakeError("missing handshake credentials")
++        pid, uid, gid = creds[0]
++        if pid != expected_pid or uid != os.getuid() or gid != os.getgid():
++            raise _HandshakeError(
++                "handshake credentials mismatch: pid=%d uid=%d gid=%d expected pid=%d"
++                % (pid, uid, gid, expected_pid))
++        return fds.pop()
++    finally:
++        for fd in fds:
++            try:
++                os.close(fd)
++            except OSError:
++                pass
++'''
++
+ PREAMBLE = '''\
+ import json, os, random, socket, subprocess, sys
++import ctypes, platform
+ 
+ _IPC_ENV = os.environ.get("PQR_IPC_FD", "")
+ if _IPC_ENV:
+@@ -108,6 +675,15 @@ try:
+     os.set_inheritable(_CHANNEL_FD, False)
+ except (AttributeError, OSError, ValueError):
+     pass
++__PQR_SECCOMP_SOURCE__
++try:
++    install_process_filter(True)
++except BaseException as _exc:
++    try:
++        os.write(2, ("preamble: cannot install process filter: %s\\n" % _exc).encode("utf-8", "replace"))
++    except Exception:
++        pass
++    os._exit(70)
+ 
+ class NetworkBlocked(OSError):
+     """Raised instead of a connect: the harness runs probes offline."""
+@@ -146,11 +722,12 @@ if os.environ.get("PQR_TEST_LIMITS"):
+     _cpu = max(1, int(_limits["cpu_seconds"]))
+     _mem = int(_limits["memory_mb"]) * 1024 * 1024
+     _file = int(_limits["file_mb"]) * 1024 * 1024
+-    # The supervisor child filter only allows RLIMIT_CPU; the launcher has
+-    # already applied the other limits before exec, so these are best-effort.
++    # The process filter only allows changing RLIMIT_CPU.
++    # RLIMIT_NPROC retains the launcher's inherited value; the launcher
++    # has already applied the other limits before exec, so these are
++    # best-effort.
+     for _name, _value in (("RLIMIT_CPU", _cpu), ("RLIMIT_AS", _mem),
+-                          ("RLIMIT_FSIZE", _file), ("RLIMIT_CORE", 0),
+-                          ("RLIMIT_NPROC", 0)):
++                          ("RLIMIT_FSIZE", _file), ("RLIMIT_CORE", 0)):
+         if hasattr(_resource, _name):
+             try:
+                 _resource.setrlimit(getattr(_resource, _name), (_value, _value))
+@@ -192,6 +769,7 @@ def finish_evidence(property_id, calls, variable="", target="", detail=""):
+                "calls": calls}
+     _emit_payload(payload)
+ '''
++PREAMBLE = PREAMBLE.replace("__PQR_SECCOMP_SOURCE__", _SECCOMP_SOURCE)
+ 
+ 
+ @dataclass(frozen=True)
+@@ -636,7 +1214,8 @@ def _collect_process(command: list[str], *, cwd: str, timeout: float,
+ 
+ 
+ def _parse_payload(raw: bytes) -> tuple[dict | None, str]:
+-    """Strict single-frame payload parser; worker output is untrusted data."""
++    """Strict single-frame payload parser; the enclosed payload is untrusted
++    data, including when the supervisor relays a worker frame."""
+     if len(raw) > MAX_PAYLOAD_BYTES:
+         return None, f"probe payload exceeds {MAX_PAYLOAD_BYTES} bytes"
+     try:
+@@ -658,13 +1237,33 @@ def _parse_payload(raw: bytes) -> tuple[dict | None, str]:
+     return payload, ""
+ 
+ 
++def _confined_manifest(workdir: Path, binds: list[Path], root: Path) -> dict[str, Any]:
++    ro_roots: list[str] = []
++    for src in binds:
++        if src.exists() and str(src) not in ro_roots:
++            ro_roots.append(str(src))
++    if (root != Path("/") and workdir not in root.parents
++            and root != workdir and str(root) not in ro_roots):
++        ro_roots.append(str(root))
++    return {
++        "v": 1,
++        "workdir": str(workdir),
++        "path": _confined_path(workdir),
++        "ro_roots": ro_roots,
++    }
++
++
+ def _execute_probe(script: str, *, root: str | Path,
+                    limits: Limits | None = None) -> Run:
+     """Launch a trusted Python supervisor and an untrusted target child.
+ 
+-    Only the supervisor holds the relay protocol descriptor; the child
+-    receives one untrusted IPC pipe and its payload is re-enveloped by the
+-    supervisor before reaching the relay."""
++    The supervisor, launcher and relay are read from the read-only trusted
++    mount (TRUSTED_MOUNT), outside the writable workdir.  The probe target is
++    launched through the confined relay: it gets its seccomp USER_NOTIF filter
++    on execve, the relay grants exactly one CONTINUE for the initial execve and
++    then denies every later execve.  The probe writes its payload to fd 3, the
++    relay protocol pipe; the trusted supervisor validates the relay's frame and
++    re-envelopes it on stdout."""
+     limits = limits or Limits()
+     root = Path(root).resolve()
+     probe_hash = hashlib.sha256(script.encode("utf-8")).hexdigest()
+@@ -678,14 +1277,17 @@ def _execute_probe(script: str, *, root: str | Path,
+         )
+     workdir = Path(tempfile.mkdtemp(prefix="pqreadiness-test-"))
+     probe_path = workdir / "probe.py"
++    trusted: Path | None = None
+     started = time.monotonic()
+     try:
++        trusted = Path(tempfile.mkdtemp(prefix="pqreadiness-trusted-")).resolve()
++        (trusted / "_pqr_supervisor.py").write_text(_SUPERVISOR, encoding="utf-8")
++        (trusted / "_pqr_launch.py").write_text(_LAUNCHER, encoding="utf-8")
+         probe_path.write_text(PREAMBLE + "\n" + script, encoding="utf-8")
+-        (workdir / "_pqr_supervisor.py").write_text(_SUPERVISOR, encoding="utf-8")
+-        (workdir / "_pqr_launch.py").write_text(_LAUNCHER, encoding="utf-8")
+         python = _runtime_python()
++        binds = list(_runspace_binds()) + _program_binds()
+         env = {
+-            "PATH": "/usr/local/bin:/usr/bin:/bin",
++            "PATH": _program_path(),
+             "HOME": str(workdir),
+             "TMPDIR": str(workdir),
+             "LANG": "C.UTF-8",
+@@ -698,17 +1300,21 @@ def _execute_probe(script: str, *, root: str | Path,
+             "PQR_LIMIT_MEM": str(limits.memory_mb),
+             "PQR_LIMIT_FILE": str(limits.file_mb),
+             "PQR_LIMIT_NPROC": "64",
++            "PQR_CONFINED_RESOLVE": json.dumps(
++                _confined_manifest(workdir, binds, root), sort_keys=True),
+         }
+         command = [
+             binary, "--die-with-parent", "--new-session", "--clearenv",
+             "--dev", "/dev", "--proc", "/proc",
+             "--tmpfs", "/tmp",
++            "--dir", "/run", "--dir", TRUSTED_MOUNT,
+         ]
+-        for src in _RUNTIME_BINDS:
++        for src in binds:
+             if src.exists():
+                 command.extend(["--ro-bind", str(src), str(src)])
+         if root != Path("/") and workdir not in root.parents and root != workdir:
+             command.extend(["--ro-bind", str(root), str(root)])
++        command.extend(["--ro-bind", str(trusted), TRUSTED_MOUNT])
+         command.extend([
+             "--bind", str(workdir), str(workdir),
+             "--chdir", str(workdir),
+@@ -717,9 +1323,10 @@ def _execute_probe(script: str, *, root: str | Path,
+         for key, value in env.items():
+             command.extend(["--setenv", key, value])
+         command.extend([
+-            "--", python, "-s", "-B", str(workdir / "_pqr_launch.py"),
+-            RELAY_FLAG, python, "-s", "-B",
+-            str(workdir / "_pqr_supervisor.py"),
++            "--", python, "-s", "-B", TRUSTED_SUPERVISOR,
++            "--pqr-confined-relay",
++            python, "-s", "-B", TRUSTED_LAUNCHER,
++            RELAY_FLAG, CONFINE_FLAG,
+             python, "-s", "-B", str(probe_path),
+         ])
+         exit_code, stdout, stderr, timed_out, oversized = _collect_process(
+@@ -766,6 +1373,8 @@ def _execute_probe(script: str, *, root: str | Path,
+             run_id=secrets.token_hex(16), started_at=started_at)
+     finally:
+         shutil.rmtree(workdir, ignore_errors=True)
++        if trusted is not None:
++            shutil.rmtree(trusted, ignore_errors=True)
+ 
+ 
+ def _kill(process: subprocess.Popen) -> None:
+@@ -781,14 +1390,7 @@ import ctypes, json, os, platform, selectors, subprocess, sys
+ MAX_PAYLOAD = 1024 * 1024
+ PREFIX = "PQR_PROBE_PAYLOAD_V1:"
+ PROTOCOL_FD = 3
+-DENY = 0x00050001
+-ALLOW = 0x7FFF0000
+-BLOCKED = {
+-    "x86_64": (62, 101, 129, 200, 234, 297, 310, 311, 424),
+-    "aarch64": (117, 129, 130, 131, 138, 240, 270, 271, 424),
+-}
+-PRLIMIT64 = {"x86_64": 302, "aarch64": 261}
+-ARCH = {"x86_64": 0xC000003E, "aarch64": 0xC00000B7}
++__PQR_SECCOMP_SOURCE__
+ 
+ def _become_non_dumpable():
+     try:
+@@ -803,58 +1405,9 @@ def _become_non_dumpable():
+         raise OSError(code, "PR_SET_DUMPABLE failed: %s" % reason)
+ 
+ def _install_child_filter():
+-    machine = platform.machine()
+-    numbers = BLOCKED.get(machine)
+-    prlimit = PRLIMIT64.get(machine)
+-    native_arch = ARCH.get(machine)
+-    if not numbers or not prlimit or not native_arch:
+-        raise OSError("unsupported architecture for child signal filter")
+-    class Filter(ctypes.Structure):
+-        _fields_ = [("code", ctypes.c_ushort), ("jt", ctypes.c_ubyte),
+-                    ("jf", ctypes.c_ubyte), ("k", ctypes.c_uint)]
+-    class Program(ctypes.Structure):
+-        _fields_ = [("len", ctypes.c_ushort),
+-                    ("filter", ctypes.POINTER(Filter))]
+-    # seccomp_data: nr at 0, arch at 4, args are u64 at offsets 16, 24, 32,
+-    # ... (pid low at 16, resource low at 24, new_limit low/high at 32/36).
+-    # The filter validates the native audit arch and rejects high syscall
+-    # numbers (the x32 ABI bit), so compat syscalls with different numbers
+-    # cannot fall through to the final ALLOW.  prlimit64 is allowed only with
+-    # pid 0 (the calling process; an explicit getpid() is denied like any
+-    # other pid).  Changing a limit is allowed only for RLIMIT_CPU (0); a
+-    # read-only query (new_limit == NULL) is allowed for any resource, so
+-    # getrlimit() keeps working.
+-    code = [Filter(0x20, 0, 0, 4),              # 0: load arch
+-            Filter(0x15, 1, 0, native_arch),    # 1: native arch -> 3, else DENY (2)
+-            Filter(0x06, 0, 0, DENY),           # 2
+-            Filter(0x20, 0, 0, 0),              # 3: load nr
+-            Filter(0x35, 9, 0, 0x40000000),     # 4: x32/high nr -> DENY (14)
+-            Filter(0x15, 0, 10, prlimit),       # 5: other syscall -> blocked loop (16)
+-            Filter(0x20, 0, 0, 16),             # 6: pid low
+-            Filter(0x15, 0, 6, 0),              # 7: pid != 0 -> DENY (14)
+-            Filter(0x20, 0, 0, 24),             # 8: resource low
+-            Filter(0x15, 5, 0, 0),              # 9: RLIMIT_CPU -> ALLOW (15)
+-            Filter(0x20, 0, 0, 32),             # 10: new_limit low
+-            Filter(0x15, 0, 2, 0),              # 11: new_limit low != 0 -> DENY (14)
+-            Filter(0x20, 0, 0, 36),             # 12: new_limit high
+-            Filter(0x15, 1, 0, 0),              # 13: new_limit high == 0 -> ALLOW (15)
+-            Filter(0x06, 0, 0, DENY),           # 14
+-            Filter(0x06, 0, 0, ALLOW)]          # 15
+-    for number in numbers:
+-        code.append(Filter(0x20, 0, 0, 0))
+-        code.append(Filter(0x15, 0, 1, number))
+-        code.append(Filter(0x06, 0, 0, DENY))
+-    code.append(Filter(0x06, 0, 0, ALLOW))
+-    array = (Filter * len(code))(*code)
+-    program = Program(len(code), array)
+-    libc = ctypes.CDLL(None, use_errno=True)
+-    if libc.prctl(38, 1, 0, 0, 0) != 0:
+-        raise OSError(ctypes.get_errno(), "PR_SET_NO_NEW_PRIVS failed")
+-    if libc.prctl(22, 2, ctypes.byref(program), 0, 0) != 0:
+-        raise OSError(ctypes.get_errno(), "seccomp filter failed")
+-    return 0
++    return install_process_filter(False)
+ 
+-def _emit(payload):
++def _emit(payload, fd=PROTOCOL_FD):
+     try:
+         text = PREFIX + json.dumps(payload, ensure_ascii=True,
+                                    allow_nan=False) + "\\n"
+@@ -866,15 +1419,15 @@ def _emit(payload):
+     view = memoryview(text.encode("ascii"))
+     while view:
+         try:
+-            written = os.write(PROTOCOL_FD, view)
++            written = os.write(fd, view)
+         except OSError:
+             return
+         if written <= 0:
+             return
+         view = view[written:]
+ 
+-def _error(detail):
+-    _emit({"outcome": "error", "detail": detail, "supervisor": True})
++def _error(detail, fd=PROTOCOL_FD):
++    _emit({"outcome": "error", "detail": detail, "supervisor": True}, fd)
+ 
+ def _parse_ipc(raw):
+     if not raw:
+@@ -938,7 +1491,56 @@ def _read_bounded(read_fd, process):
+     finally:
+         selector.close()
+ 
++def _main_confined_relay(argv):
++    if len(argv) < 3:
++        _error("supervisor: missing confined relay command", 1)
++        return 0
++    try:
++        _become_non_dumpable()
++    except (AttributeError, OSError) as exc:
++        _error("supervisor: cannot become non-dumpable: %s" % exc, 1)
++        return 0
++    env = dict(os.environ)
++    env.pop("PQR_IPC_FD", None)
++    env.pop("PQR_HANDSHAKE_FD", None)
++    try:
++        process = subprocess.Popen(
++            list(argv[2:]), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
++            stderr=None, close_fds=True, env=env)
++    except (OSError, subprocess.SubprocessError) as exc:
++        _error("supervisor: cannot start confined relay: %s" % exc, 1)
++        return 0
++    try:
++        data, overflow = _read_bounded(process.stdout.fileno(), process)
++    finally:
++        try:
++            process.stdout.close()
++        except OSError:
++            pass
++    try:
++        code = process.wait(timeout=5)
++    except subprocess.TimeoutExpired:
++        process.kill()
++        process.wait()
++        _error("confined relay did not exit after closing protocol", 1)
++        return 0
++    if overflow:
++        _error(overflow, 1)
++        return 0
++    if code != 0:
++        _error("untrusted child exited with code %d" % code, 1)
++        return 0
++    payload, error = _parse_ipc(data)
++    if error:
++        _error(error, 1)
++        return 0
++    payload.pop("supervisor", None)
++    _emit(payload, 1)
++    return 0
++
+ def main(argv):
++    if argv[1:2] == ["--pqr-confined-relay"]:
++        return _main_confined_relay(argv)
+     if len(argv) < 4:
+         _error("supervisor: missing untrusted child command")
+         return 0
+@@ -1000,13 +1602,15 @@ def main(argv):
+ if __name__ == "__main__":
+     raise SystemExit(main(sys.argv))
+ """
++_SUPERVISOR = _SUPERVISOR.replace("__PQR_SECCOMP_SOURCE__", _SECCOMP_SOURCE)
+ 
+ 
+ _LAUNCHER = """\
+-import json, os, resource, selectors, subprocess, sys
++import ctypes, fcntl, json, os, platform, resource, selectors, subprocess, sys, threading
+ 
+ MAX_PAYLOAD = 1024 * 1024
+ PREFIX = "PQR_PROBE_PAYLOAD_V1:"
++__PQR_SECCOMP_SOURCE__
+ 
+ def _limits():
+     return (
+@@ -1078,7 +1682,122 @@ def _harden():
+     except (OSError, AttributeError) as exc:
+         _fail("cannot harden probe relay: %s" % exc)
+ 
+-def _exec_worker(argv):
++def _single_threaded(stage):
++    try:
++        if threading.get_native_id() != os.getpid():
++            return False
++        with open("/proc/self/status", "r", encoding="ascii", errors="strict") as fh:
++            for line in fh:
++                if line.startswith("Threads:"):
++                    return int(line.split()[1]) == 1
++        return False
++    except (OSError, ValueError):
++        return False
++
++def _exec_worker_notif(command):
++    _apply_limits()
++    if not command:
++        _fail("exec mode requires a command", 2)
++    try:
++        os.dup2(0, 3)
++    except OSError as exc:
++        _fail("cannot confine probe worker: payload fd: %s" % exc)
++    try:
++        null = os.open(os.devnull, os.O_RDONLY)
++        if null != 0:
++            os.dup2(null, 0)
++            os.close(null)
++        os.dup2(2, 1)
++    except OSError as exc:
++        _fail("cannot confine probe worker: stdio setup: %s" % exc)
++    raw_hs = os.environ.pop("PQR_HANDSHAKE_FD", "")
++    try:
++        hs = int(raw_hs)
++    except (TypeError, ValueError):
++        _fail("cannot confine probe worker: invalid handshake fd")
++    if hs < 4 or hs >= 65536:
++        _fail("cannot confine probe worker: invalid handshake fd: %d" % hs)
++    try:
++        if hs == 4:
++            os.set_inheritable(4, False)
++        else:
++            os.dup2(hs, 4, inheritable=False)
++            os.close(hs)
++    except OSError as exc:
++        _fail("cannot confine probe worker: handshake fd setup: %s" % exc)
++    try:
++        fd_flags = fcntl.fcntl(4, fcntl.F_GETFD)
++    except OSError as exc:
++        _fail("cannot confine probe worker: handshake fd check: %s" % exc)
++    if not (fd_flags & fcntl.FD_CLOEXEC) or os.get_inheritable(4):
++        _fail("cannot confine probe worker: handshake fd is not close-on-exec")
++    try:
++        os.closerange(5, 65536)
++    except OSError:
++        pass
++    hs_sock = socket.socket(fileno=4)
++    if not _single_threaded("pre-install"):
++        _fail("confined exec: worker is not single-threaded at pre-install")
++    try:
++        listener_fd = install_process_filter_notif()
++    except BaseException as exc:
++        _fail("cannot confine probe worker: %s" % exc)
++    if not _single_threaded("post-install"):
++        try:
++            os.close(listener_fd)
++        except OSError:
++            pass
++        _fail("confined exec: worker is not single-threaded at post-install")
++    try:
++        sent = _send_listener_fd(hs_sock, listener_fd)
++    except OSError:
++        sent = False
++    if not sent:
++        try:
++            os.close(listener_fd)
++        except OSError:
++            pass
++        _fail("cannot transfer seccomp listener to relay")
++    os.close(listener_fd)
++    if not _recv_ready(hs_sock, HANDSHAKE_TIMEOUT):
++        _fail("relay did not acknowledge seccomp listener")
++    try:
++        hs_sock.close()
++    except OSError:
++        pass
++    resolved = os.environ.pop("PQR_RESOLVED_EXEC", "")
++    raw_argv = os.environ.pop("PQR_EXEC_ARGV", "")
++    try:
++        exec_argv = json.loads(raw_argv)
++    except (TypeError, ValueError):
++        _fail("confined exec: invalid worker manifest")
++    if (not isinstance(resolved, str) or not os.path.isabs(resolved)
++            or "\\0" in resolved or not isinstance(exec_argv, list)
++            or not all(isinstance(item, str) and "\\0" not in item for item in exec_argv)
++            or exec_argv != list(command)):
++        _fail("confined exec: invalid worker manifest")
++    if not _single_threaded("pre-exec"):
++        _fail("confined exec: worker is not single-threaded at pre-exec")
++    try:
++        real = os.path.realpath(resolved)
++        xst = os.stat(real)
++    except OSError as exc:
++        _fail("confined exec: resolved executable changed: %s" % exc)
++    if real != resolved:
++        _fail("confined exec: resolved executable changed: symlink")
++    if not stat.S_ISREG(xst.st_mode):
++        _fail("confined exec: resolved executable changed: not a regular file")
++    if not os.access(real, os.X_OK):
++        _fail("confined exec: resolved executable changed: not executable")
++    try:
++        os.execv(resolved, list(exec_argv))
++    except OSError as exc:
++        _fail("cannot start probe worker: %s" % exc)
++
++def _exec_worker(command, confine=False):
++    if confine:
++        _exec_worker_notif(command)
++        return
+     _apply_limits()
+     os.dup2(0, 3)
+     try:
+@@ -1089,24 +1808,369 @@ def _exec_worker(argv):
+     except OSError:
+         pass
+     os.dup2(2, 1)
+-    if len(argv) < 2:
++    if not command:
+         _fail("exec mode requires a command", 2)
+     try:
+         os.closerange(4, 65536)
+     except OSError:
+         pass
+     try:
+-        os.execvp(argv[1], argv[1:])
++        os.execvp(command[0], command)
++    except OSError as exc:
++        _fail("cannot start probe worker: %s" % exc)
++
++_SHELL_WRAPPERS = {"sh", "bash", "dash", "zsh", "ksh", "mksh", "ash", "busybox", "env"}
++_DENIED_EXEC_ROOTS = ("/tmp", "/proc", "/dev")
++_MANIFEST_KEYS = {"v", "workdir", "path", "ro_roots"}
++
++def _inside(path, root):
++    root = root.rstrip("/") or "/"
++    if root == "/":
++        return path.startswith("/")
++    return path == root or path.startswith(root + "/")
++
++def _resolve_fail(message):
++    _fail(message, 126)
++
++def _manifest_pairs(pairs):
++    out = {}
++    for key, value in pairs:
++        if key in out:
++            raise ValueError("duplicate key: %s" % key)
++        out[key] = value
++    return out
++
++def _load_manifest():
++    raw = os.environ.pop("PQR_CONFINED_RESOLVE", None)
++    if raw is None:
++        _resolve_fail("confined exec: invalid resolution manifest: missing")
++    try:
++        obj = json.loads(raw, object_pairs_hook=_manifest_pairs)
++    except ValueError as exc:
++        _resolve_fail("confined exec: invalid resolution manifest: %s" % exc)
++    return _validate_manifest(obj)
++
++def _validate_manifest(obj):
++    def bad(reason):
++        _resolve_fail("confined exec: invalid resolution manifest: %s" % reason)
++    if not isinstance(obj, dict) or set(obj.keys()) != _MANIFEST_KEYS:
++        bad("keys")
++    if type(obj["v"]) is not int or obj["v"] != 1:
++        bad("version")
++    def abs_string(value, label):
++        if (not isinstance(value, str) or not value or "\\0" in value
++                or not os.path.isabs(value)):
++            bad(label)
++        return value
++    workdir = abs_string(obj["workdir"], "workdir")
++    if os.path.realpath(os.getcwd()) != workdir or os.path.realpath(workdir) != workdir:
++        bad("workdir mismatch")
++    roots_raw = obj["ro_roots"]
++    if not isinstance(roots_raw, list) or not roots_raw:
++        bad("ro_roots")
++    ro_roots = []
++    for item in roots_raw:
++        root = abs_string(item, "ro_roots")
++        if root == "/" or os.path.normpath(root) != root:
++            bad("ro_roots entry: %s" % root)
++        ro_roots.append(root)
++    path_raw = obj["path"]
++    if not isinstance(path_raw, list) or not path_raw:
++        bad("path")
++    path = []
++    for item in path_raw:
++        entry = abs_string(item, "path")
++        if os.path.normpath(entry) != entry or os.path.realpath(entry) != entry:
++            bad("path entry not canonical: %s" % entry)
++        if entry == workdir or _inside(entry, workdir):
++            bad("path entry in workdir: %s" % entry)
++        if any(entry == d or _inside(entry, d) for d in _DENIED_EXEC_ROOTS):
++            bad("path entry in denied mount: %s" % entry)
++        if not any(_inside(entry, root) for root in ro_roots):
++            bad("path entry outside ro_roots: %s" % entry)
++        path.append(entry)
++    return {"workdir": workdir, "path": path, "ro_roots": ro_roots}
++
++def _check_regular_executable(real, roots, workdir, allow_workdir):
++    in_workdir = _inside(real, workdir)
++    if in_workdir:
++        if not allow_workdir:
++            _resolve_fail("confined exec: path is in the workdir: %s" % real)
++    elif not any(_inside(real, root) for root in roots):
++        _resolve_fail("confined exec: path is outside allowed roots: %s" % real)
++    try:
++        st = os.stat(real)
++    except OSError:
++        _resolve_fail("confined exec: executable not found: %s" % real)
++    if not stat.S_ISREG(st.st_mode):
++        _resolve_fail("confined exec: not a regular file: %s" % real)
++    if not os.access(real, os.X_OK):
++        _resolve_fail("confined exec: not executable: %s" % real)
++
++def _check_wrapper_and_shebang(real, roots, workdir):
++    if os.path.basename(real) in _SHELL_WRAPPERS:
++        _resolve_fail("confined exec: shell or wrapper executable is not allowed: %s" % real)
++    try:
++        with open(real, "rb") as fh:
++            head = fh.read(256)
++    except OSError:
++        _resolve_fail("confined exec: cannot read executable: %s" % real)
++    if not head.startswith(b"#!"):
++        return
++    line = head[2:].split(b"\\n", 1)[0].rstrip(b"\\r")
++    parts = line.split()
++    if not parts:
++        _resolve_fail("confined exec: empty shebang in %s" % real)
++    try:
++        interp = parts[0].decode("utf-8")
++    except UnicodeDecodeError:
++        _resolve_fail("confined exec: non-UTF-8 shebang interpreter in %s" % real)
++    if not os.path.isabs(interp):
++        _resolve_fail("confined exec: non-absolute shebang interpreter in %s" % real)
++    interp_real = os.path.realpath(interp)
++    if (not any(_inside(interp_real, root) for root in roots)
++            or _inside(interp_real, workdir)
++            or any(interp_real == d or _inside(interp_real, d)
++                   for d in _DENIED_EXEC_ROOTS)):
++        _resolve_fail("confined exec: shebang interpreter outside allowed roots: %s" % interp)
++    if os.path.basename(interp_real) in _SHELL_WRAPPERS:
++        _resolve_fail("confined exec: unsafe shebang interpreter: %s" % interp)
++    try:
++        ist = os.stat(interp_real)
++    except OSError:
++        _resolve_fail("confined exec: shebang interpreter not found: %s" % interp)
++    if not stat.S_ISREG(ist.st_mode) or not os.access(interp_real, os.X_OK):
++        _resolve_fail("confined exec: shebang interpreter not executable: %s" % interp)
++
++def _resolve_exec(manifest, argv):
++    if not argv or not isinstance(argv[0], str) or not argv[0] or "\\0" in argv[0]:
++        _resolve_fail("confined exec: empty argv[0]")
++    arg0 = argv[0]
++    workdir = manifest["workdir"]
++    roots = manifest["ro_roots"]
++    if os.path.isabs(arg0):
++        if (not _inside(arg0, workdir)
++                and any(arg0 == d or _inside(arg0, d) for d in _DENIED_EXEC_ROOTS)):
++            _resolve_fail("confined exec: path is in a denied mount: %s" % arg0)
++        real = os.path.realpath(arg0)
++        if (not _inside(real, workdir)
++                and any(real == d or _inside(real, d) for d in _DENIED_EXEC_ROOTS)):
++            _resolve_fail("confined exec: path is in a denied mount: %s" % arg0)
++        _check_regular_executable(real, roots, workdir, True)
++        _check_wrapper_and_shebang(real, roots, workdir)
++        return real
++    if "/" in arg0:
++        real = os.path.realpath(os.path.join(workdir, arg0))
++        if not _inside(real, workdir):
++            _resolve_fail("confined exec: relative path escapes workdir: %s" % arg0)
++        _check_regular_executable(real, roots, workdir, True)
++        _check_wrapper_and_shebang(real, roots, workdir)
++        return real
++    for entry in manifest["path"]:
++        candidate = os.path.join(entry, arg0)
++        real = os.path.realpath(candidate)
++        if not any(_inside(real, root) for root in roots):
++            continue
++        if _inside(real, workdir) or any(real == d or _inside(real, d) for d in _DENIED_EXEC_ROOTS):
++            continue
++        try:
++            st = os.stat(real)
++        except OSError:
++            continue
++        if not stat.S_ISREG(st.st_mode) or not os.access(real, os.X_OK):
++            continue
++        _check_wrapper_and_shebang(real, roots, workdir)
++        return real
++    _resolve_fail("confined exec: executable not found on trusted path: %s" % arg0)
++
++def _relay_notif(argv):
++    _harden()
++    manifest = _load_manifest()
++    resolved = _resolve_exec(manifest, argv)
++    read_fd, write_fd = os.pipe()
++    try:
++        relay_sock, worker_sock = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
++    except OSError as exc:
++        os.close(read_fd)
++        os.close(write_fd)
++        _fail("cannot create handshake socket: %s" % exc)
++    try:
++        relay_sock.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
++    except OSError as exc:
++        relay_sock.close()
++        worker_sock.close()
++        os.close(read_fd)
++        os.close(write_fd)
++        _fail("cannot set handshake credentials: %s" % exc)
++    helper = os.path.abspath(__file__)
++    child = [sys.executable, "-s", "-B", helper, "--pqr-exec", "--pqr-confine"]
++    child.extend(argv)
++    env = dict(os.environ)
++    env["PQR_HANDSHAKE_FD"] = str(worker_sock.fileno())
++    env["PQR_RESOLVED_EXEC"] = resolved
++    env["PQR_EXEC_ARGV"] = json.dumps(list(argv))
++    try:
++        process = subprocess.Popen(
++            child, stdin=write_fd, stdout=None, stderr=None, env=env,
++            close_fds=True, pass_fds=(write_fd, worker_sock.fileno()))
+     except OSError as exc:
++        relay_sock.close()
++        worker_sock.close()
++        os.close(read_fd)
++        os.close(write_fd)
+         _fail("cannot start probe worker: %s" % exc)
++    os.close(write_fd)
++    worker_sock.close()
++    data = bytearray()
++    oversized = False
++    last_error = ""
++    listener_fd = None
++    selector = None
++    state = STATE_INITIAL_EXEC_PENDING
++    try:
++        machine = platform.machine()
++        try:
++            relay_sock.settimeout(HANDSHAKE_TIMEOUT)
++            listener_fd = _recv_listener_fd(relay_sock, process.pid)
++            if not _send_ready(relay_sock):
++                raise _HandshakeError("cannot send READY to worker")
++        except _HandshakeError as exc:
++            last_error = "cannot establish seccomp listener: %s" % exc
++        finally:
++            try:
++                relay_sock.close()
++            except OSError:
++                pass
++        if not last_error:
++            os.set_blocking(read_fd, False)
++            os.set_blocking(listener_fd, False)
++            selector = selectors.DefaultSelector()
++            selector.register(read_fd, selectors.EVENT_READ)
++            selector.register(listener_fd, selectors.EVENT_READ)
++            eof = False
++            while True:
++                events = selector.select(0.2)
++                if events:
++                    for key, _mask in events:
++                        if key.fd == read_fd:
++                            try:
++                                chunk = os.read(read_fd, 65536)
++                            except BlockingIOError:
++                                continue
++                            if not chunk:
++                                eof = True
++                                try:
++                                    selector.unregister(read_fd)
++                                except (KeyError, ValueError):
++                                    pass
++                                continue
++                            data.extend(chunk)
++                            if len(data) > MAX_PAYLOAD + 1:
++                                oversized = True
++                                break
++                        else:
++                            try:
++                                raw = _notif_recv(listener_fd)
++                                if raw is None:
++                                    if state != STATE_DENY_ALL:
++                                        state = STATE_ABORTED
++                                        last_error = "lost notification before confirmed CONTINUE"
++                                else:
++                                    req = _parse_notif(raw)
++                                    state, err = _handle_notification(
++                                        state, req, listener_fd, process.pid, machine)
++                                    if state == STATE_ABORTED:
++                                        last_error = err or "notification protocol aborted"
++                            except _NotifAbort as exc:
++                                last_error = str(exc)
++                                state = STATE_ABORTED
++                            if last_error:
++                                break
++                    if oversized or last_error:
++                        break
++                if process.poll() is not None:
++                    while True:
++                        try:
++                            chunk = os.read(read_fd, 65536)
++                        except BlockingIOError:
++                            chunk = b""
++                        if not chunk:
++                            eof = True
++                            break
++                        data.extend(chunk)
++                        if len(data) > MAX_PAYLOAD + 1:
++                            oversized = True
++                            break
++                    if oversized or last_error:
++                        break
++                    if state != STATE_DENY_ALL:
++                        last_error = ("worker exited before a confirmed CONTINUE (state %s)"
++                                      % state)
++                        state = STATE_ABORTED
++                        break
++                    if eof:
++                        break
++        if not last_error and not oversized and state != STATE_DENY_ALL:
++            last_error = "relay exited before a confirmed CONTINUE (state %s)" % state
++            state = STATE_ABORTED
++    finally:
++        if selector is not None:
++            try:
++                selector.close()
++            except OSError:
++                pass
++        for fd in (listener_fd, read_fd):
++            if fd is not None:
++                try:
++                    os.close(fd)
++                except OSError:
++                    pass
++        for sock in (relay_sock, worker_sock):
++            try:
++                sock.close()
++            except OSError:
++                pass
++        if process.poll() is None:
++            try:
++                process.terminate()
++            except OSError:
++                pass
++            try:
++                process.wait(timeout=2)
++            except Exception:
++                try:
++                    process.kill()
++                except OSError:
++                    pass
++                try:
++                    process.wait(timeout=2)
++                except Exception:
++                    pass
++    if last_error:
++        _fail("confined exec: %s" % last_error)
++    code = process.wait()
++    if oversized:
++        _fail("probe worker payload exceeds %d bytes" % MAX_PAYLOAD)
++    if code != 0:
++        raise SystemExit(128 - code if code < 0 else code)
++    text, error = _parse(bytes(data))
++    if error:
++        _fail(error)
++    if not _write_all(1, (text + "\\n").encode("utf-8")):
++        _fail("protocol channel is closed")
++    raise SystemExit(0)
+ 
+-def _relay(argv):
++def _relay(argv, confine=False):
++    if confine:
++        return _relay_notif(argv)
+     _harden()
+     read_fd, write_fd = os.pipe()
+     helper = os.path.abspath(__file__)
++    child = [sys.executable, "-s", "-B", helper, "--pqr-exec"]
++    child.extend(argv)
+     try:
+         process = subprocess.Popen(
+-            [sys.executable, "-s", "-B", helper, "--pqr-exec", *argv],
++            child,
+             stdin=write_fd, stdout=None, stderr=None,
+             close_fds=True, pass_fds=(write_fd,))
+     except OSError as exc:
+@@ -1157,18 +2221,32 @@ def _relay(argv):
+         _fail("protocol channel is closed")
+     raise SystemExit(0)
+ 
+-if sys.argv[1:2] == ["--pqr-relay"]:
+-    if len(sys.argv) < 3:
+-        _fail("relay mode requires a command", 2)
+-    _relay(sys.argv[2:])
+-elif sys.argv[1:2] == ["--pqr-exec"]:
+-    _exec_worker(sys.argv[1:])
+-else:
+-    _apply_limits()
+-    os.execvp(sys.argv[1], sys.argv[1:])
++if __name__ == "__main__":
++    if sys.argv[1:2] == ["--pqr-relay"]:
++        args = sys.argv[2:]
++        confine = bool(args) and args[0] == "--pqr-confine"
++        if confine:
++            args = args[1:]
++        if not args:
++            _fail("relay mode requires a command", 2)
++        _relay(args, confine)
++    elif sys.argv[1:2] == ["--pqr-exec"]:
++        args = sys.argv[2:]
++        confine = bool(args) and args[0] == "--pqr-confine"
++        if confine:
++            args = args[1:]
++        _exec_worker(args, confine)
++    else:
++        _apply_limits()
++        os.execvp(sys.argv[1], sys.argv[1:])
+ """
++_LAUNCHER = _LAUNCHER.replace("__PQR_SECCOMP_SOURCE__", _SECCOMP_SOURCE)
+ 
+ _PROGRAM_BINDS = ("/usr/local", "/opt", "/usr/include")
++_PROGRAM_PATH_FALLBACKS = ("/usr/local/bin", "/usr/bin", "/bin")
++_PROGRAM_NAMES = ("go", "javac", "java", "rustc", "cargo", "node",
++                  "csc", "mcs", "mono-csc", "mono", "tsc", "kotlinc")
++_PROGRAM_DENIED = ("/tmp", "/proc", "/dev")
+ 
+ 
+ def _program_binds() -> list[Path]:
+@@ -1176,24 +2254,111 @@ def _program_binds() -> list[Path]:
+             if Path(name).exists() and Path(name) not in _RUNTIME_BINDS]
+ 
+ 
+-def _program_path() -> str:
++def _program_roots() -> list[Path]:
++    """Host paths bound read-only into the sandbox where a toolchain may live."""
++    roots: list[Path] = []
++    for src in list(_runspace_binds()) + _program_binds():
++        if src.exists() and src not in roots:
++            roots.append(src)
++    return roots
++
++
++def _inside_program_root(path: str, roots: list[Path]) -> bool:
++    return any(path == str(root) or path.startswith(str(root).rstrip("/") + "/")
++               for root in roots)
++
++
++def _sandbox_program_dir(entry: str, roots: list[Path]) -> bool:
++    """True for a canonical directory that is read-only inside the sandbox."""
++    if not entry or "\x00" in entry or not os.path.isabs(entry):
++        return False
++    if os.path.normpath(entry) != entry or os.path.realpath(entry) != entry:
++        return False
++    if not os.path.isdir(entry):
++        return False
++    if any(entry == d or entry.startswith(d + "/") for d in _PROGRAM_DENIED):
++        return False
++    return _inside_program_root(entry, roots)
++
++
++def _sandbox_executable(path: str, roots: list[Path]) -> bool:
++    """True when the binary and its symlink target live in sandbox-bound dirs."""
++    if not path or "\x00" in path:
++        return False
++    absolute = os.path.abspath(path)
++    directory = os.path.dirname(absolute)
++    resolved = os.path.dirname(os.path.realpath(absolute))
++    return (_inside_program_root(directory, roots)
++            and _sandbox_program_dir(os.path.realpath(directory), roots)
++            and _sandbox_program_dir(resolved, roots))
++
++
++def _allowed_program_dirs(roots: list[Path]) -> list[str]:
++    entries: list[str] = []
++    for raw in list(os.environ.get("PATH", "").split(":")) + list(_PROGRAM_PATH_FALLBACKS):
++        if not raw or "\x00" in raw or not os.path.isabs(raw):
++            continue
++        canonical = os.path.realpath(raw)
++        if _sandbox_program_dir(canonical, roots) and canonical not in entries:
++            entries.append(canonical)
++    return entries
++
++
++def sandbox_which(name: str, roots: list[Path] | None = None) -> str | None:
++    """Resolve a toolchain binary only to a file the sandbox can execute.
++
++    ``shutil.which`` returns the first host PATH hit, which may be a directory
++    that is not bound into the sandbox (for example ``~/.cargo/bin``).  Such a
++    hit is rejected and the sandbox-visible directories are searched instead.
++    """
++    if not name or "\x00" in name:
++        return None
++    if roots is None:
++        roots = _program_roots()
++    found = shutil.which(name)
++    if not found:
++        return None
++    if _sandbox_executable(found, roots):
++        return found
++    for directory in _allowed_program_dirs(roots):
++        candidate = os.path.join(directory, name)
++        if (os.path.isfile(candidate) and os.access(candidate, os.X_OK)
++                and _sandbox_executable(candidate, roots)):
++            return candidate
++    return None
++
++
++def _confined_path(workdir: Path) -> list[str]:
++    roots = _program_roots()
+     entries: list[str] = []
+-    for name in ("go", "javac", "java", "rustc", "cargo", "node",
+-                 "csc", "mcs", "mono-csc", "mono"):
+-        found = shutil.which(name)
++    work_text = str(workdir)
++    for entry in _program_path().split(":"):
++        if not _sandbox_program_dir(entry, roots):
++            continue
++        if entry == work_text or work_text.startswith(entry.rstrip("/") + "/"):
++            continue
++        if entry not in entries:
++            entries.append(entry)
++    if not entries:
++        entries = [os.path.realpath("/usr/bin")]
++    return entries
++
++
++def _program_path() -> str:
++    roots = _program_roots()
++    entries = _allowed_program_dirs(roots)
++    for name in _PROGRAM_NAMES:
++        found = sandbox_which(name, roots)
+         if not found:
+             continue
+-        for directory in (Path(found).parent, Path(found).resolve().parent):
+-            text = str(directory)
+-            if text not in entries:
+-                entries.append(text)
+-    for fallback in ("/usr/local/bin", "/usr/bin", "/bin"):
+-        if fallback not in entries:
+-            entries.append(fallback)
++        directory = os.path.realpath(os.path.dirname(found))
++        if _sandbox_program_dir(directory, roots) and directory not in entries:
++            entries.append(directory)
+     return ":".join(entries)
+ 
+ 
+ def _program_env(workdir: Path) -> dict[str, str]:
++    roots = _program_roots()
+     env = {
+         "PATH": _program_path(),
+         "HOME": str(workdir),
+@@ -1205,15 +2370,15 @@ def _program_env(workdir: Path) -> dict[str, str]:
+         "GO111MODULE": "off",
+         "GOTOOLCHAIN": "local",
+     }
+-    go = shutil.which("go")
++    go = sandbox_which("go", roots)
+     if go:
+         root = Path(go).resolve().parent.parent
+-        if (root / "bin" / "go").exists():
++        if (root / "bin" / "go").exists() and _sandbox_program_dir(str(root), roots):
+             env["GOROOT"] = str(root)
+-    javac = shutil.which("javac")
++    javac = sandbox_which("javac", roots)
+     if javac:
+         home = Path(javac).resolve().parent.parent
+-        if (home / "bin").is_dir():
++        if (home / "bin").is_dir() and _sandbox_program_dir(str(home), roots):
+             env["JAVA_HOME"] = str(home)
+     for name, candidates in (("RUSTUP_HOME", ("/opt/rustup", "/usr/local/rustup")),
+                              ("CARGO_HOME", ("/opt/cargo", "/usr/local/cargo"))):
+@@ -1236,6 +2401,17 @@ def _execute_program(files: Mapping[str, str], commands: list[Mapping[str, Any]]
+     final run step uses the given limits exactly.  ``probe_sha256`` covers the
+     declared files and commands, so a provenance record names the exact
+     generated source that ran.
++
++    Build boundary: the trusted launcher is read from the read-only trusted
++    mount (TRUSTED_MOUNT), never from the writable workdir.  A build command
++    runs the compiler in bwrap with the writable workdir and the read-only
++    trusted mount, but without the seccomp USER_NOTIF confinement: compilers
++    and linkers need fork/exec.  Build outputs in the workdir are untrusted
++    inputs to the separate, confined run phase; the program-run isolation
++    guarantees below do not extend to the build phase.  The run phase invokes
++    the trusted relay (RELAY_FLAG, CONFINE_FLAG), which resolves the target
++    executable from the confinement manifest, grants exactly one CONTINUE for
++    the initial execve and denies every later execve.
+     """
+     limits = limits or Limits()
+     root = Path(root).resolve()
+@@ -1259,6 +2435,7 @@ def _execute_program(files: Mapping[str, str], commands: list[Mapping[str, Any]]
+             started_at=started_at,
+         )
+     workdir = Path(tempfile.mkdtemp(prefix="pqreadiness-prog-")).resolve()
++    trusted: Path | None = None
+     started = time.monotonic()
+     stdout = b""
+     stderr = b""
+@@ -1281,7 +2458,8 @@ def _execute_program(files: Mapping[str, str], commands: list[Mapping[str, Any]]
+                            run_id=secrets.token_hex(16), started_at=started_at)
+             target.parent.mkdir(parents=True, exist_ok=True)
+             target.write_text(text, encoding="utf-8")
+-        (workdir / "_pqr_launch.py").write_text(_LAUNCHER, encoding="utf-8")
++        trusted = Path(tempfile.mkdtemp(prefix="pqreadiness-trusted-")).resolve()
++        (trusted / "_pqr_launch.py").write_text(_LAUNCHER, encoding="utf-8")
+         base_env = _program_env(workdir)
+         base_env.update({
+             "PQR_TEST_ROOT": str(root),
+@@ -1317,15 +2495,20 @@ def _execute_program(files: Mapping[str, str], commands: list[Mapping[str, Any]]
+                         "PQR_LIMIT_NPROC": str(nproc),
+                         "PQR_LIMIT_FILE": str(max(limits.file_mb, 64)
+                                               if phase == "build" else limits.file_mb)}
++            if phase != "build":
++                step_env["PQR_CONFINED_RESOLVE"] = json.dumps(
++                    _confined_manifest(workdir, binds, root), sort_keys=True)
+             sandbox = [
+                 binary, "--die-with-parent", "--new-session", "--clearenv",
+                 "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
++                "--dir", "/run", "--dir", TRUSTED_MOUNT,
+             ]
+             for src in binds:
+                 if src.exists():
+                     sandbox.extend(["--ro-bind", str(src), str(src)])
+             if root != Path("/") and workdir not in root.parents and root != workdir:
+                 sandbox.extend(["--ro-bind", str(root), str(root)])
++            sandbox.extend(["--ro-bind", str(trusted), TRUSTED_MOUNT])
+             sandbox.extend([
+                 "--bind", str(workdir), str(workdir),
+                 "--chdir", str(workdir),
+@@ -1333,9 +2516,10 @@ def _execute_program(files: Mapping[str, str], commands: list[Mapping[str, Any]]
+             ])
+             for key, value in step_env.items():
+                 sandbox.extend(["--setenv", key, value])
+-            launcher = [str(workdir / "_pqr_launch.py")]
++            launcher = [TRUSTED_LAUNCHER]
+             if phase != "build":
+                 launcher.append(RELAY_FLAG)
++                launcher.append(CONFINE_FLAG)
+             sandbox.extend(["--", _runtime_python(), "-s", "-B",
+                             *launcher, *argv])
+             limit = MAX_BUILD_OUTPUT_BYTES if phase == "build" else MAX_STDOUT_BYTES
+@@ -1392,6 +2576,8 @@ def _execute_program(files: Mapping[str, str], commands: list[Mapping[str, Any]]
+             run_id=secrets.token_hex(16), started_at=started_at)
+     finally:
+         shutil.rmtree(workdir, ignore_errors=True)
++        if trusted is not None:
++            shutil.rmtree(trusted, ignore_errors=True)
+ 
+ 
+ def _make_authority(execute_probe, execute_program):
+diff --git a/pqreadiness/xmodule/languages.py b/pqreadiness/xmodule/languages.py
+index 1dacdec..b91f13f 100644
+--- a/pqreadiness/xmodule/languages.py
++++ b/pqreadiness/xmodule/languages.py
+@@ -11,12 +11,33 @@ Observation digests are SHA-256 (64 hex chars) over a domain-separated language
+ value representation (Go ``%#v``, Java ``String.valueOf``/``Arrays``, Kotlin
+ ``toString``/``java.util.Arrays``, C# ``Convert.ToString`` with recursive
+ arrays, JS ``JSON.stringify`` with ``String`` fallback, Rust ``{:?}``, raw bytes
+-for C/C++). Java and Kotlin emit the literal ``unhashable`` when a catchable
+-digest operation fails; C/C++ also when hashing or buffer allocation fails.  Property
++for C/C++). Java and Kotlin record each observation name in a per-call set,
++cleared in ``reset()``, before rendering or hashing its value: a repeated name,
++including one whose first render threw, is omitted from observations and
++recorded in the call's ``observation_errors`` map as ``duplicate-observation``.
++A render failure or changed value cannot hide the duplicate or cause a later
++value to be accepted as the observation.  A render/``toString`` ``Exception``
++or a catchable digest-operation failure in Java and Kotlin is reported there
++as ``unhashable`` (never as an observation value) and does not propagate into
++the target; C/C++ also do when hashing or buffer allocation fails.  JVM
++``Error``s (``VirtualMachineError``, ``ThreadDeath``, ``LinkageError`` and
++other failures outside ``Exception``) are not caught as observation failures
++or as probe errors: they propagate out of ``observe`` and out of the JVM
++driver, so the process exits non-zero with no payload and the supervisor
++records the probe execution error.  Any probe error recorded after an
++observation makes the outcome ``error`` and withdraws the whole probe (its
++previous observations are untrusted).
++``unhashable`` is an observation failure, not an observed value: ``evidence.assess``
++rejects it as an observation value and treats an ``observation_errors`` entry for
++a mandatory observation as ``insufficient`` (inconclusive), never as a violation
++or a held property.  Property
+ probes emit typed observations under protocol ``pqreadiness-probe/2`` with inputs,
+ target, property and per-call observations; the verification engine evaluates the
+ property and derives ``reproduced``/``not-reproduced`` from them, so the probe's own
+-outcome text is never trusted.  Digest collisions are computationally infeasible
++outcome text is never trusted.  Worker observations are untrusted testimony: the
++probe-level verdict is exposed only as the advisory ``observations_verdict``, and
++the record outcome stays ``inconclusive`` unless a trusted oracle verifies the
++provenance.  Digest collisions are computationally infeasible
+ under normal assumptions about SHA-256; the digest avoids including raw observed
+ values in reports, but it does not guarantee that low-entropy values cannot be inferred.
+ 
+@@ -40,6 +61,7 @@ import tempfile
+ from pathlib import Path
+ from typing import Any
+ 
++from .. import harness
+ from ..verification import evidence as probe_evidence
+ 
+ CALLS = 2
+@@ -269,6 +291,11 @@ CSHARP_COMPILERS = ("csc", "mcs", "mono-csc")
+ _TOOLCHAIN_SMOKE: dict[tuple[str, str], bool] = {}
+ 
+ 
++def _which(name: str) -> str | None:
++    """Resolve a toolchain binary only in directories the sandbox binds read-only."""
++    return harness.sandbox_which(name)
++
++
+ def _run_smoke(binary: str, path: str) -> bool:
+     """Compile and run a minimal program; only a matching run proves the toolchain works."""
+     with tempfile.TemporaryDirectory(prefix="pqr-toolchain-") as directory:
+@@ -321,7 +348,7 @@ def _run_smoke(binary: str, path: str) -> bool:
+             source.write_text(_SMOKE_JS, encoding="utf-8")
+             return passed(execute([path, str(source)]))
+         if binary == "tsc":
+-            node = shutil.which("node")
++            node = _which("node")
+             if not node:
+                 return False
+             source = folder / "Smoke.ts"
+@@ -334,7 +361,7 @@ def _run_smoke(binary: str, path: str) -> bool:
+                 return False
+             return passed(execute([node, str(emitted)]))
+         if binary == "kotlinc":
+-            java = shutil.which("java")
++            java = _which("java")
+             if not java:
+                 return False
+             source = folder / "Smoke.kt"
+@@ -351,7 +378,7 @@ def _run_smoke(binary: str, path: str) -> bool:
+             return (build is not None and build.returncode == 0
+                     and (folder / "Smoke.class").is_file())
+         if binary == "java":
+-            javac = shutil.which("javac")
++            javac = _which("javac")
+             if not javac:
+                 return False
+             source = folder / "Smoke.java"
+@@ -368,8 +395,8 @@ def _run_smoke(binary: str, path: str) -> bool:
+             return (build is not None and build.returncode == 0
+                     and output.is_file())
+         if binary == "mono":
+-            compiler = next((shutil.which(name) for name in CSHARP_COMPILERS
+-                             if shutil.which(name)), None)
++            compiler = next((found for name in CSHARP_COMPILERS
++                             if (found := _which(name))), None)
+             if not compiler:
+                 return False
+             source = folder / "Smoke.cs"
+@@ -392,7 +419,7 @@ def _compiler_works(binary: str, path: str) -> bool:
+ 
+ def _csharp_compiler() -> str | None:
+     for name in CSHARP_COMPILERS:
+-        path = shutil.which(name)
++        path = _which(name)
+         if path and _compiler_works(name, path):
+             return name
+     return None
+@@ -404,7 +431,7 @@ def toolchain_available(language: str) -> bool:
+     if required is None:
+         return False
+     for binary in required:
+-        path = shutil.which(binary)
++        path = _which(binary)
+         if not path or not _compiler_works(binary, path):
+             return False
+     if language == "csharp":
+@@ -413,7 +440,7 @@ def toolchain_available(language: str) -> bool:
+ 
+ 
+ def _check(binary: str, language: str) -> str:
+-    found = shutil.which(binary)
++    found = _which(binary)
+     if not found:
+         raise ToolchainMissing(f"unsupported: для языка {language} нет компилятора {binary}")
+     if not _compiler_works(binary, found):
+@@ -627,6 +654,9 @@ public class __PqrProbe {
+     public static final String TARGET_NAME = __PQR_TARGET_NAME__;
+     public static final List<String[]> current = new ArrayList<>();
+     public static final List<List<String[]>> calls = new ArrayList<>();
++    public static final List<String> duplicates = new ArrayList<>();
++    public static final Set<String> seenNames = new LinkedHashSet<>();
++    public static final List<List<String>> callDuplicates = new ArrayList<>();
+     public static boolean started = false;
+     public static boolean reached = false;
+     public static String error = "";
+@@ -660,16 +690,27 @@ public class __PqrProbe {
+ 
+     public static void observe(String name, Object value) {
+         reached = true;
+-        String[] pair = new String[]{name, sha256(render(value))};
+-        for (String[] item : current) {
+-            if (item[0].equals(pair[0]) && item[1].equals(pair[1])) return;
++        if (!seenNames.add(name)) {
++            if (!duplicates.contains(name)) duplicates.add(name);
++            return;
++        }
++        String digest;
++        try {
++            digest = sha256(render(value));
++        } catch (Exception exc) {
++            digest = "unhashable";
+         }
+-        current.add(pair);
++        current.add(new String[]{name, digest});
+     }
+ 
+     public static void reset() {
+-        if (started) calls.add(new ArrayList<>(current));
++        if (started) {
++            calls.add(new ArrayList<>(current));
++            callDuplicates.add(new ArrayList<>(duplicates));
++        }
+         current.clear();
++        duplicates.clear();
++        seenNames.clear();
+         started = true;
+     }
+ 
+@@ -686,9 +727,13 @@ public class __PqrProbe {
+     }
+ 
+     public static void write() {
+-        if (started) { calls.add(new ArrayList<>(current)); started = false; }
++        if (started) {
++            calls.add(new ArrayList<>(current));
++            callDuplicates.add(new ArrayList<>(duplicates));
++            started = false;
++        }
+         String outcome = "ok", detail = "";
+-        if (!reached && !error.isEmpty()) { outcome = "error"; detail = error; }
++        if (!error.isEmpty()) { outcome = "error"; detail = error; }
+         else if (!reached) { outcome = "not-reached"; }
+         boolean evidence = !PROPERTY_ID.isEmpty() && outcome.equals("ok");
+         StringBuilder json = new StringBuilder();
+@@ -707,13 +752,30 @@ public class __PqrProbe {
+         for (int i = 0; i < calls.size(); i++) {
+             if (i > 0) json.append(',');
+             json.append("{\\"inputs\\":{\\"call\\":").append(i).append("},\\"observations\\":{");
+-            Map<String, String> seen = new LinkedHashMap<>();
+-            for (String[] pair : calls.get(i)) seen.putIfAbsent(pair[0], pair[1]);
++            Set<String> dup = i < callDuplicates.size()
++                ? new LinkedHashSet<>(callDuplicates.get(i)) : new LinkedHashSet<>();
++            List<String[]> observed = calls.get(i);
+             int j = 0;
+-            for (Map.Entry<String, String> item : seen.entrySet()) {
++            for (String[] pair : observed) {
++                if (dup.contains(pair[0])) continue;
++                if (pair[1].equals("unhashable")) continue;
+                 if (j++ > 0) json.append(',');
+-                json.append("\\"").append(escape(item.getKey())).append("\\":\\"")
+-                    .append(escape(item.getValue())).append("\\"");
++                json.append("\\"").append(escape(pair[0])).append("\\":\\"")
++                    .append(escape(pair[1])).append("\\"");
++            }
++            json.append("},\\"observation_errors\\":{");
++            int k = 0;
++            for (String name : dup) {
++                if (k++ > 0) json.append(',');
++                json.append("\\"").append(escape(name))
++                    .append("\\":\\"duplicate-observation\\"");
++            }
++            for (String[] pair : observed) {
++                if (dup.contains(pair[0])) continue;
++                if (!pair[1].equals("unhashable")) continue;
++                if (k++ > 0) json.append(',');
++                json.append("\\"").append(escape(pair[0]))
++                    .append("\\":\\"unhashable\\"");
+             }
+             json.append("}}");
+         }
+@@ -732,6 +794,12 @@ _JAVA_DRIVER = """PACKAGE
+ import java.lang.reflect.*;
+ 
+ public class __PqrDriver {
++    static void rethrowFatal(Throwable exc) {
++        if (exc instanceof VirtualMachineError) throw (VirtualMachineError) exc;
++        if (exc instanceof ThreadDeath) throw (ThreadDeath) exc;
++        if (exc instanceof LinkageError) throw (LinkageError) exc;
++    }
++
+     public static void main(String[] args) {
+         try {
+             Class<?> target = Class.forName(TARGET_CLASS);
+@@ -763,11 +831,13 @@ public class __PqrDriver {
+                     Throwable cause = exc instanceof InvocationTargetException
+                         && ((InvocationTargetException) exc).getCause() != null
+                         ? ((InvocationTargetException) exc).getCause() : exc;
++                    rethrowFatal(cause);
+                     __PqrProbe.error = cause.getClass().getSimpleName() + ": "
+                         + String.valueOf(cause.getMessage());
+                 }
+             }
+         } catch (Throwable exc) {
++            rethrowFatal(exc);
+             __PqrProbe.error = exc.getClass().getSimpleName() + ": "
+                 + String.valueOf(exc.getMessage());
+         }
+@@ -952,6 +1022,11 @@ def _js_literal(value: Any) -> str:
+     return '"pqreadiness"'
+ 
+ 
++# RLIMIT_AS covers Node's virtual address-space reservation for the V8 code
++# range and heap cage (~1.5 GB); a 1 GB budget stops node before the probe runs.
++_NODE_RUN_MEMORY_MB = 2048
++
++
+ @_engine_generated
+ def javascript_program(test: Any, root: str) -> dict:
+     _check("node", "javascript")
+@@ -970,7 +1045,7 @@ def javascript_program(test: Any, root: str) -> dict:
+     return {
+         "files": {"probe.js": source},
+         "commands": [{"argv": ["node", "probe.js"], "phase": "run",
+-                      "memory_mb": 1024}],
++                      "memory_mb": _NODE_RUN_MEMORY_MB}],
+     }
+ 
+ 
+@@ -1018,7 +1093,7 @@ def typescript_program(test: Any, root: str) -> dict:
+                       "--skipLibCheck", "--outDir", "out", "probe.ts"],
+              "phase": "build", "memory_mb": 2048},
+             {"argv": ["node", "out/probe.js"], "phase": "run",
+-             "memory_mb": 1024},
++             "memory_mb": _NODE_RUN_MEMORY_MB},
+         ],
+     }
+ 
+@@ -1031,6 +1106,9 @@ import java.lang.reflect.*
+ object __PqrProbe {
+     val current = ArrayList<Array<String>>()
+     val calls = ArrayList<ArrayList<Array<String>>>()
++    val duplicates = ArrayList<String>()
++    val seenNames = LinkedHashSet<String>()
++    val callDuplicates = ArrayList<ArrayList<String>>()
+     var started = false
+     var reached = false
+     var error = ""
+@@ -1063,16 +1141,26 @@ object __PqrProbe {
+ 
+     fun observe(name: String, value: Any?) {
+         reached = true
+-        val pair = arrayOf(name, sha256(render(value)))
+-        for (item in current) {
+-            if (item[0] == pair[0] && item[1] == pair[1]) return
++        if (!seenNames.add(name)) {
++            if (name !in duplicates) duplicates.add(name)
++            return
++        }
++        val digest = try {
++            sha256(render(value))
++        } catch (exc: Exception) {
++            "unhashable"
+         }
+-        current.add(pair)
++        current.add(arrayOf(name, digest))
+     }
+ 
+     fun reset() {
+-        if (started) calls.add(ArrayList(current))
++        if (started) {
++            calls.add(ArrayList(current))
++            callDuplicates.add(ArrayList(duplicates))
++        }
+         current.clear()
++        duplicates.clear()
++        seenNames.clear()
+         started = true
+     }
+ 
+@@ -1091,10 +1179,14 @@ object __PqrProbe {
+     }
+ 
+     fun write() {
+-        if (started) { calls.add(ArrayList(current)); started = false }
++        if (started) {
++            calls.add(ArrayList(current))
++            callDuplicates.add(ArrayList(duplicates))
++            started = false
++        }
+         var outcome = "ok"
+         var detail = ""
+-        if (!reached && error.isNotEmpty()) { outcome = "error"; detail = error }
++        if (error.isNotEmpty()) { outcome = "error"; detail = error }
+         else if (!reached) { outcome = "not-reached" }
+         val propertyId = __PQR_PROPERTY_ID__
+         val json = StringBuilder()
+@@ -1111,11 +1203,30 @@ object __PqrProbe {
+                 if (i > 0) json.append(',')
+                 json.append("{\"inputs\":{\"call\":").append(i).append("},\"observations\":{")
+                 val call = calls[i]
++                val dup = if (i < callDuplicates.size) callDuplicates[i] else ArrayList<String>()
++                var firstObs = true
+                 for (j in call.indices) {
+-                    if (j > 0) json.append(',')
++                    if (call[j][0] in dup) continue
++                    if (call[j][1] == "unhashable") continue
++                    if (!firstObs) json.append(',')
++                    firstObs = false
+                     json.append("\"").append(escape(call[j][0]))
+                         .append("\":\"").append(escape(call[j][1])).append("\"")
+                 }
++                json.append("},\"observation_errors\":{")
++                var firstErr = true
++                for (name in dup) {
++                    if (!firstErr) json.append(',')
++                    firstErr = false
++                    json.append("\"").append(escape(name)).append("\":\"duplicate-observation\"")
++                }
++                for (j in call.indices) {
++                    if (call[j][0] in dup) continue
++                    if (call[j][1] != "unhashable") continue
++                    if (!firstErr) json.append(',')
++                    firstErr = false
++                    json.append("\"").append(escape(call[j][0])).append("\":\"unhashable\"")
++                }
+                 json.append("}}")
+             }
+             json.append("]}")
+@@ -1147,6 +1258,14 @@ object __PqrProbe {
+     }
+ }
+ 
++fun rethrowFatal(cause: Throwable) {
++    when (cause) {
++        is VirtualMachineError -> throw cause
++        is ThreadDeath -> throw cause
++        is LinkageError -> throw cause
++    }
++}
++
+ fun main() {
+     try {
+         val target = Class.forName(TARGET_CLASS)
+@@ -1183,10 +1302,12 @@ fun main() {
+             } catch (exc: Throwable) {
+                 val cause = if (exc is java.lang.reflect.InvocationTargetException
+                         && exc.cause != null) exc.cause!! else exc
++                rethrowFatal(cause)
+                 __PqrProbe.error = cause.javaClass.simpleName + ": " + cause.message
+             }
+         }
+     } catch (exc: Throwable) {
++        rethrowFatal(exc)
+         __PqrProbe.error = exc.javaClass.simpleName + ": " + exc.message
+     }
+     __PqrProbe.write()
+@@ -1549,10 +1670,14 @@ static int __pqr_call_count = 0;
+ static int __pqr_call_len[__PQR_MAX_CALLS];
+ static char __pqr_call_digest[__PQR_MAX_CALLS][__PQR_MAX_PAIRS][65];
+ static char __pqr_call_name[__PQR_MAX_CALLS][__PQR_MAX_PAIRS][__PQR_NAME_LEN];
++static int __pqr_call_dup_len[__PQR_MAX_CALLS];
++static char __pqr_call_dup_name[__PQR_MAX_CALLS][__PQR_MAX_PAIRS][__PQR_NAME_LEN];
+ 
+ static int __pqr_current_len = 0;
+ static char __pqr_current_digest[__PQR_MAX_PAIRS][65];
+ static char __pqr_current_name[__PQR_MAX_PAIRS][__PQR_NAME_LEN];
++static int __pqr_current_dup_len = 0;
++static char __pqr_current_dup_name[__PQR_MAX_PAIRS][__PQR_NAME_LEN];
+ 
+ static void __pqr_sha_block(const unsigned char *p, unsigned int *h) {
+     static const unsigned int k[64] = {
+@@ -1632,8 +1757,21 @@ static void __pqr_observe(const char *name, const void *value, unsigned long lon
+         free(buf);
+     }
+     for (int i = 0; i < __pqr_current_len; i++) {
+-        if (strncmp(__pqr_current_name[i], name, __PQR_NAME_LEN - 1) == 0
+-                && strcmp(__pqr_current_digest[i], digest) == 0) return;
++        if (strncmp(__pqr_current_name[i], name, __PQR_NAME_LEN - 1) == 0) {
++            int known = 0;
++            for (int k = 0; k < __pqr_current_dup_len; k++) {
++                if (strncmp(__pqr_current_dup_name[k], name, __PQR_NAME_LEN - 1) == 0) {
++                    known = 1;
++                    break;
++                }
++            }
++            if (!known && __pqr_current_dup_len < __PQR_MAX_PAIRS) {
++                snprintf(__pqr_current_dup_name[__pqr_current_dup_len], __PQR_NAME_LEN,
++                         "%s", name);
++                __pqr_current_dup_len++;
++            }
++            return;
++        }
+     }
+     if (__pqr_current_len < __PQR_MAX_PAIRS) {
+         snprintf(__pqr_current_name[__pqr_current_len], __PQR_NAME_LEN, "%s", name);
+@@ -1642,6 +1780,13 @@ static void __pqr_observe(const char *name, const void *value, unsigned long lon
+     }
+ }
+ 
++static int __pqr_call_duplicate(int call, const char *name) {
++    for (int d = 0; d < __pqr_call_dup_len[call]; d++) {
++        if (strncmp(__pqr_call_dup_name[call][d], name, __PQR_NAME_LEN - 1) == 0) return 1;
++    }
++    return 0;
++}
++
+ static void __pqr_mark_inconclusive(const char *name, const char *reason) {
+     __pqr_reached = 1;
+     if (!__pqr_inconclusive[0]) {
+@@ -1690,11 +1835,27 @@ static void __pqr_finish(void) {
+         for (int i = 0; i < __pqr_call_count; i++) {
+             if (i) fputc(',', file);
+             fprintf(file, "{\\"inputs\\":{\\"call\\":%d},\\"observations\\":{", i);
++            int obs = 0;
+             for (int j = 0; j < __pqr_call_len[i]; j++) {
+-                if (j) fputc(',', file);
++                if (__pqr_call_duplicate(i, __pqr_call_name[i][j])) continue;
++                if (strcmp(__pqr_call_digest[i][j], "unhashable") == 0) continue;
++                if (obs++) fputc(',', file);
+                 fprintf(file, "\\"%s\\":\\"%s\\"",
+                         __pqr_call_name[i][j], __pqr_call_digest[i][j]);
+             }
++            fputs("},\\"observation_errors\\":{", file);
++            int err = 0;
++            for (int d = 0; d < __pqr_call_dup_len[i]; d++) {
++                if (err++) fputc(',', file);
++                fprintf(file, "\\"%s\\":\\"duplicate-observation\\"",
++                        __pqr_call_dup_name[i][d]);
++            }
++            for (int j = 0; j < __pqr_call_len[i]; j++) {
++                if (__pqr_call_duplicate(i, __pqr_call_name[i][j])) continue;
++                if (strcmp(__pqr_call_digest[i][j], "unhashable") != 0) continue;
++                if (err++) fputc(',', file);
++                fprintf(file, "\\"%s\\":\\"unhashable\\"", __pqr_call_name[i][j]);
++            }
+             fputs("}}", file);
+         }
+         fputs("]}\\n", file);
+@@ -1727,15 +1888,22 @@ int main(void) {
+     fcntl(3, F_SETFD, FD_CLOEXEC);
+     for (int i = 0; i < CALL_COUNT; i++) {
+         __pqr_current_len = 0;
++        __pqr_current_dup_len = 0;
+         CALL_LINE;
+         if (__pqr_call_count < __PQR_MAX_CALLS) {
+             int n = __pqr_current_len;
++            int dn = __pqr_current_dup_len;
+             __pqr_call_len[__pqr_call_count] = n;
++            __pqr_call_dup_len[__pqr_call_count] = dn;
+             for (int j = 0; j < n; j++) {
+                 memcpy(__pqr_call_digest[__pqr_call_count][j], __pqr_current_digest[j], 65);
+                 memcpy(__pqr_call_name[__pqr_call_count][j], __pqr_current_name[j],
+                        __PQR_NAME_LEN);
+             }
++            for (int j = 0; j < dn; j++) {
++                memcpy(__pqr_call_dup_name[__pqr_call_count][j], __pqr_current_dup_name[j],
++                       __PQR_NAME_LEN);
++            }
+             __pqr_call_count++;
+         }
+     }
+diff --git a/tests/test_languages.py b/tests/test_languages.py
+index f99376c..5a71924 100644
+--- a/tests/test_languages.py
++++ b/tests/test_languages.py
+@@ -170,6 +170,29 @@ def _run_direct(program, workdir):
+     return payload
+ 
+ 
++def _run_direct_failure(program, workdir):
++    """Test-only: build, then run the untrusted command without a relay."""
++    workdir.mkdir(parents=True, exist_ok=True)
++    for rel, text in program["files"].items():
++        target = workdir / rel
++        target.parent.mkdir(parents=True, exist_ok=True)
++        target.write_text(text, encoding="utf-8")
++    env = _direct_env(workdir)
++    env.update({"PQR_LIMIT_CPU": "30", "PQR_LIMIT_MEM": "4096",
++                "PQR_LIMIT_FILE": "256", "PQR_LIMIT_NPROC": "512"})
++    failure = None
++    for step in program["commands"]:
++        done = subprocess.run(step["argv"], cwd=workdir, env=env,
++                              capture_output=True, text=True, timeout=90)
++        if step.get("phase") == "run":
++            failure = done
++            break
++        assert done.returncode == 0, done.stderr
++    assert failure is not None
++    assert failure.returncode != 0
++    return failure
++
++
+ def test_python_preamble_payload_survives_target_stdout(tmp_path):
+     workdir = tmp_path / "work"
+     workdir.mkdir()
+@@ -266,6 +289,278 @@ def test_different_values_between_calls_are_not_reproduced(tmp_path):
+     assert record["outcome"] == "unsupported"
+ 
+ 
++def _nonce_payload(first: str, second: str) -> dict:
++    return {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": {"id": "nonce-uniqueness", "variable": "iv"},
++        "target": {"function": "seal"},
++        "calls": [
++            {"inputs": {"call": 0}, "observations": {"iv": first}},
++            {"inputs": {"call": 1}, "observations": {"iv": second}},
++        ],
++    }
++
++
++def test_unhashable_observations_in_both_calls_are_inconclusive():
++    payload = _nonce_payload(evidence.UNHASHABLE, evidence.UNHASHABLE)
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert evidence.UNHASHABLE in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++@pytest.mark.parametrize("unhashable_index", [0, 1])
++def test_unhashable_observation_in_one_of_two_calls_is_inconclusive(unhashable_index):
++    values = [_digest(b"iv-0"), _digest(b"iv-1")]
++    values[unhashable_index] = evidence.UNHASHABLE
++    payload = _nonce_payload(*values)
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert f"вызове {unhashable_index}" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_unhashable_observations_never_hold_or_violate_other_properties():
++    round_trip = {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": {"id": "round-trip"},
++        "target": {"function": "encrypt"},
++        "calls": [
++            {"inputs": {"call": 0},
++             "observations": {"input": evidence.UNHASHABLE, "output": evidence.UNHASHABLE}},
++        ],
++    }
++    domain_separation = {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": {"id": "domain-separation"},
++        "target": {"operation": "derive"},
++        "calls": [
++            {"inputs": {"context": "a"}, "observations": {"output": evidence.UNHASHABLE}},
++            {"inputs": {"context": "b"}, "observations": {"output": evidence.UNHASHABLE}},
++        ],
++    }
++    for payload in (round_trip, domain_separation):
++        assessed = evidence.assess(payload)
++        assert assessed["verdict"] == "insufficient"
++        assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_identical_sha256_digests_are_still_a_violation():
++    same = _digest(b"fixed-iv")
++    payload = _nonce_payload(same, same)
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "violation"
++    assert _probe_outcome(payload) == "reproduced"
++    distinct = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    assert evidence.assess(distinct)["verdict"] == "holds"
++    assert _probe_outcome(distinct) == "not-reproduced"
++
++
++def _property_payload(property_id: str, calls: list[dict], variable: str | None = None) -> dict:
++    prop = {"id": property_id}
++    if variable is not None:
++        prop["variable"] = variable
++    return {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": prop,
++        "target": {"function": "seal"},
++        "calls": calls,
++    }
++
++
++def _typed_error_call(call: dict, field: str) -> dict:
++    observations = {k: v for k, v in call["observations"].items() if k != field}
++    return {"inputs": call["inputs"], "observations": observations,
++            "observation_errors": {field: evidence.UNHASHABLE}}
++
++
++_MANDATORY_ERROR_CASES = [
++    ("nonce-uniqueness", "iv", "iv", [
++        {"inputs": {"call": 0}, "observations": {"iv": _digest(b"iv-0")}},
++        {"inputs": {"call": 1}, "observations": {"iv": _digest(b"iv-1")}},
++    ]),
++    ("domain-separation", None, "output", [
++        {"inputs": {"context": "a"}, "observations": {"output": _digest(b"a")}},
++        {"inputs": {"context": "b"}, "observations": {"output": _digest(b"b")}},
++    ]),
++    ("transcript-consistency", None, "output", [
++        {"inputs": {"transcript": "a"}, "observations": {"output": _digest(b"a")}},
++        {"inputs": {"transcript": "b"}, "observations": {"output": _digest(b"b")}},
++    ]),
++    ("round-trip", None, "input", [
++        {"inputs": {"call": 0},
++         "observations": {"input": _digest(b"m"), "output": _digest(b"m")}},
++    ]),
++    ("round-trip", None, "output", [
++        {"inputs": {"call": 0},
++         "observations": {"input": _digest(b"m"), "output": _digest(b"m")}},
++    ]),
++    ("serialization-roundtrip", None, "input", [
++        {"inputs": {"call": 0},
++         "observations": {"input": _digest(b"s"), "output": _digest(b"s")}},
++    ]),
++    ("serialization-roundtrip", None, "output", [
++        {"inputs": {"call": 0},
++         "observations": {"input": _digest(b"s"), "output": _digest(b"s")}},
++    ]),
++    ("signature-verification", None, "expected", [
++        {"inputs": {"call": 0},
++         "observations": {"expected": "accept", "accepted": "true"}},
++    ]),
++    ("signature-verification", None, "accepted", [
++        {"inputs": {"call": 0},
++         "observations": {"expected": "reject", "accepted": "false"}},
++    ]),
++]
++
++
++@pytest.mark.parametrize(
++    "property_id,variable,field,calls", _MANDATORY_ERROR_CASES,
++    ids=[f"{case[0]}-{case[2]}" for case in _MANDATORY_ERROR_CASES])
++def test_observation_error_in_mandatory_field_is_inconclusive(property_id, variable, field,
++                                                               calls):
++    for index in range(len(calls)):
++        errored = list(calls)
++        errored[index] = _typed_error_call(calls[index], field)
++        payload = _property_payload(property_id, errored, variable)
++        assessed = evidence.assess(payload)
++        assert assessed["verdict"] == "insufficient", assessed
++        assert field in assessed["detail"]
++        assert _probe_outcome(payload) == "inconclusive"
++    all_errored = [_typed_error_call(call, field) for call in calls]
++    payload = _property_payload(property_id, all_errored, variable)
++    assert evidence.assess(payload)["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_observation_error_in_one_of_two_calls_with_other_real_digest_is_inconclusive():
++    payload = _property_payload("nonce-uniqueness", [
++        _typed_error_call({"inputs": {"call": 0}, "observations": {"iv": _digest(b"iv-0")}}, "iv"),
++        {"inputs": {"call": 1}, "observations": {"iv": _digest(b"iv-1")}},
++    ], "iv")
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "вызове 0" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_observation_error_beats_identical_real_digests():
++    payload = _nonce_payload(_digest(b"fixed-iv"), _digest(b"fixed-iv"))
++    payload["calls"][1] = _typed_error_call(payload["calls"][1], "iv")
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_reserved_unhashable_value_is_rejected_by_contract():
++    payload = _nonce_payload(evidence.UNHASHABLE, _digest(b"iv-1"))
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "зарезервирован" in assessed["detail"]
++    assert "observation_errors" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++@pytest.mark.parametrize("bad_errors", [
++    {"iv": "reproduced"},
++    {"iv": "ok"},
++    {"iv": "UNHASHABLE"},
++    {"iv": ""},
++    {"iv": 1},
++    {"iv": True},
++    {"iv": None},
++    {"iv": {"status": "unhashable"}},
++    {"iv": ["unhashable"]},
++    {"bad name": "unhashable"},
++    {"../iv": "unhashable"},
++])
++def test_forged_or_malformed_error_status_is_rejected(bad_errors):
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = bad_errors
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++@pytest.mark.parametrize("raw_errors", [None, [], "unhashable", 1])
++def test_non_mapping_observation_errors_is_rejected(raw_errors):
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = raw_errors
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_same_name_with_value_and_error_is_rejected():
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = {"iv": evidence.UNHASHABLE}
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "одновременно" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_real_sha256_digests_remain_valid_with_typed_errors_supported():
++    same = _digest(b"fixed-iv")
++    distinct = _digest(b"iv-1")
++    assert len(same) == 64 and same != evidence.UNHASHABLE
++    violated = _nonce_payload(same, same)
++    assert evidence.assess(violated)["verdict"] == "violation"
++    assert _probe_outcome(violated) == "reproduced"
++    held = _nonce_payload(_digest(b"iv-0"), distinct)
++    assert evidence.assess(held)["verdict"] == "holds"
++    assert _probe_outcome(held) == "not-reproduced"
++
++
++def test_observation_error_on_unknown_name_is_rejected():
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = {"secret": evidence.UNHASHABLE}
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "неизвестного имени" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_observation_error_on_known_but_non_mandatory_name_is_rejected():
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = {"output": evidence.UNHASHABLE}
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "необязательного" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_observation_error_on_mandatory_output_is_inconclusive():
++    payload = {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": {"id": "domain-separation"},
++        "target": {"operation": "derive"},
++        "calls": [
++            {"inputs": {"context": "a"}, "observations": {},
++             "observation_errors": {"output": evidence.UNHASHABLE}},
++            {"inputs": {"context": "b"}, "observations": {"output": _digest(b"b")}},
++        ],
++    }
++    assert evidence.assess(payload)["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_duplicate_observation_error_is_inconclusive():
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0] = _typed_error_call(payload["calls"][0], "iv")
++    payload["calls"][0]["observation_errors"] = {
++        "iv": evidence.DUPLICATE_OBSERVATION}
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert evidence.DUPLICATE_OBSERVATION in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
+ def test_missing_toolchain_is_unsupported(monkeypatch, tmp_path):
+     monkeypatch.setattr(languages.shutil, "which", lambda name: None)
+     (tmp_path / "demo.go").write_text("package main\nfunc f() {}\n", encoding="utf-8")
+@@ -307,6 +602,9 @@ def test_sandbox_program_env_and_node_memory_budget(monkeypatch, tmp_path):
+              "javac": str(jdk / "bin" / "javac"),
+              "java": str(jdk / "bin" / "java")}
+     monkeypatch.setattr(harness.shutil, "which", lambda name: table.get(name))
++    roots = harness._program_roots() + [tmp_path.resolve()]
++    monkeypatch.setattr(harness, "_program_roots", lambda: roots)
++    monkeypatch.setattr(harness, "_PROGRAM_DENIED", ())
+     env = harness._program_env(tmp_path)
+     assert env["GOROOT"] == str(goroot)
+     assert env["JAVA_HOME"] == str(jdk)
+@@ -324,7 +622,38 @@ def test_sandbox_program_env_and_node_memory_budget(monkeypatch, tmp_path):
+     monkeypatch.setattr(languages, "_compiler_works", lambda binary, path: True)
+     assert languages.toolchain_available("javascript")
+     program = languages.javascript_program(test, str(tmp_path))
+-    assert program["commands"][0]["memory_mb"] == 1024
++    assert program["commands"][0]["memory_mb"] == 2048
++
++
++def test_node_based_programs_have_two_gb_run_budget(monkeypatch, tmp_path):
++    monkeypatch.setattr(languages.shutil, "which",
++                        lambda name: f"/usr/bin/{name}"
++                        if name in ("node", "tsc") else None)
++    monkeypatch.setattr(languages, "_compiler_works", lambda binary, path: True)
++    js_source = ("function encrypt(plain) {\n"
++                 '  const iv = "1234567890123456";\n'
++                 "  return iv + plain;\n"
++                 "}\n")
++    (tmp_path / "demo.js").write_text(js_source, encoding="utf-8")
++    ts_source = ("function encrypt(plain: string): string {\n"
++                 '  const iv: string = "1234567890123456";\n'
++                 "  return iv + plain;\n"
++                 "}\n")
++    (tmp_path / "demo.ts").write_text(ts_source, encoding="utf-8")
++    js = languages.javascript_program(
++        _test("demo.js", 3, "encrypt", ["iv"], {"plain": "x"}, "javascript"),
++        str(tmp_path))
++    ts = languages.typescript_program(
++        _test("demo.ts", 3, "encrypt", ["iv"], {"plain": "x"}, "typescript"),
++        str(tmp_path))
++    js_run = [cmd["memory_mb"] for cmd in js["commands"] if cmd["phase"] == "run"]
++    ts_run = [cmd["memory_mb"] for cmd in ts["commands"] if cmd["phase"] == "run"]
++    assert js_run == [2048], js["commands"]
++    assert ts_run == [2048], ts["commands"]
++    assert [cmd["argv"] for cmd in js["commands"]
++            if cmd["phase"] == "run"] == [["node", "probe.js"]], js["commands"]
++    assert [cmd["argv"] for cmd in ts["commands"]
++            if cmd["phase"] == "run"] == [["node", "out/probe.js"]], ts["commands"]
+ 
+ 
+ def test_csharp_falls_back_to_mono_csc_when_csc_is_missing(monkeypatch, tmp_path):
+@@ -488,6 +817,7 @@ def test_java_and_csharp_probe_keep_independent_call_lists(monkeypatch, tmp_path
+     java_program = languages._JAVA_PROBE
+     assert "calls.add(new ArrayList<>(current))" in java_program
+     assert "current.clear();" in java_program
++    assert "putIfAbsent" not in java_program
+     csharp_program = languages._CSHARP_PROBE
+     assert "calls.Add(new List<string[]>(current))" in csharp_program
+     assert "current.Clear();" in csharp_program
+@@ -560,6 +890,344 @@ def test_changing_value_between_calls_is_detected(tmp_path, language):
+     assert first != second
+ 
+ 
++_DUPLICATE_SOURCES = {
++    "java": DYNAMIC_SOURCES["java"],
++    "c": DYNAMIC_SOURCES["c"],
++    "c++": DYNAMIC_SOURCES["c++"],
++    "kotlin": (
++        "demo.kt", "fun encrypt(plain: ByteArray): ByteArray {\n"
++        "    val iv = byteArrayOf(1,2,3,4,5,6,7,8)\n"
++        "    return iv\n"
++        "}\n", 3, "encrypt", {"plain": "x"}, languages.kotlin_program),
++}
++
++
++@pytest.mark.parametrize("language", sorted(_DUPLICATE_SOURCES))
++def test_duplicate_observation_name_is_reported_as_error(tmp_path, language):
++    _require_toolchain(language)
++    filename, source, line, function, args, builder = _DUPLICATE_SOURCES[language]
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv", "iv"], args, language)
++    program = builder(test, str(tmp_path))
++    result = _run_direct(program, tmp_path / "work")
++    assert result.get("protocol") == evidence.PROTOCOL
++    assert _observations(result, 0) == {}
++    assert result["calls"][0]["observation_errors"] == {
++        "iv": evidence.DUPLICATE_OBSERVATION}
++    assert _probe_outcome(result) == "inconclusive"
++    assert evidence.assess(result)["verdict"] == "insufficient"
++
++
++_DUPLICATE_BEFORE_RENDER_SOURCES = {
++    "java": {
++        "duplicate-precedes-render": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  static final class Flaky {\n"
++            "    int renders = 0;\n"
++            "    public String toString() {\n"
++            "      renders++;\n"
++            "      return \"value-\" + renders;\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Flaky iv = new Flaky();\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 11, "encrypt"),
++        "render-throws-on-repeat": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  static final class Flaky {\n"
++            "    int renders = 0;\n"
++            "    public String toString() {\n"
++            "      renders++;\n"
++            "      if (renders > 1) throw new IllegalStateException(\"render exploded\");\n"
++            "      return \"value\";\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Flaky iv = new Flaky();\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 12, "encrypt"),
++        "first-digest-fails": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    java.security.Security.removeProvider(\"SUN\");\n"
++            "    String iv = \"value\";\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 5, "encrypt"),
++        "first-render-throws-then-repeat": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  static final class Once {\n"
++            "    public String toString() {\n"
++            "      throw new IllegalStateException(\"render exploded\");\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Once iv = new Once();\n"
++            "    for (int i = 0; i < 2; i++) {\n"
++            "      try {\n"
++            "        return plain;\n"
++            "      } catch (RuntimeException ignored) {\n"
++            "        continue;\n"
++            "      }\n"
++            "    }\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 11, "encrypt"),
++    },
++    "kotlin": {
++        "duplicate-precedes-render": (
++            "demo.kt",
++            "class Flaky {\n"
++            "    private var renders = 0\n"
++            "    override fun toString(): String {\n"
++            "        renders++\n"
++            "        return \"value-\" + renders\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Flaky()\n"
++            "    return plain\n"
++            "}\n", 10, "encrypt"),
++        "render-throws-on-repeat": (
++            "demo.kt",
++            "class Flaky {\n"
++            "    private var renders = 0\n"
++            "    override fun toString(): String {\n"
++            "        renders++\n"
++            "        if (renders > 1) throw IllegalStateException(\"render exploded\")\n"
++            "        return \"value\"\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Flaky()\n"
++            "    return plain\n"
++            "}\n", 11, "encrypt"),
++        "first-digest-fails": (
++            "demo.kt",
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    java.security.Security.removeProvider(\"SUN\")\n"
++            "    val iv = byteArrayOf(1,2,3,4,5,6,7,8)\n"
++            "    return plain\n"
++            "}\n", 4, "encrypt"),
++        "first-render-throws-then-repeat": (
++            "demo.kt",
++            "class Once {\n"
++            "    override fun toString(): String {\n"
++            "        throw IllegalStateException(\"render exploded\")\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Once()\n"
++            "    for (i in 0 until 2) {\n"
++            "        try {\n"
++            "            return plain\n"
++            "        } catch (exc: RuntimeException) {\n"
++            "            continue\n"
++            "        }\n"
++            "    }\n"
++            "    return plain\n"
++            "}\n", 10, "encrypt"),
++    },
++}
++
++
++@pytest.mark.parametrize("language", sorted(_DUPLICATE_BEFORE_RENDER_SOURCES))
++@pytest.mark.parametrize(
++    "scenario", sorted(_DUPLICATE_BEFORE_RENDER_SOURCES["java"]))
++@pytest.mark.parametrize("repeats", [2, 3])
++def test_duplicate_name_is_registered_before_render_and_hash(
++        tmp_path, language, scenario, repeats):
++    _require_toolchain(language)
++    filename, source, line, function = (
++        _DUPLICATE_BEFORE_RENDER_SOURCES[language][scenario])
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"] * repeats,
++                 {"plain": "x"}, language)
++    program = {
++        "java": languages.java_program,
++        "kotlin": languages.kotlin_program,
++    }[language](test, str(tmp_path))
++    result = _run_direct(program, tmp_path / "work")
++    assert result.get("protocol") == evidence.PROTOCOL
++    for call in result["calls"]:
++        assert call["observations"] == {}
++        assert call["observation_errors"] == {
++            "iv": evidence.DUPLICATE_OBSERVATION}
++    assert _probe_outcome(result) == "inconclusive"
++    assert evidence.assess(result)["verdict"] == "insufficient"
++
++
++@pytest.mark.parametrize("language", sorted(_DUPLICATE_BEFORE_RENDER_SOURCES))
++def test_render_exception_is_reported_as_unhashable(tmp_path, language):
++    _require_toolchain(language)
++    filename, source, line, function = (
++        _DUPLICATE_BEFORE_RENDER_SOURCES[language]["first-render-throws-then-repeat"])
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"],
++                 {"plain": "x"}, language)
++    program = {
++        "java": languages.java_program,
++        "kotlin": languages.kotlin_program,
++    }[language](test, str(tmp_path))
++    result = _run_direct(program, tmp_path / "work")
++    assert result.get("protocol") == evidence.PROTOCOL
++    for call in result["calls"]:
++        assert call["observations"] == {}
++        assert call["observation_errors"] == {"iv": evidence.UNHASHABLE}
++    assert _probe_outcome(result) == "inconclusive"
++    assert evidence.assess(result)["verdict"] == "insufficient"
++
++
++_JVM_FATAL_ERRORS = (
++    "OutOfMemoryError",
++    "StackOverflowError",
++    "ThreadDeath",
++    "LinkageError",
++)
++
++
++@pytest.mark.parametrize("language", ["java", "kotlin"])
++@pytest.mark.parametrize("error_class", _JVM_FATAL_ERRORS)
++def test_critical_jvm_error_is_not_reported_as_observation_error(
++        tmp_path, language, error_class):
++    _require_toolchain(language)
++    construct = (f"java.lang.{error_class}()" if error_class == "ThreadDeath"
++                 else f"java.lang.{error_class}(\"critical render failure\")")
++    if language == "java":
++        filename, line, function = "Demo.java", 9, "encrypt"
++        source = (
++            "public class Demo {\n"
++            "  static final class Fatal {\n"
++            "    public String toString() {\n"
++            f"      throw new {construct};\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Fatal iv = new Fatal();\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n")
++        builder = languages.java_program
++    else:
++        filename, line, function = "demo.kt", 8, "encrypt"
++        source = (
++            "class Fatal {\n"
++            "    override fun toString(): String {\n"
++            f"        throw {construct}\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Fatal()\n"
++            "    return plain\n"
++            "}\n")
++        builder = languages.kotlin_program
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"],
++                 {"plain": "x"}, language)
++    program = builder(test, str(tmp_path))
++    failure = _run_direct_failure(program, tmp_path / "work")
++    assert harness.PAYLOAD_PREFIX not in failure.stdout
++    assert error_class in failure.stderr
++
++
++@pytest.mark.parametrize("language", ["java", "kotlin"])
++@pytest.mark.parametrize("error_class", _JVM_FATAL_ERRORS)
++def test_critical_jvm_error_after_observation_has_no_payload(
++        tmp_path, language, error_class):
++    _require_toolchain(language)
++    construct = (f"java.lang.{error_class}()" if error_class == "ThreadDeath"
++                 else f"java.lang.{error_class}(\"fatal after observation\")")
++    if language == "java":
++        filename, line, function = "Demo.java", 7, "encrypt"
++        source = (
++            "public class Demo {\n"
++            "  static int calls = 0;\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    calls++;\n"
++            f"    if (calls == 2) throw new {construct};\n"
++            "    byte[] iv = new byte[]{1, 2, 3, 4, 5, 6, 7, 8};\n"
++            "    return iv;\n"
++            "  }\n"
++            "}\n")
++        builder = languages.java_program
++    else:
++        filename, line, function = "demo.kt", 6, "encrypt"
++        source = (
++            "var calls = 0\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    calls++\n"
++            f"    if (calls == 2) throw {construct}\n"
++            "    val iv = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)\n"
++            "    return iv\n"
++            "}\n")
++        builder = languages.kotlin_program
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"],
++                 {"plain": "x"}, language)
++    program = builder(test, str(tmp_path))
++    failure = _run_direct_failure(program, tmp_path / "work")
++    assert harness.PAYLOAD_PREFIX not in failure.stdout
++    assert error_class in failure.stderr
++
++
++@pytest.mark.parametrize("language", ["java", "kotlin"])
++def test_caught_jvm_error_after_observation_withdraws_observations(
++        tmp_path, language):
++    _require_toolchain(language)
++    if language == "java":
++        filename, line, function = "Demo.java", 7, "encrypt"
++        source = (
++            "public class Demo {\n"
++            "  static int calls = 0;\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    calls++;\n"
++            "    if (calls == 2) throw new IllegalArgumentException(\"second\");\n"
++            "    byte[] iv = new byte[]{1, 2, 3, 4, 5, 6, 7, 8};\n"
++            "    return iv;\n"
++            "  }\n"
++            "}\n")
++        builder = languages.java_program
++    else:
++        filename, line, function = "demo.kt", 6, "encrypt"
++        source = (
++            "var calls = 0\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    calls++\n"
++            "    if (calls == 2) throw IllegalArgumentException(\"second\")\n"
++            "    val iv = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)\n"
++            "    return iv\n"
++            "}\n")
++        builder = languages.kotlin_program
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"],
++                 {"plain": "x"}, language)
++    program = builder(test, str(tmp_path))
++    result = _run_direct(program, tmp_path / "work")
++    assert result["outcome"] == "error"
++    assert "IllegalArgumentException" in result["error"]
++    assert result.get("protocol") is None
++    assert evidence.assess(result)["verdict"] == "insufficient"
++
++
+ @pytest.mark.parametrize("language", sorted(DYNAMIC_SOURCES))
+ def test_changing_value_is_not_reproduced_inside_real_sandbox(tmp_path, language):
+     _require_sandbox()
+@@ -581,6 +1249,7 @@ def test_changing_value_is_not_reproduced_inside_real_sandbox(tmp_path, language
+     assert record["outcome"] == "inconclusive"
+     assert record["status"] == "needs-manual-review"
+     assert record["advisory"] is True
++    assert record["observations_verdict"] == "not-reproduced"
+     assert evidence.assess(record["probe_result"])["verdict"] == "holds"
+ 
+ 
+@@ -1404,3 +2073,15 @@ def test_typescript_and_kotlin_probe_runs_isolated_with_provenance(
+     record = integration.evaluate(test, run)
+     assert record["outcome"] == "error"
+     assert record["status"] != "confirmed"
++
++
++def test_language_toolchain_lookup_ignores_unbound_binary(tmp_path, monkeypatch):
++    home_bin = tmp_path / "home" / ".cargo" / "bin"
++    home_bin.mkdir(parents=True)
++    binary = home_bin / "rustc"
++    binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
++    binary.chmod(0o755)
++    monkeypatch.setenv("PATH", f"{home_bin}:/usr/bin")
++    assert languages._which("pqr-unbound-tool") is None
++    found = languages._which("rustc")
++    assert found is None or str(home_bin) not in found
+diff --git a/tests/test_xmodule_integration.py b/tests/test_xmodule_integration.py
+index 0f5d4dd..f1240c3 100644
+--- a/tests/test_xmodule_integration.py
++++ b/tests/test_xmodule_integration.py
+@@ -51,14 +51,15 @@ FRESH_IV = (
+ )
+ 
+ 
+-def _run(tmp_path, source: str, material: str = "nonce", limits=None) -> list[dict]:
++def _run(tmp_path, source: str, material: str = "nonce", limits=None, *,
++         with_asset: bool = False):
+     (tmp_path / "cipher.py").write_text(source, encoding="utf-8")
+     graph = build(tmp_path)
+     sink_line = 5
+     asset = _asset("cipher.py", sink_line,
+                    _path("cipher.py", "seal", sink_line, "iv", material))
+     integration.run(graph, str(tmp_path), [asset], limits=limits)
+-    return asset.validation
++    return (asset.validation, asset) if with_asset else asset.validation
+ 
+ 
+ requires_sandbox = pytest.mark.skipif(
+@@ -68,8 +69,10 @@ requires_sandbox = pytest.mark.skipif(
+ 
+ 
+ @requires_sandbox
+-def test_a_static_iv_is_reproduced_by_running_the_function(tmp_path):
+-    records = _run(tmp_path, FIXED_IV)
++def test_a_static_iv_produces_an_advisory_reproduced_observation(tmp_path):
++    from pqreadiness.finding import finding
++
++    records, asset = _run(tmp_path, FIXED_IV, with_asset=True)
+     assert len(records) == 1
+     record = records[0]
+     assert record["kind"] == "nonce-constant"
+@@ -77,17 +80,27 @@ def test_a_static_iv_is_reproduced_by_running_the_function(tmp_path):
+     assert record["status"] == "needs-manual-review"
+     assert record["observations_verdict"] == "reproduced"
+     assert record["advisory"] is True
++    assert record["observations_trusted"] is False
++    assert record["observations_integrity"] == "untrusted-worker"
+     assert record["limits"]["timeout"] == harness.DEFAULT_TIMEOUT
++    assert finding(asset)["verification_status"] == verify.MANUAL
++    assert finding(asset)["verification_status"] != verify.CONFIRMED
+ 
+ 
+ @requires_sandbox
+-def test_a_fresh_iv_is_refuted_and_the_value_never_reaches_the_record(tmp_path):
+-    records = _run(tmp_path, FRESH_IV)
++def test_a_fresh_iv_is_advisory_not_reproduced_and_never_leaks_into_the_record(tmp_path):
++    from pqreadiness.finding import finding
++
++    records, asset = _run(tmp_path, FRESH_IV, with_asset=True)
+     record = records[0]
+     assert record["outcome"] == "inconclusive"
+     assert record["status"] == "needs-manual-review"
+     assert record["observations_verdict"] == "not-reproduced"
+     assert record["advisory"] is True
++    assert record["observations_trusted"] is False
++    assert record["observations_integrity"] == "untrusted-worker"
++    assert finding(asset)["verification_status"] == verify.MANUAL
++    assert finding(asset)["verification_status"] != verify.CONFIRMED
+     payload = str(record)
+     assert "\\x00" not in payload and "IV = " not in payload
+ 
+@@ -247,7 +260,7 @@ def test_a_scan_with_generated_tests_reports_the_evidence(tmp_path):
+ 
+ 
+ @requires_sandbox
+-def test_a_static_nonce_is_confirmed_end_to_end(tmp_path):
++def test_a_static_nonce_stays_advisory_needs_manual_review_end_to_end(tmp_path):
+     from pqreadiness.cli import run_scan
+     from pqreadiness.finding import finding
+ 
+@@ -263,9 +276,13 @@ def test_a_static_nonce_is_confirmed_end_to_end(tmp_path):
+     assert records[0]["status"] == "needs-manual-review"
+     assert records[0]["observations_verdict"] == "reproduced"
+     assert records[0]["advisory"] is True
++    assert records[0]["observations_trusted"] is False
++    assert records[0]["observations_integrity"] == "untrusted-worker"
+     asset = next(asset for asset in result.assets
+                  if any(r is records[0] for r in asset.validation))
+     assert finding(asset)["verification_status"] == "needs-manual-review"
++    assert finding(asset)["verification_status"] == verify.MANUAL
++    assert finding(asset)["verification_status"] != verify.CONFIRMED
+ 
+ 
+ def test_the_finding_carries_the_evidence_and_the_status(tmp_path):

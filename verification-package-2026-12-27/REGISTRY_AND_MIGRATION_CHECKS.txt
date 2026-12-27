@@ -1,0 +1,72 @@
+Registry completeness and S2 -> R2 migration-conditions check (read-only)
+Date: 2026-12-27 UTC
+HEAD: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+No --write and no --migrate were executed; no repository file, test, report or Git ref changed.
+
+## 1. CLI check (default mode, read-only)
+
+$ cd /vercel/sandbox/repo && PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/check_reports.py
+
+живое рабочее дерево не проверялось: проверен только чистый detached worktree закоммиченного HEAD 4e6d37fa22eb (в рабочем дереве есть незакоммиченные изменения)
+проверка закоммиченного HEAD ? не прошла (1 расхождений):
+  - в HEAD нет реестра pqreadiness/data/report_history_registry.json: fatal: path 'pqreadiness/data/report_history_registry.json' exists on disk, but not in 'HEAD'
+пересоберите: python scripts/check_reports.py --write
+EXIT:1
+
+## 2. Registry completeness (working-tree file vs Git history)
+
+File: pqreadiness/data/report_history_registry.json (untracked)
+sha256: 3edbbd248084db71...
+schema_version: 1
+audit_scope.tip: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+audit_scope.traversal: first-parent only: git rev-list --first-parent <tip>
+audit_scope.report_paths: 8 files under pqreadiness-out/
+audit_scope.source_excludes: pqreadiness-out, benchmarks/report.json, benchmarks/report.md
+records: 63  (MIXED 35, MERGE_MIXED 27, REPORT_ONLY_INCOMPLETE 1; active 3, grandfather records 60)
+
+load_registry_from_rev(root, "HEAD") -> CheckError:
+  в 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492 нет реестра pqreadiness/data/report_history_registry.json:
+  fatal: path 'pqreadiness/data/report_history_registry.json' exists on disk, but not in 'HEAD'
+
+registry_problems(root, load_registry(worktree))                            -> []
+registry_problems(root, load_registry(worktree), expected_tip=APPROVED_TIP) -> []
+
+Result: the untracked registry file is complete against the first-parent history
+(0 missing, 0 extra, 0 malformed, path arrays match Git); the HEAD-level check
+cannot pass until the registry and the generator change are committed.
+
+## 3. Dirty-state and active-chain helpers
+
+origin_problems(root)                 -> []
+leftover_publication_problems(root)   -> []
+dirty_source_problems(root, out)      -> 4 entries:
+  pqreadiness/harness.py
+  pqreadiness/xmodule/languages.py
+  tests/test_languages.py
+  tests/test_xmodule_integration.py
+dirty_report_problems(root, out)      -> 8 entries (pqreadiness-out/cbom.json, report.html,
+  report.md, report.pdf, sarif.json, scan.json, snapshot.json, vex.json)
+active_chain_problems(root, "HEAD")   -> 3 entries:
+  4e6d37fa22eb (MIXED): активное нарушение отчётной цепочки, нужна одноразовая миграция T -> S2 -> R2
+  4c1a9bc50cae (MIXED): активное нарушение отчётной цепочки, нужна одноразовая миграция T -> S2 -> R2
+  564d41af133d (MIXED): активное нарушение отчётной цепочки, нужна одноразовая миграция T -> S2 -> R2
+
+Full SHAs of the active-chain rows:
+  4e6d37fa22eb81d3c4e89edc7873ff616f3b5492 (2026-12-24T16:02:45+00:00)
+  4c1a9bc50caeefa294f5e967db406b56aed33817 (2026-12-24T15:45:43+00:00)
+  564d41af133da23a63b44b935b9a6108415cdfd0 (2026-12-24T15:14:57+00:00)
+  parent of the active window: 7159caf3be497365efe31ad2d9406fc38ad55dc9
+
+## 4. S2 -> R2 migration conditions
+
+migration_commits(root, APPROVED_TIP) -> []
+migration_state(root, APPROVED_TIP)   -> ('NO_S2', None, None)
+
+Result: S2 does not exist yet. None of the S2 -> R2 conditions can be checked or
+satisfied: --migrate is refused with "S2 отсутствует: миграция не начиналась,
+записи запрещены", and --write is blocked (active chain has 3 active violations,
+dirty source has 4 files, dirty reports have 8 files, registry is absent from HEAD).
+
+Local test run for the registry/check_reports code (this turn):
+$ .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_report_history_registry.py tests/test_check_reports.py
+75 passed in 13.62s   EXIT:0

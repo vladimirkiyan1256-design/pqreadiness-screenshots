@@ -1,0 +1,43 @@
+git status --short at HEAD 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492 (37 entries; 21 modified, 16 untracked)
+
+ 1  M  .github/workflows/crypto-readiness.yml   CI env adds PQR_REQUIRE_BWRAP=1 on the test step (+1 line).
+ 2  M  .mlai/CONVENTIONS.md                     Repository conventions updated during the audit (19-line diff).
+ 3  M  docs/architecture-contract.md            P1-C trusted launcher/relay/supervisor contract section (+50 lines).
+ 4  M  pqreadiness-out/cbom.json                Regenerated report (2026-12-26 19:27 UTC, source commit 4e6d37f).
+ 5  M  pqreadiness-out/report.html              Regenerated report (same rebuild).
+ 6  M  pqreadiness-out/report.md                Regenerated report (same rebuild).
+ 7  M  pqreadiness-out/report.pdf               Regenerated report (115630 -> 115595 bytes).
+ 8  M  pqreadiness-out/sarif.json               Regenerated report (same rebuild).
+ 9  M  pqreadiness-out/scan.json                Regenerated report (same rebuild).
+10  M  pqreadiness-out/snapshot.json            Regenerated report (same rebuild).
+11  M  pqreadiness-out/vex.json                 Regenerated report (same rebuild).
+12  M  pqreadiness/harness.py                   P1-C trusted launcher, relay, supervisor, seccomp USER_NOTIF (+1304/-118).
+13  M  pqreadiness/verification/evidence.py     Protocol v2 typed observation errors (duplicate-observation, etc.).
+14  M  pqreadiness/xmodule/graph.py             build() accepts a single-file root fix.
+15  M  pqreadiness/xmodule/languages.py         JVM fatal errors, duplicate observation names, Node run memory 2048 (+204/-36).
+16  M  scripts/check_reports.py                 A2 report-history registry / active chain / S2->R2 migration contract.
+17  M  tests/conftest.py                        require_bwrap fixture honouring PQR_REQUIRE_BWRAP=1.
+18  M  tests/test_languages.py                  New duplicate/JVM tests; JS/TS run memory 2048 (+682/-1).
+19  M  tests/test_python_supervisor.py          P1-C supervisor tests.
+20  M  tests/test_xmodule_graph.py              Single-file-root test.
+21  M  tests/test_xmodule_integration.py        Untrusted-worker trust assertions, test renames (+24/-7).
+22  ?? SP1_CRYPTO_FINDINGS_VERIFICATION.md      Audit document kept at repo root (untracked).
+23  ?? SP1_END_TO_END_EXPLOITABILITY_AUDIT.md   Audit document kept at repo root (untracked).
+24  ?? benchmark/bounty-2026-12/                Bounty benchmark material (untracked).
+25  ?? docs/AUDIT_BACKLOG.md                     Audit backlog notes (untracked).
+26  ?? docs/audit-50e51d4-reports.patch         Audit patch file (untracked).
+27  ?? docs/audit-50e51d4.md                    Audit report (untracked).
+28  ?? docs/benchmark/                           Benchmark docs (CLI_SCOPE_AUDIT.md).
+29  ?? docs/master-technical-specification.md    Specification document (untracked).
+30  ?? docs/pqreadiness-doc-contract-audit.md    Doc contract audit (untracked).
+31  ?? examples/branch-audit-2026-12-24/         Branch-audit artifacts, including this verification package.
+32  ?? examples/pqreadiness-out/                 Example report output directory.
+33  ?? pqreadiness/data/report_history_registry.json  New report-history registry (63 records, schema 1).
+34  ?? tests/test_p1c_notif.py                   New P1-C USER_NOTIF relay tests.
+35  ?? tests/test_p1c_process_isolation.py       New P1-C process isolation tests.
+36  ?? tests/test_p1c_real_bwrap.py              New P1-C real-bwrap kernel contract tests (18 tests).
+37  ?? tests/test_report_history_registry.py     New report-history registry tests.
+
+None of these 37 entries was changed by this read-only package turn. The only new
+files are inside the already-untracked examples/branch-audit-2026-12-24/ directory
+(verification-package-2026-12-27/).

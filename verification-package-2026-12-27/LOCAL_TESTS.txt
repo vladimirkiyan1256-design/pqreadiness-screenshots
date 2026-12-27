@@ -1,0 +1,25 @@
+date_utc=2026-12-27T14:14:37Z
+HEAD=4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+bwrap=NOT_INSTALLED
+
+### tests/test_report_history_registry.py tests/test_check_reports.py
+........................................................................ [ 96%]
+...                                                                      [100%]
+75 passed in 13.62s
+EXIT:0
+
+### tests/test_xmodule_integration.py tests/test_xmodule_graph.py
+ss.s.sssss........ss..s................ss..s.........................    [100%]
+55 passed, 14 skipped in 8.43s
+EXIT:0
+
+### tests/test_languages.py -k jvm_error or render_exception or registered_before_render or duplicate
+....s.s.s.s.s.s.s.s.s.s.s.s.s.s.s.s.s.s.s                                [100%]
+22 passed, 19 skipped, 213 deselected in 26.93s
+EXIT:0
+
+### tests/test_p1c_process_isolation.py tests/test_p1c_notif.py tests/test_python_supervisor.py
+........................................................................ [ 81%]
+................                                                         [100%]
+88 passed in 17.12s
+EXIT:0

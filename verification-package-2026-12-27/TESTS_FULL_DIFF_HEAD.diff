@@ -1,0 +1,1118 @@
+diff --git a/tests/conftest.py b/tests/conftest.py
+index 0b8ca22..7bcf4cc 100644
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -1,4 +1,5 @@
+ import datetime
++import os
+ import ssl
+ from pathlib import Path
+ 
+@@ -62,3 +63,15 @@ def tls_server(openssl_cert):
+     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+     context.load_cert_chain(certfile=str(openssl_cert["pem"]), keyfile=str(openssl_cert["key"]))
+     return context
++
++
++@pytest.fixture(scope="session")
++def require_bwrap():
++    from pqreadiness import harness
++
++    if harness.available():
++        return True
++    message = "bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported"
++    if os.environ.get("PQR_REQUIRE_BWRAP") == "1":
++        pytest.fail(f"required {message}")
++    pytest.skip(message)
+diff --git a/tests/test_languages.py b/tests/test_languages.py
+index f99376c..5a71924 100644
+--- a/tests/test_languages.py
++++ b/tests/test_languages.py
+@@ -170,6 +170,29 @@ def _run_direct(program, workdir):
+     return payload
+ 
+ 
++def _run_direct_failure(program, workdir):
++    """Test-only: build, then run the untrusted command without a relay."""
++    workdir.mkdir(parents=True, exist_ok=True)
++    for rel, text in program["files"].items():
++        target = workdir / rel
++        target.parent.mkdir(parents=True, exist_ok=True)
++        target.write_text(text, encoding="utf-8")
++    env = _direct_env(workdir)
++    env.update({"PQR_LIMIT_CPU": "30", "PQR_LIMIT_MEM": "4096",
++                "PQR_LIMIT_FILE": "256", "PQR_LIMIT_NPROC": "512"})
++    failure = None
++    for step in program["commands"]:
++        done = subprocess.run(step["argv"], cwd=workdir, env=env,
++                              capture_output=True, text=True, timeout=90)
++        if step.get("phase") == "run":
++            failure = done
++            break
++        assert done.returncode == 0, done.stderr
++    assert failure is not None
++    assert failure.returncode != 0
++    return failure
++
++
+ def test_python_preamble_payload_survives_target_stdout(tmp_path):
+     workdir = tmp_path / "work"
+     workdir.mkdir()
+@@ -266,6 +289,278 @@ def test_different_values_between_calls_are_not_reproduced(tmp_path):
+     assert record["outcome"] == "unsupported"
+ 
+ 
++def _nonce_payload(first: str, second: str) -> dict:
++    return {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": {"id": "nonce-uniqueness", "variable": "iv"},
++        "target": {"function": "seal"},
++        "calls": [
++            {"inputs": {"call": 0}, "observations": {"iv": first}},
++            {"inputs": {"call": 1}, "observations": {"iv": second}},
++        ],
++    }
++
++
++def test_unhashable_observations_in_both_calls_are_inconclusive():
++    payload = _nonce_payload(evidence.UNHASHABLE, evidence.UNHASHABLE)
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert evidence.UNHASHABLE in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++@pytest.mark.parametrize("unhashable_index", [0, 1])
++def test_unhashable_observation_in_one_of_two_calls_is_inconclusive(unhashable_index):
++    values = [_digest(b"iv-0"), _digest(b"iv-1")]
++    values[unhashable_index] = evidence.UNHASHABLE
++    payload = _nonce_payload(*values)
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert f"вызове {unhashable_index}" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_unhashable_observations_never_hold_or_violate_other_properties():
++    round_trip = {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": {"id": "round-trip"},
++        "target": {"function": "encrypt"},
++        "calls": [
++            {"inputs": {"call": 0},
++             "observations": {"input": evidence.UNHASHABLE, "output": evidence.UNHASHABLE}},
++        ],
++    }
++    domain_separation = {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": {"id": "domain-separation"},
++        "target": {"operation": "derive"},
++        "calls": [
++            {"inputs": {"context": "a"}, "observations": {"output": evidence.UNHASHABLE}},
++            {"inputs": {"context": "b"}, "observations": {"output": evidence.UNHASHABLE}},
++        ],
++    }
++    for payload in (round_trip, domain_separation):
++        assessed = evidence.assess(payload)
++        assert assessed["verdict"] == "insufficient"
++        assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_identical_sha256_digests_are_still_a_violation():
++    same = _digest(b"fixed-iv")
++    payload = _nonce_payload(same, same)
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "violation"
++    assert _probe_outcome(payload) == "reproduced"
++    distinct = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    assert evidence.assess(distinct)["verdict"] == "holds"
++    assert _probe_outcome(distinct) == "not-reproduced"
++
++
++def _property_payload(property_id: str, calls: list[dict], variable: str | None = None) -> dict:
++    prop = {"id": property_id}
++    if variable is not None:
++        prop["variable"] = variable
++    return {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": prop,
++        "target": {"function": "seal"},
++        "calls": calls,
++    }
++
++
++def _typed_error_call(call: dict, field: str) -> dict:
++    observations = {k: v for k, v in call["observations"].items() if k != field}
++    return {"inputs": call["inputs"], "observations": observations,
++            "observation_errors": {field: evidence.UNHASHABLE}}
++
++
++_MANDATORY_ERROR_CASES = [
++    ("nonce-uniqueness", "iv", "iv", [
++        {"inputs": {"call": 0}, "observations": {"iv": _digest(b"iv-0")}},
++        {"inputs": {"call": 1}, "observations": {"iv": _digest(b"iv-1")}},
++    ]),
++    ("domain-separation", None, "output", [
++        {"inputs": {"context": "a"}, "observations": {"output": _digest(b"a")}},
++        {"inputs": {"context": "b"}, "observations": {"output": _digest(b"b")}},
++    ]),
++    ("transcript-consistency", None, "output", [
++        {"inputs": {"transcript": "a"}, "observations": {"output": _digest(b"a")}},
++        {"inputs": {"transcript": "b"}, "observations": {"output": _digest(b"b")}},
++    ]),
++    ("round-trip", None, "input", [
++        {"inputs": {"call": 0},
++         "observations": {"input": _digest(b"m"), "output": _digest(b"m")}},
++    ]),
++    ("round-trip", None, "output", [
++        {"inputs": {"call": 0},
++         "observations": {"input": _digest(b"m"), "output": _digest(b"m")}},
++    ]),
++    ("serialization-roundtrip", None, "input", [
++        {"inputs": {"call": 0},
++         "observations": {"input": _digest(b"s"), "output": _digest(b"s")}},
++    ]),
++    ("serialization-roundtrip", None, "output", [
++        {"inputs": {"call": 0},
++         "observations": {"input": _digest(b"s"), "output": _digest(b"s")}},
++    ]),
++    ("signature-verification", None, "expected", [
++        {"inputs": {"call": 0},
++         "observations": {"expected": "accept", "accepted": "true"}},
++    ]),
++    ("signature-verification", None, "accepted", [
++        {"inputs": {"call": 0},
++         "observations": {"expected": "reject", "accepted": "false"}},
++    ]),
++]
++
++
++@pytest.mark.parametrize(
++    "property_id,variable,field,calls", _MANDATORY_ERROR_CASES,
++    ids=[f"{case[0]}-{case[2]}" for case in _MANDATORY_ERROR_CASES])
++def test_observation_error_in_mandatory_field_is_inconclusive(property_id, variable, field,
++                                                               calls):
++    for index in range(len(calls)):
++        errored = list(calls)
++        errored[index] = _typed_error_call(calls[index], field)
++        payload = _property_payload(property_id, errored, variable)
++        assessed = evidence.assess(payload)
++        assert assessed["verdict"] == "insufficient", assessed
++        assert field in assessed["detail"]
++        assert _probe_outcome(payload) == "inconclusive"
++    all_errored = [_typed_error_call(call, field) for call in calls]
++    payload = _property_payload(property_id, all_errored, variable)
++    assert evidence.assess(payload)["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_observation_error_in_one_of_two_calls_with_other_real_digest_is_inconclusive():
++    payload = _property_payload("nonce-uniqueness", [
++        _typed_error_call({"inputs": {"call": 0}, "observations": {"iv": _digest(b"iv-0")}}, "iv"),
++        {"inputs": {"call": 1}, "observations": {"iv": _digest(b"iv-1")}},
++    ], "iv")
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "вызове 0" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_observation_error_beats_identical_real_digests():
++    payload = _nonce_payload(_digest(b"fixed-iv"), _digest(b"fixed-iv"))
++    payload["calls"][1] = _typed_error_call(payload["calls"][1], "iv")
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_reserved_unhashable_value_is_rejected_by_contract():
++    payload = _nonce_payload(evidence.UNHASHABLE, _digest(b"iv-1"))
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "зарезервирован" in assessed["detail"]
++    assert "observation_errors" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++@pytest.mark.parametrize("bad_errors", [
++    {"iv": "reproduced"},
++    {"iv": "ok"},
++    {"iv": "UNHASHABLE"},
++    {"iv": ""},
++    {"iv": 1},
++    {"iv": True},
++    {"iv": None},
++    {"iv": {"status": "unhashable"}},
++    {"iv": ["unhashable"]},
++    {"bad name": "unhashable"},
++    {"../iv": "unhashable"},
++])
++def test_forged_or_malformed_error_status_is_rejected(bad_errors):
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = bad_errors
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++@pytest.mark.parametrize("raw_errors", [None, [], "unhashable", 1])
++def test_non_mapping_observation_errors_is_rejected(raw_errors):
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = raw_errors
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_same_name_with_value_and_error_is_rejected():
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = {"iv": evidence.UNHASHABLE}
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "одновременно" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_real_sha256_digests_remain_valid_with_typed_errors_supported():
++    same = _digest(b"fixed-iv")
++    distinct = _digest(b"iv-1")
++    assert len(same) == 64 and same != evidence.UNHASHABLE
++    violated = _nonce_payload(same, same)
++    assert evidence.assess(violated)["verdict"] == "violation"
++    assert _probe_outcome(violated) == "reproduced"
++    held = _nonce_payload(_digest(b"iv-0"), distinct)
++    assert evidence.assess(held)["verdict"] == "holds"
++    assert _probe_outcome(held) == "not-reproduced"
++
++
++def test_observation_error_on_unknown_name_is_rejected():
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = {"secret": evidence.UNHASHABLE}
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "неизвестного имени" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_observation_error_on_known_but_non_mandatory_name_is_rejected():
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0]["observation_errors"] = {"output": evidence.UNHASHABLE}
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert "необязательного" in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_observation_error_on_mandatory_output_is_inconclusive():
++    payload = {
++        "protocol": evidence.PROTOCOL,
++        "test_version": evidence.TEST_VERSION,
++        "property": {"id": "domain-separation"},
++        "target": {"operation": "derive"},
++        "calls": [
++            {"inputs": {"context": "a"}, "observations": {},
++             "observation_errors": {"output": evidence.UNHASHABLE}},
++            {"inputs": {"context": "b"}, "observations": {"output": _digest(b"b")}},
++        ],
++    }
++    assert evidence.assess(payload)["verdict"] == "insufficient"
++    assert _probe_outcome(payload) == "inconclusive"
++
++
++def test_duplicate_observation_error_is_inconclusive():
++    payload = _nonce_payload(_digest(b"iv-0"), _digest(b"iv-1"))
++    payload["calls"][0] = _typed_error_call(payload["calls"][0], "iv")
++    payload["calls"][0]["observation_errors"] = {
++        "iv": evidence.DUPLICATE_OBSERVATION}
++    assessed = evidence.assess(payload)
++    assert assessed["verdict"] == "insufficient"
++    assert evidence.DUPLICATE_OBSERVATION in assessed["detail"]
++    assert _probe_outcome(payload) == "inconclusive"
++
++
+ def test_missing_toolchain_is_unsupported(monkeypatch, tmp_path):
+     monkeypatch.setattr(languages.shutil, "which", lambda name: None)
+     (tmp_path / "demo.go").write_text("package main\nfunc f() {}\n", encoding="utf-8")
+@@ -307,6 +602,9 @@ def test_sandbox_program_env_and_node_memory_budget(monkeypatch, tmp_path):
+              "javac": str(jdk / "bin" / "javac"),
+              "java": str(jdk / "bin" / "java")}
+     monkeypatch.setattr(harness.shutil, "which", lambda name: table.get(name))
++    roots = harness._program_roots() + [tmp_path.resolve()]
++    monkeypatch.setattr(harness, "_program_roots", lambda: roots)
++    monkeypatch.setattr(harness, "_PROGRAM_DENIED", ())
+     env = harness._program_env(tmp_path)
+     assert env["GOROOT"] == str(goroot)
+     assert env["JAVA_HOME"] == str(jdk)
+@@ -324,7 +622,38 @@ def test_sandbox_program_env_and_node_memory_budget(monkeypatch, tmp_path):
+     monkeypatch.setattr(languages, "_compiler_works", lambda binary, path: True)
+     assert languages.toolchain_available("javascript")
+     program = languages.javascript_program(test, str(tmp_path))
+-    assert program["commands"][0]["memory_mb"] == 1024
++    assert program["commands"][0]["memory_mb"] == 2048
++
++
++def test_node_based_programs_have_two_gb_run_budget(monkeypatch, tmp_path):
++    monkeypatch.setattr(languages.shutil, "which",
++                        lambda name: f"/usr/bin/{name}"
++                        if name in ("node", "tsc") else None)
++    monkeypatch.setattr(languages, "_compiler_works", lambda binary, path: True)
++    js_source = ("function encrypt(plain) {\n"
++                 '  const iv = "1234567890123456";\n'
++                 "  return iv + plain;\n"
++                 "}\n")
++    (tmp_path / "demo.js").write_text(js_source, encoding="utf-8")
++    ts_source = ("function encrypt(plain: string): string {\n"
++                 '  const iv: string = "1234567890123456";\n'
++                 "  return iv + plain;\n"
++                 "}\n")
++    (tmp_path / "demo.ts").write_text(ts_source, encoding="utf-8")
++    js = languages.javascript_program(
++        _test("demo.js", 3, "encrypt", ["iv"], {"plain": "x"}, "javascript"),
++        str(tmp_path))
++    ts = languages.typescript_program(
++        _test("demo.ts", 3, "encrypt", ["iv"], {"plain": "x"}, "typescript"),
++        str(tmp_path))
++    js_run = [cmd["memory_mb"] for cmd in js["commands"] if cmd["phase"] == "run"]
++    ts_run = [cmd["memory_mb"] for cmd in ts["commands"] if cmd["phase"] == "run"]
++    assert js_run == [2048], js["commands"]
++    assert ts_run == [2048], ts["commands"]
++    assert [cmd["argv"] for cmd in js["commands"]
++            if cmd["phase"] == "run"] == [["node", "probe.js"]], js["commands"]
++    assert [cmd["argv"] for cmd in ts["commands"]
++            if cmd["phase"] == "run"] == [["node", "out/probe.js"]], ts["commands"]
+ 
+ 
+ def test_csharp_falls_back_to_mono_csc_when_csc_is_missing(monkeypatch, tmp_path):
+@@ -488,6 +817,7 @@ def test_java_and_csharp_probe_keep_independent_call_lists(monkeypatch, tmp_path
+     java_program = languages._JAVA_PROBE
+     assert "calls.add(new ArrayList<>(current))" in java_program
+     assert "current.clear();" in java_program
++    assert "putIfAbsent" not in java_program
+     csharp_program = languages._CSHARP_PROBE
+     assert "calls.Add(new List<string[]>(current))" in csharp_program
+     assert "current.Clear();" in csharp_program
+@@ -560,6 +890,344 @@ def test_changing_value_between_calls_is_detected(tmp_path, language):
+     assert first != second
+ 
+ 
++_DUPLICATE_SOURCES = {
++    "java": DYNAMIC_SOURCES["java"],
++    "c": DYNAMIC_SOURCES["c"],
++    "c++": DYNAMIC_SOURCES["c++"],
++    "kotlin": (
++        "demo.kt", "fun encrypt(plain: ByteArray): ByteArray {\n"
++        "    val iv = byteArrayOf(1,2,3,4,5,6,7,8)\n"
++        "    return iv\n"
++        "}\n", 3, "encrypt", {"plain": "x"}, languages.kotlin_program),
++}
++
++
++@pytest.mark.parametrize("language", sorted(_DUPLICATE_SOURCES))
++def test_duplicate_observation_name_is_reported_as_error(tmp_path, language):
++    _require_toolchain(language)
++    filename, source, line, function, args, builder = _DUPLICATE_SOURCES[language]
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv", "iv"], args, language)
++    program = builder(test, str(tmp_path))
++    result = _run_direct(program, tmp_path / "work")
++    assert result.get("protocol") == evidence.PROTOCOL
++    assert _observations(result, 0) == {}
++    assert result["calls"][0]["observation_errors"] == {
++        "iv": evidence.DUPLICATE_OBSERVATION}
++    assert _probe_outcome(result) == "inconclusive"
++    assert evidence.assess(result)["verdict"] == "insufficient"
++
++
++_DUPLICATE_BEFORE_RENDER_SOURCES = {
++    "java": {
++        "duplicate-precedes-render": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  static final class Flaky {\n"
++            "    int renders = 0;\n"
++            "    public String toString() {\n"
++            "      renders++;\n"
++            "      return \"value-\" + renders;\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Flaky iv = new Flaky();\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 11, "encrypt"),
++        "render-throws-on-repeat": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  static final class Flaky {\n"
++            "    int renders = 0;\n"
++            "    public String toString() {\n"
++            "      renders++;\n"
++            "      if (renders > 1) throw new IllegalStateException(\"render exploded\");\n"
++            "      return \"value\";\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Flaky iv = new Flaky();\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 12, "encrypt"),
++        "first-digest-fails": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    java.security.Security.removeProvider(\"SUN\");\n"
++            "    String iv = \"value\";\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 5, "encrypt"),
++        "first-render-throws-then-repeat": (
++            "Demo.java",
++            "public class Demo {\n"
++            "  static final class Once {\n"
++            "    public String toString() {\n"
++            "      throw new IllegalStateException(\"render exploded\");\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Once iv = new Once();\n"
++            "    for (int i = 0; i < 2; i++) {\n"
++            "      try {\n"
++            "        return plain;\n"
++            "      } catch (RuntimeException ignored) {\n"
++            "        continue;\n"
++            "      }\n"
++            "    }\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n", 11, "encrypt"),
++    },
++    "kotlin": {
++        "duplicate-precedes-render": (
++            "demo.kt",
++            "class Flaky {\n"
++            "    private var renders = 0\n"
++            "    override fun toString(): String {\n"
++            "        renders++\n"
++            "        return \"value-\" + renders\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Flaky()\n"
++            "    return plain\n"
++            "}\n", 10, "encrypt"),
++        "render-throws-on-repeat": (
++            "demo.kt",
++            "class Flaky {\n"
++            "    private var renders = 0\n"
++            "    override fun toString(): String {\n"
++            "        renders++\n"
++            "        if (renders > 1) throw IllegalStateException(\"render exploded\")\n"
++            "        return \"value\"\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Flaky()\n"
++            "    return plain\n"
++            "}\n", 11, "encrypt"),
++        "first-digest-fails": (
++            "demo.kt",
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    java.security.Security.removeProvider(\"SUN\")\n"
++            "    val iv = byteArrayOf(1,2,3,4,5,6,7,8)\n"
++            "    return plain\n"
++            "}\n", 4, "encrypt"),
++        "first-render-throws-then-repeat": (
++            "demo.kt",
++            "class Once {\n"
++            "    override fun toString(): String {\n"
++            "        throw IllegalStateException(\"render exploded\")\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Once()\n"
++            "    for (i in 0 until 2) {\n"
++            "        try {\n"
++            "            return plain\n"
++            "        } catch (exc: RuntimeException) {\n"
++            "            continue\n"
++            "        }\n"
++            "    }\n"
++            "    return plain\n"
++            "}\n", 10, "encrypt"),
++    },
++}
++
++
++@pytest.mark.parametrize("language", sorted(_DUPLICATE_BEFORE_RENDER_SOURCES))
++@pytest.mark.parametrize(
++    "scenario", sorted(_DUPLICATE_BEFORE_RENDER_SOURCES["java"]))
++@pytest.mark.parametrize("repeats", [2, 3])
++def test_duplicate_name_is_registered_before_render_and_hash(
++        tmp_path, language, scenario, repeats):
++    _require_toolchain(language)
++    filename, source, line, function = (
++        _DUPLICATE_BEFORE_RENDER_SOURCES[language][scenario])
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"] * repeats,
++                 {"plain": "x"}, language)
++    program = {
++        "java": languages.java_program,
++        "kotlin": languages.kotlin_program,
++    }[language](test, str(tmp_path))
++    result = _run_direct(program, tmp_path / "work")
++    assert result.get("protocol") == evidence.PROTOCOL
++    for call in result["calls"]:
++        assert call["observations"] == {}
++        assert call["observation_errors"] == {
++            "iv": evidence.DUPLICATE_OBSERVATION}
++    assert _probe_outcome(result) == "inconclusive"
++    assert evidence.assess(result)["verdict"] == "insufficient"
++
++
++@pytest.mark.parametrize("language", sorted(_DUPLICATE_BEFORE_RENDER_SOURCES))
++def test_render_exception_is_reported_as_unhashable(tmp_path, language):
++    _require_toolchain(language)
++    filename, source, line, function = (
++        _DUPLICATE_BEFORE_RENDER_SOURCES[language]["first-render-throws-then-repeat"])
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"],
++                 {"plain": "x"}, language)
++    program = {
++        "java": languages.java_program,
++        "kotlin": languages.kotlin_program,
++    }[language](test, str(tmp_path))
++    result = _run_direct(program, tmp_path / "work")
++    assert result.get("protocol") == evidence.PROTOCOL
++    for call in result["calls"]:
++        assert call["observations"] == {}
++        assert call["observation_errors"] == {"iv": evidence.UNHASHABLE}
++    assert _probe_outcome(result) == "inconclusive"
++    assert evidence.assess(result)["verdict"] == "insufficient"
++
++
++_JVM_FATAL_ERRORS = (
++    "OutOfMemoryError",
++    "StackOverflowError",
++    "ThreadDeath",
++    "LinkageError",
++)
++
++
++@pytest.mark.parametrize("language", ["java", "kotlin"])
++@pytest.mark.parametrize("error_class", _JVM_FATAL_ERRORS)
++def test_critical_jvm_error_is_not_reported_as_observation_error(
++        tmp_path, language, error_class):
++    _require_toolchain(language)
++    construct = (f"java.lang.{error_class}()" if error_class == "ThreadDeath"
++                 else f"java.lang.{error_class}(\"critical render failure\")")
++    if language == "java":
++        filename, line, function = "Demo.java", 9, "encrypt"
++        source = (
++            "public class Demo {\n"
++            "  static final class Fatal {\n"
++            "    public String toString() {\n"
++            f"      throw new {construct};\n"
++            "    }\n"
++            "  }\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    Fatal iv = new Fatal();\n"
++            "    return plain;\n"
++            "  }\n"
++            "}\n")
++        builder = languages.java_program
++    else:
++        filename, line, function = "demo.kt", 8, "encrypt"
++        source = (
++            "class Fatal {\n"
++            "    override fun toString(): String {\n"
++            f"        throw {construct}\n"
++            "    }\n"
++            "}\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    val iv = Fatal()\n"
++            "    return plain\n"
++            "}\n")
++        builder = languages.kotlin_program
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"],
++                 {"plain": "x"}, language)
++    program = builder(test, str(tmp_path))
++    failure = _run_direct_failure(program, tmp_path / "work")
++    assert harness.PAYLOAD_PREFIX not in failure.stdout
++    assert error_class in failure.stderr
++
++
++@pytest.mark.parametrize("language", ["java", "kotlin"])
++@pytest.mark.parametrize("error_class", _JVM_FATAL_ERRORS)
++def test_critical_jvm_error_after_observation_has_no_payload(
++        tmp_path, language, error_class):
++    _require_toolchain(language)
++    construct = (f"java.lang.{error_class}()" if error_class == "ThreadDeath"
++                 else f"java.lang.{error_class}(\"fatal after observation\")")
++    if language == "java":
++        filename, line, function = "Demo.java", 7, "encrypt"
++        source = (
++            "public class Demo {\n"
++            "  static int calls = 0;\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    calls++;\n"
++            f"    if (calls == 2) throw new {construct};\n"
++            "    byte[] iv = new byte[]{1, 2, 3, 4, 5, 6, 7, 8};\n"
++            "    return iv;\n"
++            "  }\n"
++            "}\n")
++        builder = languages.java_program
++    else:
++        filename, line, function = "demo.kt", 6, "encrypt"
++        source = (
++            "var calls = 0\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    calls++\n"
++            f"    if (calls == 2) throw {construct}\n"
++            "    val iv = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)\n"
++            "    return iv\n"
++            "}\n")
++        builder = languages.kotlin_program
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"],
++                 {"plain": "x"}, language)
++    program = builder(test, str(tmp_path))
++    failure = _run_direct_failure(program, tmp_path / "work")
++    assert harness.PAYLOAD_PREFIX not in failure.stdout
++    assert error_class in failure.stderr
++
++
++@pytest.mark.parametrize("language", ["java", "kotlin"])
++def test_caught_jvm_error_after_observation_withdraws_observations(
++        tmp_path, language):
++    _require_toolchain(language)
++    if language == "java":
++        filename, line, function = "Demo.java", 7, "encrypt"
++        source = (
++            "public class Demo {\n"
++            "  static int calls = 0;\n"
++            "  public static byte[] encrypt(byte[] plain) {\n"
++            "    calls++;\n"
++            "    if (calls == 2) throw new IllegalArgumentException(\"second\");\n"
++            "    byte[] iv = new byte[]{1, 2, 3, 4, 5, 6, 7, 8};\n"
++            "    return iv;\n"
++            "  }\n"
++            "}\n")
++        builder = languages.java_program
++    else:
++        filename, line, function = "demo.kt", 6, "encrypt"
++        source = (
++            "var calls = 0\n"
++            "fun encrypt(plain: ByteArray): ByteArray {\n"
++            "    calls++\n"
++            "    if (calls == 2) throw IllegalArgumentException(\"second\")\n"
++            "    val iv = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)\n"
++            "    return iv\n"
++            "}\n")
++        builder = languages.kotlin_program
++    src = tmp_path / "src" / filename
++    src.parent.mkdir(parents=True)
++    src.write_text(source, encoding="utf-8")
++    test = _test(f"src/{filename}", line, function, ["iv"],
++                 {"plain": "x"}, language)
++    program = builder(test, str(tmp_path))
++    result = _run_direct(program, tmp_path / "work")
++    assert result["outcome"] == "error"
++    assert "IllegalArgumentException" in result["error"]
++    assert result.get("protocol") is None
++    assert evidence.assess(result)["verdict"] == "insufficient"
++
++
+ @pytest.mark.parametrize("language", sorted(DYNAMIC_SOURCES))
+ def test_changing_value_is_not_reproduced_inside_real_sandbox(tmp_path, language):
+     _require_sandbox()
+@@ -581,6 +1249,7 @@ def test_changing_value_is_not_reproduced_inside_real_sandbox(tmp_path, language
+     assert record["outcome"] == "inconclusive"
+     assert record["status"] == "needs-manual-review"
+     assert record["advisory"] is True
++    assert record["observations_verdict"] == "not-reproduced"
+     assert evidence.assess(record["probe_result"])["verdict"] == "holds"
+ 
+ 
+@@ -1404,3 +2073,15 @@ def test_typescript_and_kotlin_probe_runs_isolated_with_provenance(
+     record = integration.evaluate(test, run)
+     assert record["outcome"] == "error"
+     assert record["status"] != "confirmed"
++
++
++def test_language_toolchain_lookup_ignores_unbound_binary(tmp_path, monkeypatch):
++    home_bin = tmp_path / "home" / ".cargo" / "bin"
++    home_bin.mkdir(parents=True)
++    binary = home_bin / "rustc"
++    binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
++    binary.chmod(0o755)
++    monkeypatch.setenv("PATH", f"{home_bin}:/usr/bin")
++    assert languages._which("pqr-unbound-tool") is None
++    found = languages._which("rustc")
++    assert found is None or str(home_bin) not in found
+diff --git a/tests/test_python_supervisor.py b/tests/test_python_supervisor.py
+index 5a4e48d..42caea2 100644
+--- a/tests/test_python_supervisor.py
++++ b/tests/test_python_supervisor.py
+@@ -95,6 +95,55 @@ def test_child_cannot_open_self_or_supervisor_fd3(tmp_path):
+     assert "parent OPEN_ERR 13" in proc.stderr
+ 
+ 
++def test_supervisor_is_non_dumpable_and_target_is_dumpable(tmp_path):
++    instrument = tmp_path / "instrument"
++    instrument.mkdir()
++    (instrument / "sitecustomize.py").write_text(
++        "import atexit, ctypes, os, sys\n"
++        "def _report():\n"
++        "    try:\n"
++        "        value = ctypes.CDLL(None, use_errno=True).prctl(3, 0, 0, 0, 0)\n"
++        "        line = 'PQR_DUMPABLE %s %d\\n' % (\n"
++        "            os.path.basename(sys.argv[0]), value)\n"
++        "    except Exception as exc:\n"
++        "        line = 'PQR_DUMPABLE_ERR %r\\n' % (exc,)\n"
++        "    try:\n"
++        "        os.write(2, line.encode())\n"
++        "    except OSError:\n"
++        "        pass\n"
++        "atexit.register(_report)\n",
++        encoding="utf-8",
++    )
++    proc = _run_supervised(tmp_path, (
++        "import ctypes, os, sys\n"
++        "value = ctypes.CDLL(None, use_errno=True).prctl(3, 0, 0, 0, 0)\n"
++        "print('TARGET_DUMPABLE', value, file=sys.stderr)\n"
++        "for label, path in (('supervisor-fd3', '/proc/%d/fd/3' % os.getppid()),\n"
++        "                    ('supervisor-mem', '/proc/%d/mem' % os.getppid()),\n"
++        "                    ('self-mem', '/proc/self/mem')):\n"
++        "    try:\n"
++        "        fd = os.open(path, os.O_RDONLY)\n"
++        "        os.close(fd)\n"
++        "        print(label, 'OPEN_OK', file=sys.stderr)\n"
++        "    except OSError as exc:\n"
++        "        print(label, 'OPEN_ERR', exc.errno, file=sys.stderr)\n"
++        "finish('not-reproduced', 'real')\n"
++    ), env={"PYTHONPATH": str(instrument)})
++    payload = _payload(proc)
++    assert payload == {"outcome": "not-reproduced", "detail": "real"}
++    assert "TARGET_DUMPABLE 1" in proc.stderr
++    assert "supervisor-fd3 OPEN_ERR 13" in proc.stderr
++    assert "supervisor-mem OPEN_ERR 13" in proc.stderr
++    assert "self-mem OPEN_OK" in proc.stderr
++    reports = {}
++    for line in proc.stderr.splitlines():
++        if line.startswith("PQR_DUMPABLE "):
++            _, script, value = line.split()
++            reports[script] = int(value)
++    assert reports.get("probe.py") == 1
++    assert reports.get("_pqr_supervisor.py") == 0
++
++
+ _FAKE_CTYPES = '''\
+ import os, sys
+ 
+@@ -167,46 +216,40 @@ def test_supervisor_hardening_failure_emits_error_and_never_starts_worker(
+     assert "supervisor get_errno" in calls
+ 
+ 
+-def test_supervisor_hardening_blocks_fd_open_while_dumpable_open_is_allowed(tmp_path):
++def test_supervisor_hardening_blocks_fd_open_while_own_fd_open_is_allowed(tmp_path):
+     proc = _run_supervised(tmp_path, (
+         "import os, sys\n"
+-        "sync_r, sync_w = os.pipe()\n"
++        "try:\n"
++        "    os.fork()\n"
++        "    print('FORK_OK', file=sys.stderr)\n"
++        "except OSError as exc:\n"
++        "    print('FORK_ERR', exc.errno, file=sys.stderr)\n"
+         "r, w = os.pipe()\n"
+-        "pid = os.fork()\n"
+-        "if pid == 0:\n"
+-        "    os.close(sync_w)\n"
+-        "    try:\n"
+-        "        os.read(sync_r, 1)\n"
+-        "    finally:\n"
+-        "        os._exit(0)\n"
+-        "os.close(sync_r)\n"
+         "try:\n"
+-        "    try:\n"
+-        "        fd = os.open('/proc/%d/fd/%d' % (pid, w), os.O_WRONLY)\n"
+-        "        os.close(fd)\n"
+-        "        print('DUMPABLE_FD_OPEN_OK', file=sys.stderr)\n"
+-        "    except OSError as exc:\n"
+-        "        print('DUMPABLE_FD_OPEN_ERR', exc.errno, file=sys.stderr)\n"
+-        "    try:\n"
+-        "        fd = os.open('/proc/%d/fd/3' % os.getppid(), os.O_WRONLY)\n"
+-        "        os.close(fd)\n"
+-        "        print('SUPERVISOR_FD_OPEN_OK', file=sys.stderr)\n"
+-        "    except OSError as exc:\n"
+-        "        print('SUPERVISOR_FD_OPEN_ERR', exc.errno, file=sys.stderr)\n"
++        "    fd = os.open('/proc/self/fd/%d' % w, os.O_WRONLY)\n"
++        "    os.close(fd)\n"
++        "    print('OWN_FD_OPEN_OK', file=sys.stderr)\n"
++        "except OSError as exc:\n"
++        "    print('OWN_FD_OPEN_ERR', exc.errno, file=sys.stderr)\n"
++        "try:\n"
++        "    fd = os.open('/proc/%d/fd/3' % os.getppid(), os.O_WRONLY)\n"
++        "    os.close(fd)\n"
++        "    print('SUPERVISOR_FD_OPEN_OK', file=sys.stderr)\n"
++        "except OSError as exc:\n"
++        "    print('SUPERVISOR_FD_OPEN_ERR', exc.errno, file=sys.stderr)\n"
+         "finally:\n"
+-        "    os.write(sync_w, b'x')\n"
+-        "    os.close(sync_w)\n"
+         "    os.close(r)\n"
+         "    os.close(w)\n"
+-        "    os.waitpid(pid, 0)\n"
+         "os.write(int(os.environ['PQR_IPC_FD']),\n"
+         "         b'PQR_PROBE_PAYLOAD_V1:{\"outcome\":\"not-reproduced\","
+         "\"detail\":\"real\"}\\n')\n"
+     ), preamble=False)
+     payload = _payload(proc)
+     assert payload == {"outcome": "not-reproduced", "detail": "real"}
+-    assert "DUMPABLE_FD_OPEN_OK" in proc.stderr
+-    assert "DUMPABLE_FD_OPEN_ERR" not in proc.stderr
++    assert "FORK_OK" not in proc.stderr
++    assert "FORK_ERR 1" in proc.stderr
++    assert "OWN_FD_OPEN_OK" in proc.stderr
++    assert "OWN_FD_OPEN_ERR" not in proc.stderr
+     assert "SUPERVISOR_FD_OPEN_OK" not in proc.stderr
+     assert "SUPERVISOR_FD_OPEN_ERR 13" in proc.stderr
+ 
+@@ -461,24 +504,19 @@ def test_probe_relay_refuses_to_start_when_it_cannot_become_non_dumpable(monkeyp
+     assert any(b"cannot harden probe relay" in data for _fd, data in written)
+ 
+ 
+-def _child_filter_program(machine="x86_64"):
+-    tree = ast.parse(harness._SUPERVISOR)
+-    keep = []
+-    for node in tree.body:
+-        if isinstance(node, ast.Assign):
+-            names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+-            if set(names) & {"DENY", "ALLOW", "BLOCKED", "PRLIMIT64", "ARCH"}:
+-                keep.append(node)
+-        elif isinstance(node, ast.FunctionDef) and node.name == "_install_child_filter":
+-            keep.append(node)
++def _child_filter_program(machine="x86_64", deny_exec=False):
+     import ctypes as real_ctypes
++    import os as real_os
+ 
+     captured = {}
+ 
+     class FakeLib:
+         def prctl(self, op, *args):
+-            if op == 22:
+-                captured["program"] = args[1]._obj
++            return 0
++
++        def syscall(self, number, op, flags, program):
++            captured["syscall"] = (number, op, flags)
++            captured["program"] = program._obj
+             return 0
+ 
+     class FakeCtypes:
+@@ -492,10 +530,12 @@ def _child_filter_program(machine="x86_64"):
+         def machine():
+             return machine
+ 
+-    scope = {"ctypes": FakeCtypes(), "platform": FakePlatform}
+-    exec(compile(ast.Module(body=keep, type_ignores=[]),
+-                 "<supervisor>", "exec"), scope)
+-    assert scope["_install_child_filter"]() == 0
++    scope = {"ctypes": FakeCtypes(), "platform": FakePlatform, "os": real_os}
++    exec(compile(harness._SECCOMP_SOURCE, "<seccomp>", "exec"), scope)
++    assert scope["install_process_filter"](deny_exec) == 0
++    seccomp_nr, mode, flags = captured["syscall"]
++    expected = (317, 1, 1) if machine == "x86_64" else (277, 1, 1)
++    assert (seccomp_nr, mode, flags) == expected
+     return captured["program"]
+ 
+ 
+@@ -528,6 +568,9 @@ def _run_filter(program, arch, nr, args=()):
+         elif ins.code == 0x35:
+             pc += 1 + (ins.jt if accumulator >= ins.k else ins.jf)
+             continue
++        elif ins.code == 0x45:
++            pc += 1 + (ins.jt if (accumulator & ins.k) != 0 else ins.jf)
++            continue
+         elif ins.code == 0x06:
+             return ins.k
+         else:
+@@ -640,25 +683,22 @@ def test_supervisor_error_envelope_is_marked_and_distinguishable(tmp_path):
+     assert harness._supervisor_failure(payload) is True
+ 
+ 
+-def test_child_forked_grandchild_also_gets_no_fd3(tmp_path):
++def test_child_fork_is_blocked_so_no_grandchild_can_write_fd3(tmp_path):
+     proc = _run_supervised(tmp_path, (
+         "import os, sys\n"
+-        "pid = os.fork()\n"
+-        "if pid == 0:\n"
+-        "    try:\n"
+-        "        os.write(3, b'PQR_PROBE_PAYLOAD_V1:{\"outcome\":\"reproduced\"}\\n')\n"
+-        "        os._exit(0)\n"
+-        "    except OSError as exc:\n"
+-        "        print('CHILD_WRITE_ERR', exc.errno, file=sys.stderr)\n"
+-        "        os._exit(0)\n"
+-        "os.waitpid(pid, 0)\n"
++        "try:\n"
++        "    pid = os.fork()\n"
++        "    print('FORK_OK', pid, file=sys.stderr)\n"
++        "except OSError as exc:\n"
++        "    print('FORK_ERR', exc.errno, file=sys.stderr)\n"
+         "os.write(int(os.environ['PQR_IPC_FD']),\n"
+         "         b'PQR_PROBE_PAYLOAD_V1:{\"outcome\":\"not-reproduced\","
+         "\"detail\":\"real\"}\\n')\n"
+     ), preamble=False)
+     payload = _payload(proc)
+     assert payload == {"outcome": "not-reproduced", "detail": "real"}
+-    assert "CHILD_WRITE_ERR 9" in proc.stderr
++    assert "FORK_OK" not in proc.stderr
++    assert "FORK_ERR 1" in proc.stderr
+ 
+ 
+ def test_missing_child_payload_yields_error_frame_without_observations(tmp_path):
+@@ -729,7 +769,8 @@ def test_child_cannot_signal_kill_or_stop_supervisor(tmp_path):
+         "        print(label, 'SIGNAL_OK', file=sys.stderr)\n"
+         "    except OSError as exc:\n"
+         "        print(label, 'SIGNAL_ERR', exc.errno, file=sys.stderr)\n"
+-        "pid = ctypes.CDLL(None).fork()\n"
++        "libc = ctypes.CDLL(None, use_errno=True)\n"
++        "pid = libc.fork()\n"
+         "if pid == 0:\n"
+         "    try:\n"
+         "        os.kill(parent, signal.SIGKILL)\n"
+@@ -739,6 +780,8 @@ def test_child_cannot_signal_kill_or_stop_supervisor(tmp_path):
+         "    os._exit(0)\n"
+         "if pid > 0:\n"
+         "    os.waitpid(pid, 0)\n"
++        "if pid < 0:\n"
++        "    print('fork FORK_ERR', ctypes.get_errno(), file=sys.stderr)\n"
+         "finish('not-reproduced', 'real')\n"
+     ))
+     payload = _payload(proc)
+@@ -746,7 +789,7 @@ def test_child_cannot_signal_kill_or_stop_supervisor(tmp_path):
+     assert "SIGNAL_OK" not in proc.stderr
+     assert "kill SIGNAL_ERR 1" in proc.stderr
+     assert "stop SIGNAL_ERR 1" in proc.stderr
+-    assert "fork SIGNAL_ERR 1" in proc.stderr
++    assert "fork FORK_ERR 1" in proc.stderr
+ 
+ 
+ def test_forged_child_outcome_is_not_promoted_to_confirmed(tmp_path):
+diff --git a/tests/test_xmodule_graph.py b/tests/test_xmodule_graph.py
+index 63d218a..7c2af3e 100644
+--- a/tests/test_xmodule_graph.py
++++ b/tests/test_xmodule_graph.py
+@@ -407,3 +407,10 @@ def test_scan_reports_sequence_defects_through_the_unified_finding_model(tmp_pat
+     assert record["severity"] == "high"
+     assert record["file"] == "v.py" and record["line_start"] == 5
+     assert "padding oracle" in record["impact"]
++
++
++def test_build_accepts_a_single_file_root(tmp_path):
++    name = _write(tmp_path, "pkg/keys.py", PY_KEYS)
++    graph = build(tmp_path / name)
++    assert list(graph.files) == ["keys.py"]
++    assert "file:keys.py" in graph.nodes
+diff --git a/tests/test_xmodule_integration.py b/tests/test_xmodule_integration.py
+index 0f5d4dd..f1240c3 100644
+--- a/tests/test_xmodule_integration.py
++++ b/tests/test_xmodule_integration.py
+@@ -51,14 +51,15 @@ FRESH_IV = (
+ )
+ 
+ 
+-def _run(tmp_path, source: str, material: str = "nonce", limits=None) -> list[dict]:
++def _run(tmp_path, source: str, material: str = "nonce", limits=None, *,
++         with_asset: bool = False):
+     (tmp_path / "cipher.py").write_text(source, encoding="utf-8")
+     graph = build(tmp_path)
+     sink_line = 5
+     asset = _asset("cipher.py", sink_line,
+                    _path("cipher.py", "seal", sink_line, "iv", material))
+     integration.run(graph, str(tmp_path), [asset], limits=limits)
+-    return asset.validation
++    return (asset.validation, asset) if with_asset else asset.validation
+ 
+ 
+ requires_sandbox = pytest.mark.skipif(
+@@ -68,8 +69,10 @@ requires_sandbox = pytest.mark.skipif(
+ 
+ 
+ @requires_sandbox
+-def test_a_static_iv_is_reproduced_by_running_the_function(tmp_path):
+-    records = _run(tmp_path, FIXED_IV)
++def test_a_static_iv_produces_an_advisory_reproduced_observation(tmp_path):
++    from pqreadiness.finding import finding
++
++    records, asset = _run(tmp_path, FIXED_IV, with_asset=True)
+     assert len(records) == 1
+     record = records[0]
+     assert record["kind"] == "nonce-constant"
+@@ -77,17 +80,27 @@ def test_a_static_iv_is_reproduced_by_running_the_function(tmp_path):
+     assert record["status"] == "needs-manual-review"
+     assert record["observations_verdict"] == "reproduced"
+     assert record["advisory"] is True
++    assert record["observations_trusted"] is False
++    assert record["observations_integrity"] == "untrusted-worker"
+     assert record["limits"]["timeout"] == harness.DEFAULT_TIMEOUT
++    assert finding(asset)["verification_status"] == verify.MANUAL
++    assert finding(asset)["verification_status"] != verify.CONFIRMED
+ 
+ 
+ @requires_sandbox
+-def test_a_fresh_iv_is_refuted_and_the_value_never_reaches_the_record(tmp_path):
+-    records = _run(tmp_path, FRESH_IV)
++def test_a_fresh_iv_is_advisory_not_reproduced_and_never_leaks_into_the_record(tmp_path):
++    from pqreadiness.finding import finding
++
++    records, asset = _run(tmp_path, FRESH_IV, with_asset=True)
+     record = records[0]
+     assert record["outcome"] == "inconclusive"
+     assert record["status"] == "needs-manual-review"
+     assert record["observations_verdict"] == "not-reproduced"
+     assert record["advisory"] is True
++    assert record["observations_trusted"] is False
++    assert record["observations_integrity"] == "untrusted-worker"
++    assert finding(asset)["verification_status"] == verify.MANUAL
++    assert finding(asset)["verification_status"] != verify.CONFIRMED
+     payload = str(record)
+     assert "\\x00" not in payload and "IV = " not in payload
+ 
+@@ -247,7 +260,7 @@ def test_a_scan_with_generated_tests_reports_the_evidence(tmp_path):
+ 
+ 
+ @requires_sandbox
+-def test_a_static_nonce_is_confirmed_end_to_end(tmp_path):
++def test_a_static_nonce_stays_advisory_needs_manual_review_end_to_end(tmp_path):
+     from pqreadiness.cli import run_scan
+     from pqreadiness.finding import finding
+ 
+@@ -263,9 +276,13 @@ def test_a_static_nonce_is_confirmed_end_to_end(tmp_path):
+     assert records[0]["status"] == "needs-manual-review"
+     assert records[0]["observations_verdict"] == "reproduced"
+     assert records[0]["advisory"] is True
++    assert records[0]["observations_trusted"] is False
++    assert records[0]["observations_integrity"] == "untrusted-worker"
+     asset = next(asset for asset in result.assets
+                  if any(r is records[0] for r in asset.validation))
+     assert finding(asset)["verification_status"] == "needs-manual-review"
++    assert finding(asset)["verification_status"] == verify.MANUAL
++    assert finding(asset)["verification_status"] != verify.CONFIRMED
+ 
+ 
+ def test_the_finding_carries_the_evidence_and_the_status(tmp_path):

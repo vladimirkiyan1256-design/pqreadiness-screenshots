@@ -1,0 +1,12 @@
+HEAD: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+origin_problems: []
+registry@HEAD ERROR: в HEAD нет реестра pqreadiness/data/report_history_registry.json: fatal: path 'pqreadiness/data/report_history_registry.json' exists on disk, but not in 'HEAD'
+registry@4e6d37fa22eb ERROR: в 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492 нет реестра pqreadiness/data/report_history_registry.json: fatal: path 'pqreadiness/data/report_history_registry.json' exists on disk, but not in '4e6d37fa22eb81d3c4e89edc7873ff616f3b5492'
+registry_entries: 0
+registry_problems(worktree, {}): []
+registry_problems(worktree, {'expected_tip': '4e6d37fa22eb81d3c4e89edc7873ff616f3b5492'}): []
+active_chain_problems(HEAD): ['4e6d37fa22eb (MIXED): активное нарушение отчётной цепочки, нужна одноразовая миграция T -> S2 -> R2', '4c1a9bc50cae (MIXED): активное нарушение отчётной цепочки, нужна одноразовая миграция T -> S2 -> R2', '564d41af133d (MIXED): активное нарушение отчётной цепочки, нужна одноразовая миграция T -> S2 -> R2']
+dirty_source_problems: ['грязный tracked source:  M .github/workflows/crypto-readiness.yml', 'грязный tracked source:  M .mlai/CONVENTIONS.md', 'грязный tracked source:  M docs/architecture-contract.md', 'грязный tracked source:  M pqreadiness/harness.py', 'грязный tracked source:  M pqreadiness/verification/evidence.py', 'грязный tracked source:  M pqreadiness/xmodule/graph.py', 'грязный tracked source:  M pqreadiness/xmodule/languages.py', 'грязный tracked source:  M scripts/check_reports.py', 'грязный tracked source:  M tests/conftest.py', 'грязный tracked source:  M tests/test_languages.py', 'грязный tracked source:  M tests/test_python_supervisor.py', 'грязный tracked source:  M tests/test_xmodule_graph.py', 'грязный tracked source:  M tests/test_xmodule_integration.py']
+dirty_report_problems: ['грязный каталог отчётов:  M pqreadiness-out/cbom.json', 'грязный каталог отчётов:  M pqreadiness-out/report.html', 'грязный каталог отчётов:  M pqreadiness-out/report.md', 'грязный каталог отчётов:  M pqreadiness-out/report.pdf', 'грязный каталог отчётов:  M pqreadiness-out/sarif.json', 'грязный каталог отчётов:  M pqreadiness-out/scan.json', 'грязный каталог отчётов:  M pqreadiness-out/snapshot.json', 'грязный каталог отчётов:  M pqreadiness-out/vex.json']
+leftover_publication_problems: []
+migration_state: ('NO_S2', None, None)

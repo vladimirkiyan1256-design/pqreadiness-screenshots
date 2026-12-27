@@ -1,0 +1,38 @@
+P1-C real bwrap / USER_NOTIF evidence (read-only package, 2026-12-27 UTC)
+
+## Local machine (this cloud computer)
+bwrap is NOT installed here: `command -v bwrap` prints nothing.
+Local run this turn (3 files, real_bwrap file excluded):
+$ .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_p1c_process_isolation.py tests/test_p1c_notif.py tests/test_python_supervisor.py
+88 passed in 16.65s   EXIT:0
+
+## Instabox machine m_agqw2taf4exx6olmklnyufpzb4 (has /usr/bin/bwrap)
+Previous turn of this chat (2026-12-27, task "Продолжи"), verbatim stored result:
+$ cd /tmp/pqr-bwrap && PQR_REQUIRE_BWRAP=1 python3 -m pytest -q tests/test_p1c_real_bwrap.py tests/test_p1c_process_isolation.py tests/test_p1c_notif.py tests/test_python_supervisor.py
+106 passed in 22.30s   (exit 0)
+88 local non-bwrap tests + 18 tests in tests/test_p1c_real_bwrap.py = 106; 0 skipped.
+
+The same command printed sha256sum for the five files; it matches the current local files:
+  pqreadiness/harness.py              382586aa785b1fe8...  (full: see SHA256SUMS.txt)
+  tests/test_p1c_real_bwrap.py        f907c3ad3c9fe17a...
+  tests/test_p1c_process_isolation.py e9e4a918bf89e7f3...
+  tests/test_p1c_notif.py             1a89a888f19a0122...
+  tests/test_python_supervisor.py     0024c33c73856e30...
+No file among them changed after that run (hashes equal now).
+
+This turn, Instabox run on the same tree (current files):
+$ PQR_REQUIRE_BWRAP=1 python3 -m pytest -q -p no:cacheprovider tests/test_xmodule_integration.py tests/test_xmodule_graph.py
+69 passed in 13.28s   (exit 0)
+Instabox hashes matched local for tests/test_xmodule_integration.py (168bceff7ffea3ad...),
+tests/test_xmodule_graph.py, pqreadiness/verification/evidence.py, pqreadiness/xmodule/integration.py,
+pqreadiness/xmodule/graph.py.
+
+## Why this is the real kernel path, not mocks/stubs
+- tests/conftest.py require_bwrap fixture: with PQR_REQUIRE_BWRAP=1 it calls pytest.fail when
+  harness.available() is false; it never skips. 106 passed therefore means bwrap was present and used.
+- tests/test_p1c_real_bwrap.py contains no monkeypatch/mock/stub/fake/skip references (grep).
+- It drives pqreadiness.harness.execute_probe/execute_program against real bwrap and asserts kernel
+  results: first exec succeeds and second exec is denied (EPERM), second-exec methods denied,
+  second exec from a pthread denied, real seccomp status == 2, trusted-mount immutability and fd
+  ownership, relay death -> ENOSYS, build phase can fork/exec, run phase is confined.
+- Local real-bwrap test count: 18 `def test_` functions = the 18-test difference between 88 and 106.

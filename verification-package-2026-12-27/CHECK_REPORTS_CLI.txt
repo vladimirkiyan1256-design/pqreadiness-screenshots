@@ -1,0 +1,6 @@
+### python scripts/check_reports.py (read-only, no --write/--migrate)
+живое рабочее дерево не проверялось: проверен только чистый detached worktree закоммиченного HEAD 4e6d37fa22eb (в рабочем дереве есть незакоммиченные изменения)
+проверка закоммиченного HEAD ? не прошла (1 расхождений):
+  - в HEAD нет реестра pqreadiness/data/report_history_registry.json: fatal: path 'pqreadiness/data/report_history_registry.json' exists on disk, but not in 'HEAD'
+пересоберите: python scripts/check_reports.py --write
+EXIT:1
