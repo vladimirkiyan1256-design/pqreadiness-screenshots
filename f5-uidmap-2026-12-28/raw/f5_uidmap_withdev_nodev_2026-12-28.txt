@@ -1,0 +1,13 @@
+bubblewrap 0.12.0
+===== non-root, withdev =====
+outer:
+  pid=579181 comm=bwrap ns=user:[4026531837] uid_map_outer=         0          0 4294967295;
+  pid=579183 comm=bwrap ns=user:[4026532194] uid_map_outer=      1000       1000          1;
+  pid=579188 comm=python3 ns=user:[4026532194] uid_map_outer=      1000       1000          1;
+inside uid=1000 uid_map=1000 0 1 ns=user:[4026532194]
+===== non-root, nodev =====
+outer:
+  pid=579416 comm=bwrap ns=user:[4026531837] uid_map_outer=         0          0 4294967295;
+  pid=579418 comm=bwrap ns=user:[4026532104] uid_map_outer=      1000       1000          1;
+  pid=579423 comm=python3 ns=user:[4026532104] uid_map_outer=      1000       1000          1;
+inside uid=1000 uid_map=1000 1000 1 ns=user:[4026532104]

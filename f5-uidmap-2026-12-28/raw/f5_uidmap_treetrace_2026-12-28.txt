@@ -1,0 +1,24 @@
+===== NON-ROOT CALLER (uid 1000) =====
+-- process table during run (pid ppid comm uid ns/user uid_map_outer_view) --
+578872 578867 sudo uid=1000 caps=000001ffffffffff ns=user:[4026531837] map=         0          0 4294967295;
+578877 578876 sudo uid=0 caps=000001ffffffffff ns=user:[4026531837] map=         0          0 4294967295;
+578880 578877 bwrap uid=1000 caps=0000000000000000 ns=user:[4026531837] map=         0          0 4294967295;
+578884 578880 bwrap uid=1000 caps=0000000000000000 ns=user:[4026532194] map=      1000       1000          1;
+578886 578884 python3 uid=1000 caps=0000000000000000 ns=user:[4026532194] map=      1000       1000          1;
+inside: uid=1000 gid=1000
+inside: uid_map=1000 0 1
+inside: gid_map=1000 0 1
+inside: ns/user=user:[4026532194]
+inside: uid_line=1000	1000	1000	1000
+inside: caps=CapInh:0000000000000000,CapPrm:0000000000000000,CapEff:0000000000000000,CapBnd:0000000000000000,CapAmb:0000000000000000,NoNewPrivs:1
+inside stat /tmp/pqr-f5-check/work: uid=1000 gid=1000 mode=755
+inside stat /tmp/pqr-f5-check/work/probe.txt: uid=1000 gid=1000 mode=644
+inside stat /tmp/pqr-f5-check/trusted: uid=65534 gid=65534 mode=755
+inside stat /tmp/pqr-f5-check/trusted/trusted.txt: uid=65534 gid=65534 mode=644
+inside stat /tmp/pqr-f5-check/trusted/secret.txt: uid=65534 gid=65534 mode=600
+inside stat /etc/hostname: uid=65534 gid=65534 mode=644
+inside read /tmp/pqr-f5-check/trusted/trusted.txt: 'trusted-root-0644'
+inside read /tmp/pqr-f5-check/trusted/secret.txt: ERR [Errno 13] Permission denied: '/tmp/pqr-f5-check/trusted/secret.txt'
+inside write trusted: ERR errno=30 [Errno 30] Read-only file system: '/tmp/pqr-f5-check/trusted/new.txt'
+inside write work: OK uid=1000 gid=1000
+

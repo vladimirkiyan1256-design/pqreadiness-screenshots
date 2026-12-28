@@ -1,0 +1,19 @@
+== single (non-root) ==
+single inside (map written 1000 1000 1): uid=1000 euid=1000
+single inside (map written 1000 1000 1): /proc/self/uid_map=1000 1000 1
+single inside (map written 1000 1000 1): /proc/self/gid_map=1000 1000 1
+== nested (non-root) ==
+P inside (map written 0 1000 1): uid=0 euid=0
+P inside (map written 0 1000 1): /proc/self/uid_map=0 1000 1
+P inside (map written 0 1000 1): /proc/self/gid_map=0 1000 1
+C inside (map written 1000 0 1 in P): uid=1000 euid=1000
+C inside (map written 1000 0 1 in P): /proc/self/uid_map=1000 0 1
+C inside (map written 1000 0 1 in P): /proc/self/gid_map=1000 0 1
+== nested outer view while alive ==
+pid=578811 outer_uid_map=      1000       1000          1;
+P inside (map written 0 1000 1): uid=0 euid=0
+P inside (map written 0 1000 1): /proc/self/uid_map=0 1000 1
+P inside (map written 0 1000 1): /proc/self/gid_map=0 1000 1
+C inside (map written 1000 0 1 in P): uid=1000 euid=1000
+C inside (map written 1000 0 1 in P): /proc/self/uid_map=1000 0 1
+C inside (map written 1000 0 1 in P): /proc/self/gid_map=1000 0 1
