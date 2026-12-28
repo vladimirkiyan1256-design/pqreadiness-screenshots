@@ -12,18 +12,49 @@ index e392005..6e6819c 100644
  ## Что детектируется
  
 diff --git a/pqreadiness/cli.py b/pqreadiness/cli.py
-index 7705718..2048399 100644
+index 7705718..6798bb3 100644
 --- a/pqreadiness/cli.py
 +++ b/pqreadiness/cli.py
-@@ -1650,8 +1650,10 @@ def main(argv: list[str] | None = None) -> int:
-                  "location": asset.location, "line": asset.line, "evidence": asset.evidence}
-                 for asset in result.assets if asset.surface == "source"
-             ]
-+            target_path = Path(args.paths[0])
-+            scan_base = target_path if target_path.is_dir() else target_path.parent
+@@ -51,9 +51,12 @@ def run_scan(paths: list[str], endpoints: list[tuple[str, int]], timeout: float,
+     result.exclude_patterns = patterns
+     result.default_exclude = defaults
+     for path in paths:
++        base = Path(path).parent if Path(path).is_file() else Path(path)
++        n0 = len(result.assets)
+         source_detect.scan_path(path, result, exclude_tests=exclude_tests, exclude=scan_patterns)
++        for asset in result.assets[n0:]:
++            asset.scan_base = str(base)
+         result.dependencies.extend(manifests.scan_path(path, exclude=scan_patterns))
+-        base = Path(path).parent if Path(path).is_file() else Path(path)
+         for manifest in manifests.manifest_files(path, exclude=scan_patterns):
+             result.manifest_files.append(str(manifest.relative_to(base)))
+     if endpoints:
+@@ -1645,13 +1648,22 @@ def main(argv: list[str] | None = None) -> int:
+         from .git import GitError, history_report, is_repo
+ 
+         if is_repo(args.paths[0]):
+-            items = [
+-                {"algorithm": asset.algorithm.label, "severity": asset.algorithm.severity,
+-                 "location": asset.location, "line": asset.line, "evidence": asset.evidence}
+-                for asset in result.assets if asset.surface == "source"
+-            ]
++            # asset.location is relative to each scan target's base; group the
++            # assets by that base so every group resolves against its own
++            # directory (a single base would misattribute other targets).
++            groups: dict[str, list[dict]] = {}
++            for asset in result.assets:
++                if asset.surface != "source":
++                    continue
++                groups.setdefault(asset.scan_base, []).append(
++                    {"algorithm": asset.algorithm.label, "severity": asset.algorithm.severity,
++                     "location": asset.location, "line": asset.line, "evidence": asset.evidence})
              try:
 -                rows = history_report(args.paths[0], items)
-+                rows = history_report(args.paths[0], items, base=scan_base)
++                rows: list[dict] = []
++                for scan_base, items in groups.items():
++                    rows.extend(history_report(
++                        args.paths[0], items,
++                        base=Path(scan_base) if scan_base else None))
              except GitError as exc:
                  print(f"warning: git history: {exc}", file=sys.stderr)
              else:
@@ -128,11 +159,25 @@ index c927c9e..d9fb2ba 100644
          return None
 -    return Commit(sha=parts[0], date=parts[1], author=parts[2], subject=parts[3])
 +    return Commit(sha=sha, date=date, author=author, subject=subject)
+diff --git a/pqreadiness/models.py b/pqreadiness/models.py
+index bc8555e..ef2d54e 100644
+--- a/pqreadiness/models.py
++++ b/pqreadiness/models.py
+@@ -44,6 +44,9 @@ class CryptoAsset:
+     confidence: str = ""
+     analysis_completeness: str = ""
+     exploitability: str = ""
++    # Directory asset.location is relative to (the scan target: a directory,
++    # or the parent of a single file); set by run_scan, not serialized.
++    scan_base: str = ""
+ 
+     @property
+     def asset_id(self) -> str:
 diff --git a/tests/test_git.py b/tests/test_git.py
-index 9b3a3f2..e51f61d 100644
+index 9b3a3f2..d587a93 100644
 --- a/tests/test_git.py
 +++ b/tests/test_git.py
-@@ -128,3 +128,96 @@ def test_history_report_caches_and_tolerates_unknown(tmp_path):
+@@ -128,3 +128,119 @@ def test_history_report_caches_and_tolerates_unknown(tmp_path):
      assert rows[0]["commit"] is not None
      assert rows[1]["commit"] is None
      assert rows[1]["date"] is None
@@ -229,3 +274,26 @@ index 9b3a3f2..e51f61d 100644
 +    rows = json.loads((out / "git-history.json").read_text(encoding="utf-8"))
 +    assert rows[0]["location"] == "a.py"
 +    assert rows[0]["commit"] == sub_sha
++
++
++@git
++def test_history_report_cli_resolves_multiple_targets(tmp_path):
++    import json
++
++    from pqreadiness.cli import main
++
++    repo = make_repo(tmp_path / "repo")
++    (repo / "a.py").write_text("import hashlib\nhashlib.md5(b'x')\n")
++    root_sha = commit(repo, "root a.py adds md5")
++    sub = repo / "sub"
++    sub.mkdir()
++    (sub / "b.py").write_text("import hashlib\nhashlib.md5(b'x')\n")
++    sub_sha = commit(repo, "sub/b.py adds md5")
++
++    out = tmp_path / "out"
++    assert main(["scan", str(repo / "a.py"), str(sub), "--out", str(out),
++                 "--git-history"]) == 0
++    rows = json.loads((out / "git-history.json").read_text(encoding="utf-8"))
++    by_location = {row["location"]: row["commit"] for row in rows}
++    assert by_location["a.py"] == root_sha
++    assert by_location["b.py"] == sub_sha
