@@ -140,10 +140,29 @@ See `TEST_RESULTS_AUD02_AUD04.txt` for exact commands and output.
 
 - No real external service is contacted. Network tests use a local `http.server` on 127.0.0.1
   and a mocked `socket.getaddrinfo`; external URLs use TEST-NET `203.0.113.10` literals.
-- A live TLS handshake against a local HTTPS endpoint was not exercised (HTTPS uses the default
-  SSL context with `server_hostname=host`; no local TLS server was set up in this run).
+- HTTPS pinning **is** runtime-verified in round 2 against a real local TLS server with a
+  self-signed certificate carrying an IP SAN for 127.0.0.1: pinned round trip through a client
+  `ssl_context` (`OpenAICompatibleClient.ssl_context`), untrusted certificate fails closed with
+  `LLMError` before any payload is delivered, and a redirect over TLS is refused without a
+  second request (`test_https_pinned_local_endpoint_round_trip`,
+  `test_https_untrusted_certificate_fails_closed`, `test_https_redirect_is_refused_over_tls`).
 - DNS pinning protects `OpenAICompatibleClient._request()`; custom transports passed to other
   code paths are outside this change.
 - `scripts/check_reports.py` evaluated only the committed HEAD (d4899d3), not the uncommitted
   working tree; generated reports were deliberately left untouched.
 - No commit/push/PR/CI/Stage 2 was performed; PR #65 remains blocked pending review of this diff.
+
+## Round 2 — reviewer P2 follow-ups (2026-12-28, same working tree)
+
+- **Finding id identity policy.** `from_hypothesis()` (used by `semantic.add_finding`),
+  `from_semantic()` and `from_xmodule()` now mask evidence *before* computing
+  `finding_id`, so the fingerprint always agrees with the stored evidence; a deterministic
+  mask means a secret and its masked form never yield different ids for the same call site.
+  The policy is documented in `pqreadiness/identity.py`. Tests:
+  `test_hypothesis_id_is_taken_from_masked_evidence`, updated
+  `test_add_finding_masks_secret_shaped_evidence` (see TEST_RESULTS note on the one
+  changed assertion).
+- **`/`-containing secrets.** `redact._CANDIDATE` now includes `/` and `_looks_like_secret`
+  accepts upper+lower with `+`/`=`/`, so 40-char AWS-style secret access keys containing
+  `/` are masked. Test: `test_mask_secrets_covers_slash_containing_secrets`.
+- **HTTPS pinning runtime check.** See Limitations above — now verified, not assumed.

@@ -1,62 +1,46 @@
-AUD-02 / AUD-04 verification results (working tree on d4899d3aadb983111ccb6f901083f1ab10dcafb3)
-All commands were run from /vercel/sandbox/repo with .venv/bin/python.
+AUD-02 / AUD-04 verification results, round 2 (reviewer P2 fixes)
+Working tree on d4899d3aadb983111ccb6f901083f1ab10dcafb3, all commands from /vercel/sandbox/repo.
 
-1) Targeted AUD-04/AUD-02 command
+1) Targeted AUD-04
 $ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -p no:cacheprovider \
-    tests/test_llm.py tests/test_lexer_and_redact.py tests/test_finding_model.py -x -q
-....................................................................     [100%]
-68 passed in 2.71s
+    tests/test_finding_model.py tests/test_lexer_and_redact.py -q
+55 passed in 1.92s
 
-2) New AUD-02 regression file
+2) AUD-02 incl. new live-TLS tests
 $ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -p no:cacheprovider \
     tests/test_aud02_endpoint_policy.py -q
-................................................                         [100%]
-48 passed in 5.92s
+51 passed in 8.27s
 
-3) Affected LLM/finding/cli sweep (11 files)
-$ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -p no:cacheprovider \
-    tests/test_llm.py tests/test_lexer_and_redact.py tests/test_finding_model.py \
-    tests/test_llm_discovery.py tests/test_phase6_llm.py tests/test_stage3_llm.py \
-    tests/test_integration_smoke.py tests/test_library_models.py tests/test_agents.py \
-    tests/test_cli_and_source.py tests/test_aud02_endpoint_policy.py -q
-216 passed, 1 skipped in 13.58s
+3) Affected sweep (finding/redact/llm/semantic/xmodule)
+164 passed, 2 skipped in 5.86s
+(test_finding_model, test_lexer_and_redact, test_aud02_endpoint_policy, test_llm,
+ test_library_models, test_semantic, test_stage2_semantic, test_stage5_xmodule)
 
 4) Full suite
 $ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests
-2009 passed, 110 skipped in 257.04s (0:04:17)
-exit code 0
-(full output: FULL_PYTEST.log)
+see FULL_PYTEST.log
 
-5) Compile and whitespace checks
-$ .venv/bin/python -m compileall -q pqreadiness tests scripts
-exit 0
-$ git diff --check
-exit 0
+5) compileall / git diff --check — exit 0
 
-6) Report consistency
-$ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/check_reports.py
+6) scripts/check_reports.py — exit 0
 живое рабочее дерево не проверялось: проверен только чистый detached worktree закоммиченного HEAD d4899d3aadb9 (в рабочем дереве есть незакоммиченные изменения)
 отчёты соответствуют генератору: 8 файлов, 41 находок
-exit 0
 
-7) Endpoint classification probe (is_local_endpoint)
-'http://127.0.0.1:11434/v1'                   -> True
-'http://127.0.0.2:11434/v1'                   -> True
-'http://[::1]:11434/v1'                       -> True
-'http://[::ffff:127.0.0.1]:11434/v1'          -> True
-'http://localhost:11434/v1'                   -> True   (only after getaddrinfo returns loopback)
-'http://2130706433/v1'                        -> False
-'http://0x7f000001/v1'                        -> False
-'http://0177.0.0.1/v1'                        -> False
-'http://127.0.0.1./v1'                        -> False
-'http://localhost@evil.example/v1'            -> False
-'http://user@127.0.0.1/v1'                    -> False
-'http://0.0.0.0/v1'                           -> False
-'http://[::]/v1'                              -> False
-'ftp://127.0.0.1/v1'                          -> False
-'not-a-url'                                   -> False
-''                                            -> False
-'http://[::1/v1'                              -> False
-'http://127.0.0.1:bad/v1'                     -> False
-'http:///v1'                                  -> False
-' http://127.0.0.1/v1'                        -> False
+7) Secret scan of git diff (ghp_/AKIA/xox/PRIVATE KEY patterns) — no matches.
+
+Round-2 changes (reviewer P2):
+- Adapter masking before identity: from_hypothesis (semantic.add_finding),
+  from_semantic, from_xmodule now mask evidence and hash the masked text, so
+  finding ids agree with stored evidence (identity.py docstring states the policy).
+- redact._CANDIDATE includes '/' and _looks_like_secret accepts mixed-case+digit
+  and upper+lower with '+'/'='/', so 40-char AWS-style secret keys with '/'
+  are masked.
+- HTTPS pinning runtime-verified with a real local TLS server (self-signed cert
+  with IP SAN 127.0.0.1): pinned round trip with client ssl_context, untrusted
+  cert fails closed with LLMError and no request delivered, redirect over TLS
+  refused with no second request. OpenAICompatibleClient gained an optional
+  ssl_context field; _pinned_handlers/_opener_for accept it.
+- One existing assertion was updated: test_add_finding_masks_secret_shaped_evidence
+  previously asserted the raw secret was still present right after from_hypothesis
+  (masking happened later at add_finding); under the new mask-before-hash policy
+  the adapter masks immediately, so the assertion now expects the masked form.

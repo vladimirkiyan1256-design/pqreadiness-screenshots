@@ -2,6 +2,7 @@
  M pqreadiness/agents/stages.py
  M pqreadiness/cli.py
  M pqreadiness/finding.py
+ M pqreadiness/identity.py
  M pqreadiness/llm/client.py
  M pqreadiness/llm/discovery.py
  M pqreadiness/llm/evals.py

@@ -1,6 +1,6 @@
 diff --git a/pqreadiness/redact.py b/pqreadiness/redact.py
 new file mode 100644
-index 0000000..e15906c
+index 0000000..4fb5a9d
 --- /dev/null
 +++ b/pqreadiness/redact.py
 @@ -0,0 +1,68 @@
@@ -17,7 +17,7 @@ index 0000000..e15906c
 +    r"seed|mnemonic|credential|bearer)"
 +)
 +
-+_CANDIDATE = re.compile(r"[A-Za-z0-9_+=.-]{20,}")
++_CANDIDATE = re.compile(r"[A-Za-z0-9_+=./-]{20,}")
 +_HEX = re.compile(r"[0-9a-fA-F]+")
 +_DIGITS = re.compile(r"[0-9]+")
 +
@@ -47,7 +47,7 @@ index 0000000..e15906c
 +    digit = any(char.isdigit() for char in token)
 +    if upper and lower and digit:
 +        return True
-+    return upper and lower and ("+" in token or "=" in token)
++    return upper and lower and ("+" in token or "=" in token or "/" in token)
 +
 +
 +def _mask(token: str) -> str:

@@ -80,7 +80,7 @@ index 6798bb3..cad16df 100644
          print(f"error: {exc}", file=sys.stderr)
          return 2
 diff --git a/pqreadiness/finding.py b/pqreadiness/finding.py
-index b5691f0..7ddc784 100644
+index b5691f0..22f0e6b 100644
 --- a/pqreadiness/finding.py
 +++ b/pqreadiness/finding.py
 @@ -30,7 +30,7 @@ from __future__ import annotations
@@ -141,11 +141,69 @@ index b5691f0..7ddc784 100644
          related_locations=_related_locations(paths),
          data_flow=_data_flow(asset, reach, paths),
          attack_preconditions=[],
+@@ -458,7 +472,7 @@ def from_xmodule(path: Mapping[str, Any], *, id: str = "",
+         conf = confidence
+     material = str(path.get("material", ""))
+     location = str(sink.get("file", ""))
+-    evidence = str(path.get("reason", "") or material)
++    evidence = redact.mask_secrets(str(path.get("reason", "") or material))
+     line = sink.get("line")
+     record_id = id or finding_id(
+         surface="xmodule", location=location, algorithm=rule_id,
+@@ -525,7 +539,8 @@ def from_hypothesis(hypothesis, *, validation: Iterable[Mapping[str, Any]] | Non
+         function="", channel="", role="location",
+     ) for item in locations[1:]]
+     evidence_items = list(getattr(hypothesis, "evidence", ()) or ())
+-    snippet = str(evidence_items[0].get("snippet", "")) if evidence_items else ""
++    snippet = redact.mask_secrets(
++        str(evidence_items[0].get("snippet", ""))) if evidence_items else ""
+     location = str(first.get("file", ""))
+     line = first.get("line")
+     hyp_id = str(getattr(hypothesis, "hypothesis_id", "") or "")
+@@ -594,9 +609,10 @@ def from_semantic(rule_id: str, *, title: str, category: str,
+     flow = data_flow if data_flow is not None else DataFlow()
+     step_list = [dict(item) for item in steps]
+     related = _related_locations(({"steps": step_list},)) if step_list else []
++    text = redact.mask_secrets(evidence or message)
+     record_id = finding_id(
+         surface="semantic", location=location, algorithm=rule_id,
+-        parameter=function or "", evidence=evidence or message)
++        parameter=function or "", evidence=text)
+     record = Finding(
+         id=record_id,
+         rule_id=rule_id,
+@@ -608,7 +624,7 @@ def from_semantic(rule_id: str, *, title: str, category: str,
+         file=location,
+         line_start=line,
+         line_end=line,
+-        evidence=evidence or message,
++        evidence=text,
+         related_locations=related,
+         data_flow=flow,
+         attack_preconditions=[],
+diff --git a/pqreadiness/identity.py b/pqreadiness/identity.py
+index 9068732..fb76843 100644
+--- a/pqreadiness/identity.py
++++ b/pqreadiness/identity.py
+@@ -8,6 +8,13 @@ algorithm, its parameter and a normalised snippet of the call site are.
+ Two different uses of the same algorithm in the same file stay distinct because
+ the snippet differs; the same use after an edit above it keeps its id because
+ the snippet does not carry line numbers.
++
++Secret-shaped substrings are masked by ``redact.mask_secrets`` *before* the
++fingerprint is taken, and every adapter feeds the masked text both to
++``finding_id`` and to the stored ``evidence`` field.  The identity therefore
++agrees with what is serialised: masking is deterministic, so a secret and its
++masked form never produce two different ids for the same call site, and no id
++depends on a value that must never appear in a report.
+ """
+ from __future__ import annotations
+ 
 diff --git a/pqreadiness/llm/client.py b/pqreadiness/llm/client.py
-index 442c4f7..d00f33e 100644
+index 442c4f7..2905167 100644
 --- a/pqreadiness/llm/client.py
 +++ b/pqreadiness/llm/client.py
-@@ -1,8 +1,12 @@
+@@ -1,8 +1,13 @@
  from __future__ import annotations
  
 +import http.client
@@ -153,12 +211,13 @@ index 442c4f7..d00f33e 100644
  import json
  import os
 +import socket
++import ssl
  import urllib.error
 +import urllib.parse
  import urllib.request
  from dataclasses import dataclass, field
  from typing import Any, Protocol, runtime_checkable
-@@ -23,6 +27,184 @@ class LLMError(RuntimeError):
+@@ -23,6 +28,193 @@ class LLMError(RuntimeError):
          self.status = status
  
  
@@ -301,7 +360,7 @@ index 442c4f7..d00f33e 100644
 +    raise last or OSError("no validated loopback address to connect to")
 +
 +
-+def _pinned_handlers(infos: list[tuple]):
++def _pinned_handlers(infos: list[tuple], ssl_context: ssl.SSLContext | None = None):
 +    class _HTTPConnection(http.client.HTTPConnection):
 +        def connect(self):
 +            self.sock = _connect_pinned(infos, self.timeout, self.source_address)
@@ -317,21 +376,30 @@ index 442c4f7..d00f33e 100644
 +                raise
 +
 +    class _HTTPHandler(urllib.request.HTTPHandler):
++        def __init__(self):
++            super().__init__()
++
 +        def http_open(self, req):
 +            return self.do_open(_HTTPConnection, req)
 +
 +    class _HTTPSHandler(urllib.request.HTTPSHandler):
++        def __init__(self, context=None):
++            super().__init__(context=context if context is not None else ssl_context)
++
 +        def https_open(self, req):
 +            return self.do_open(_HTTPSConnection, req, context=self._context,
 +                                check_hostname=self._check_hostname)
 +
-+    return _HTTPHandler, _HTTPSHandler
++    return _HTTPHandler(), _HTTPSHandler()
 +
 +
-+def _opener_for(base_url: str, allow_external: bool) -> urllib.request.OpenerDirector:
++def _opener_for(base_url: str, allow_external: bool,
++                ssl_context: ssl.SSLContext | None = None) -> urllib.request.OpenerDirector:
 +    handlers: list[Any] = [_RedirectRefusedHandler(), urllib.request.ProxyHandler({})]
 +    if not allow_external:
-+        handlers.extend(_pinned_handlers(_resolve_local_targets(base_url)))
++        handlers.extend(_pinned_handlers(_resolve_local_targets(base_url), ssl_context))
++    elif ssl_context is not None:
++        handlers.append(urllib.request.HTTPSHandler(context=ssl_context))
 +    return urllib.request.build_opener(*handlers)
 +
 +
@@ -343,7 +411,12 @@ index 442c4f7..d00f33e 100644
  @runtime_checkable
  class LLMClient(Protocol):
      model: str
-@@ -55,7 +237,8 @@ class OpenAICompatibleClient:
+@@ -51,11 +243,13 @@ class OpenAICompatibleClient:
+     timeout: float = TIMEOUT
+     structured_output: bool = False
+     max_output_tokens: int | None = None
++    ssl_context: ssl.SSLContext | None = field(default=None, repr=False)
+     last_usage: dict[str, int] | None = field(default=None, repr=False)
  
      def _request(self, system: str, prompt: str,
                   response_format: dict[str, Any] | None,
@@ -353,7 +426,7 @@ index 442c4f7..d00f33e 100644
          if not self.api_key:
              raise LLMError("PQREADINESS_LLM_API_KEY is not set", retryable=False)
          body: dict[str, Any] = {
-@@ -73,19 +256,25 @@ class OpenAICompatibleClient:
+@@ -73,19 +267,25 @@ class OpenAICompatibleClient:
              body["max_tokens"] = limit
          if response_format is not None:
              body["response_format"] = response_format
@@ -367,7 +440,7 @@ index 442c4f7..d00f33e 100644
 -            method="POST",
 -        )
          self.last_usage = None
-+        opener = _opener_for(self.base_url, allow_external)
++        opener = _opener_for(self.base_url, allow_external, self.ssl_context)
 +        try:
 +            request = urllib.request.Request(
 +                f"{self.base_url.rstrip('/')}/chat/completions",
@@ -389,7 +462,7 @@ index 442c4f7..d00f33e 100644
          except urllib.error.HTTPError as exc:
              retryable = exc.code == 429 or exc.code >= 500
              retry_after = None
-@@ -95,8 +284,13 @@ class OpenAICompatibleClient:
+@@ -95,8 +295,13 @@ class OpenAICompatibleClient:
                      retry_after = float(header)
                  except ValueError:
                      retry_after = None
@@ -404,7 +477,7 @@ index 442c4f7..d00f33e 100644
                  retryable=retryable,
                  retry_after=retry_after, status=exc.code,
              ) from exc
-@@ -117,14 +311,17 @@ class OpenAICompatibleClient:
+@@ -117,14 +322,17 @@ class OpenAICompatibleClient:
                             retryable=False) from exc
  
      def complete(self, system: str, prompt: str,
@@ -425,7 +498,7 @@ index 442c4f7..d00f33e 100644
          if schema is not None:
              response_format = {
                  "type": "json_schema",
-@@ -132,7 +329,8 @@ class OpenAICompatibleClient:
+@@ -132,7 +340,8 @@ class OpenAICompatibleClient:
              }
          else:
              response_format = {"type": "json_object"}
@@ -643,10 +716,15 @@ index ef2d54e..b7fc570 100644
          self._findings.append(record)
  
 diff --git a/pqreadiness/redact.py b/pqreadiness/redact.py
-index 0c4aae2..e15906c 100644
+index 0c4aae2..4fb5a9d 100644
 --- a/pqreadiness/redact.py
 +++ b/pqreadiness/redact.py
-@@ -15,6 +15,21 @@ _CANDIDATE = re.compile(r"[A-Za-z0-9_+=.-]{20,}")
+@@ -11,10 +11,25 @@ HINT = re.compile(
+     r"seed|mnemonic|credential|bearer)"
+ )
+ 
+-_CANDIDATE = re.compile(r"[A-Za-z0-9_+=.-]{20,}")
++_CANDIDATE = re.compile(r"[A-Za-z0-9_+=./-]{20,}")
  _HEX = re.compile(r"[0-9a-fA-F]+")
  _DIGITS = re.compile(r"[0-9]+")
  
@@ -668,6 +746,15 @@ index 0c4aae2..e15906c 100644
  
  def _looks_like_secret(token: str) -> bool:
      if _HEX.fullmatch(token):
+@@ -26,7 +41,7 @@ def _looks_like_secret(token: str) -> bool:
+     digit = any(char.isdigit() for char in token)
+     if upper and lower and digit:
+         return True
+-    return upper and lower and ("+" in token or "=" in token)
++    return upper and lower and ("+" in token or "=" in token or "/" in token)
+ 
+ 
+ def _mask(token: str) -> str:
 @@ -41,7 +56,13 @@ def _mask_line(line: str) -> str:
  
  
@@ -684,28 +771,73 @@ index 0c4aae2..e15906c 100644
 +        text = pattern.sub(lambda m: _mask_literal(m.group(0)), text)
      return "".join(_mask_line(line) for line in text.splitlines(keepends=True))
 diff --git a/tests/test_finding_model.py b/tests/test_finding_model.py
-index c7cb868..1812d72 100644
+index c7cb868..b1f3f6f 100644
 --- a/tests/test_finding_model.py
 +++ b/tests/test_finding_model.py
-@@ -537,3 +537,130 @@ def test_scan_json_is_built_from_findings_not_asset_positions():
+@@ -14,7 +14,9 @@ from pqreadiness.finding import (
+     Location, apply_verification, finding, from_crypto_asset, from_dependency,
+     from_hypothesis, from_verification, from_xmodule, language_of,
+ )
++from pqreadiness.identity import finding_id
+ from pqreadiness.llm.hypothesis import Hypothesis
++from pqreadiness.redact import mask_secrets
+ from pqreadiness.models import AlgorithmInfo, CryptoAsset, ScanResult
+ from pqreadiness.registry import lookup
+ from pqreadiness.score import score
+@@ -537,3 +539,165 @@ def test_scan_json_is_built_from_findings_not_asset_positions():
      assert extra_entry["location"] == "app.py"
      assert extra_entry["algorithm"] == extra.algorithm
      assert extra_entry["finding"] == extra.to_dict()
 +
 +
 +def test_add_finding_masks_secret_shaped_evidence():
-+    # AUD-04: the adapter path (semantic.add_finding) must mask like add().
++    # AUD-04, per the reviewer's P2: the adapter path (semantic.add_finding)
++    # masks evidence before the record is created, and the finding id is taken
++    # from the masked text, so the secret never lands on the finding at all.
 +    secret = "gh" + "p_" + "a" * 36
 +    record = from_hypothesis(
 +        _hypothesis(evidence=[{"file": "app.py", "line": 7,
 +                               "snippet": f'token = "{secret}"'}],
 +                    status="verified"),
 +        validation=[{"outcome": "reproduced", "name": "t"}])
-+    assert secret in record.evidence
++    assert secret not in record.evidence
++    assert "<masked" in record.evidence
 +    result = ScanResult()
 +    result.add_finding(record)
 +    assert secret not in record.evidence
 +    assert "<masked" in record.evidence
++
++
++def test_hypothesis_id_is_taken_from_masked_evidence():
++    # AUD-04 P2: the identity fingerprint must agree with the stored (masked)
++    # evidence, not with the raw secret; masking is deterministic, so the id
++    # equals the one computed from the masked form.
++    secret = "gh" + "p_" + "a" * 36
++    record = from_hypothesis(
++        _hypothesis(evidence=[{"file": "app.py", "line": 7,
++                               "snippet": f'token = "{secret}"'}],
++                    status="verified"),
++        validation=[{"outcome": "reproduced", "name": "t"}])
++    expected = finding_id(surface="llm", location="app.py",
++                          algorithm="H-1", parameter="randomness",
++                          evidence='token = "<masked 40 chars>"')
++    assert record.id == expected
++    assert finding_id(surface="llm", location="app.py",
++                      algorithm="H-1", parameter="randomness",
++                      evidence=f'token = "{secret}"') != record.id
++
++
++def test_mask_secrets_covers_slash_containing_secrets():
++    # AUD-04 P2: a 40-char base64 secret key containing '/' (AWS secret
++    # access keys are base64 and may contain '/'), must be masked.
++    aws = "AbC" + "d" * 16 + "/" + "Ef" + "g" * 18
++    assert len(aws) == 40 and "/" in aws
++    masked = mask_secrets(f"aws_secret_access_key = {aws}")
++    assert aws not in masked
++    assert "<masked 40 chars>" in masked
++    # Plain words, paths and code stay readable.
++    assert "src/pqreadiness/detect/source.py" in mask_secrets(
++        "see src/pqreadiness/detect/source.py for the walker")
 +
 +
 +def test_assets_setter_masks_secret_shaped_evidence():
@@ -1125,19 +1257,22 @@ index f378168..88b13ab 100644
      def complete(self, system: str, prompt: str) -> str:
 diff --git a/tests/test_aud02_endpoint_policy.py b/tests/test_aud02_endpoint_policy.py
 new file mode 100644
-index 0000000..1f9197d
+index 0000000..8350ac7
 --- /dev/null
 +++ b/tests/test_aud02_endpoint_policy.py
-@@ -0,0 +1,386 @@
+@@ -0,0 +1,488 @@
 +"""AUD-02 regressions: local-endpoint classification, consent and redirect refusal."""
 +from __future__ import annotations
 +
++import ipaddress
 +import json
 +import socket
++import ssl
 +import threading
 +from http.server import BaseHTTPRequestHandler, HTTPServer
 +
 +import pytest
++from cryptography.hazmat.primitives import serialization
 +
 +from pqreadiness.agents.contracts import Finding
 +from pqreadiness.llm import LLMError, OpenAICompatibleClient, explain
@@ -1384,8 +1519,17 @@ index 0000000..1f9197d
 +
 +        self.httpd = HTTPServer(("127.0.0.1", 0), Handler)
 +        self.port = self.httpd.server_address[1]
++        self.scheme = "http"
 +        self.url = f"http://127.0.0.1:{self.port}"
 +        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
++
++    def wrap_tls(self, certfile, keyfile):
++        """Turn the running server into an HTTPS server (self-signed)."""
++        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
++        context.load_cert_chain(certfile, keyfile)
++        self.httpd.socket = context.wrap_socket(self.httpd.socket, server_side=True)
++        self.scheme = "https"
++        self.url = f"https://127.0.0.1:{self.port}"
 +
 +    def __enter__(self):
 +        self.thread.start()
@@ -1515,3 +1659,93 @@ index 0000000..1f9197d
 +        assert client.complete("sys", "prompt") == "{}"
 +        assert len(server.requests) == 1
 +        assert server.requests[0]["headers"].get("authorization") == "Bearer test-key"
++
++
++def _self_signed_cert(tmp_path):
++    """One self-signed certificate with an IP SAN for 127.0.0.1."""
++    from cryptography import x509
++    from cryptography.hazmat.primitives import hashes
++    from cryptography.hazmat.primitives.asymmetric import rsa
++    from cryptography.x509.oid import NameOID
++    import datetime
++
++    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
++    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1")])
++    now = datetime.datetime.now(datetime.timezone.utc)
++    cert = (
++        x509.CertificateBuilder()
++        .subject_name(name)
++        .issuer_name(name)
++        .public_key(key.public_key())
++        .serial_number(x509.random_serial_number())
++        .not_valid_before(now - datetime.timedelta(days=1))
++        .not_valid_after(now + datetime.timedelta(days=1))
++        .add_extension(
++            x509.SubjectAlternativeName(
++                [x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
++            critical=False,
++        )
++        .sign(key, hashes.SHA256())
++    )
++    key_path = tmp_path / "server.key"
++    cert_path = tmp_path / "server.crt"
++    key_path.write_bytes(
++        key.private_bytes(
++            serialization.Encoding.PEM,
++            serialization.PrivateFormat.TraditionalOpenSSL,
++            serialization.NoEncryption(),
++        ))
++    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
++    return str(cert_path), str(key_path)
++
++
++def _client_ssl_context(cert_path):
++    context = ssl.create_default_context(cafile=cert_path)
++    return context
++
++
++def test_https_pinned_local_endpoint_round_trip(tmp_path):
++    # Runtime check: a real TLS server on loopback, client pinned to the
++    # resolved sockaddr, self-signed cert trusted through ssl_context.
++    cert_path, key_path = _self_signed_cert(tmp_path)
++    with _Server() as server:
++        server.wrap_tls(cert_path, key_path)
++        client = OpenAICompatibleClient(
++            api_key="test-key", base_url=f"{server.url}/v1", timeout=5.0,
++            ssl_context=_client_ssl_context(cert_path))
++        assert client.complete("sys", "prompt") == "{}"
++        assert len(server.requests) == 1
++        assert server.requests[0]["headers"].get("authorization") == "Bearer test-key"
++        assert server.scheme == "https"
++
++
++def test_https_untrusted_certificate_fails_closed(tmp_path):
++    # Without a trusting ssl_context the self-signed chain is rejected before
++    # any payload is sent; the error is an LLMError, not a raw exception.
++    cert_path, key_path = _self_signed_cert(tmp_path)
++    with _Server() as server:
++        server.wrap_tls(cert_path, key_path)
++        client = OpenAICompatibleClient(
++            api_key="test-key", base_url=f"{server.url}/v1", timeout=5.0)
++        with pytest.raises(LLMError):
++            client.complete("sys", "prompt")
++        assert server.requests == []
++
++
++def test_https_redirect_is_refused_over_tls(tmp_path):
++    # The redirect refusal also holds on the pinned TLS path: the POST is
++    # never re-sent to the Location target.
++    cert_path, key_path = _self_signed_cert(tmp_path)
++    with _Server() as target:
++        with _Server(status=302,
++                     headers={"Location": f"{target.url}/steal"},
++                     payload=b"") as origin:
++            origin.wrap_tls(cert_path, key_path)
++            client = OpenAICompatibleClient(
++                api_key="test-key", base_url=f"{origin.url}/v1", timeout=5.0,
++                ssl_context=_client_ssl_context(cert_path))
++            with pytest.raises(LLMError) as info:
++                client.complete("sys", "prompt")
++            assert "redirect" in str(info.value).lower()
++            assert len(origin.requests) == 1
++            assert target.requests == []
