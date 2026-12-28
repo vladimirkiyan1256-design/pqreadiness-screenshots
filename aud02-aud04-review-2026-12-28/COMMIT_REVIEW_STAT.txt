@@ -1,0 +1,42 @@
+$ git diff --stat d4899d3 -- pqreadiness tests
+ pqreadiness/agents/orchestrator.py  |   7 +-
+ pqreadiness/agents/stages.py        |   7 +-
+ pqreadiness/cli.py                  |   7 +-
+ pqreadiness/finding.py              |  32 ++-
+ pqreadiness/identity.py             |   7 +
+ pqreadiness/llm/client.py           | 241 ++++++++++++++++--
+ pqreadiness/llm/discovery.py        |  34 ++-
+ pqreadiness/llm/evals.py            |   2 +-
+ pqreadiness/llm/explain.py          |  39 ++-
+ pqreadiness/models.py               |  12 +
+ pqreadiness/redact.py               |  27 +-
+ tests/test_aud02_endpoint_policy.py | 488 ++++++++++++++++++++++++++++++++++++
+ tests/test_finding_model.py         | 164 ++++++++++++
+ tests/test_integration_smoke.py     |   2 +-
+ tests/test_lexer_and_redact.py      |  47 ++++
+ tests/test_llm.py                   |  88 ++++++-
+ tests/test_llm_discovery.py         |   2 +
+ tests/test_phase6_llm.py            |  24 +-
+ tests/test_stage3_llm.py            |   2 +
+ 19 files changed, 1165 insertions(+), 67 deletions(-)
+
+$ git diff --name-status d4899d3 -- pqreadiness tests
+M	pqreadiness/agents/orchestrator.py
+M	pqreadiness/agents/stages.py
+M	pqreadiness/cli.py
+M	pqreadiness/finding.py
+M	pqreadiness/identity.py
+M	pqreadiness/llm/client.py
+M	pqreadiness/llm/discovery.py
+M	pqreadiness/llm/evals.py
+M	pqreadiness/llm/explain.py
+M	pqreadiness/models.py
+M	pqreadiness/redact.py
+A	tests/test_aud02_endpoint_policy.py
+M	tests/test_finding_model.py
+M	tests/test_integration_smoke.py
+M	tests/test_lexer_and_redact.py
+M	tests/test_llm.py
+M	tests/test_llm_discovery.py
+M	tests/test_phase6_llm.py
+M	tests/test_stage3_llm.py

@@ -7,8 +7,17 @@ classification and HTTP redirect refusal), and their regression tests.
 
 ## Working tree
 
-- 17 modified tracked files, +614 / -61 (`FULL_DIFF_d4899d3.diff`), plus one new test file:
-  `tests/test_aud02_endpoint_policy.py` (386 lines, included at the end of the same diff).
+- 18 modified tracked files (+677 / -67), plus one new test file
+  `tests/test_aud02_endpoint_policy.py` (488 lines, mode 100644): 19 files in total,
+  +1165 / -67 (`FULL_DIFF_d4899d3.diff`, 19 `diff --git` sections). `GIT_STATUS_SHORT.txt`
+  shows the same 18 `M` tracked files and the one new `??` test file.
+- `COMMIT_REVIEW.diff`: the precise commit-review diff — the exact same 19 file sections
+  produced by `git add -N tests/test_aud02_endpoint_policy.py && git diff d4899d3 -- pqreadiness tests`
+  (in `git diff` path order; the content of every section is byte-identical to
+  `FULL_DIFF_d4899d3.diff`, which only places the new file last). `COMMIT_REVIEW_STAT.txt`:
+  `git diff --stat` and `git diff --name-status` for that range. `git apply --check` against a
+  clean `d4899d3` worktree succeeds, and applying it reproduces the working-tree content of
+  all 19 files.
 - `REDACT_FULL_AS_NEW.diff`: `pqreadiness/redact.py` shown in full as a new file, because the
   token-masking patterns (`_TOKEN_PATTERNS`, `mask_secrets`) are the core of AUD-04 and are hard
   to review from a small hunk.
@@ -124,11 +133,14 @@ plus `test_refresh_from_crypto_asset_masks_evidence`, the existing
 
 See `TEST_RESULTS_AUD02_AUD04.txt` for exact commands and output.
 
-- `tests/test_aud02_endpoint_policy.py` — 48 passed in 5.92s.
-- `tests/test_llm.py tests/test_lexer_and_redact.py tests/test_finding_model.py -x -q` — 68 passed in 2.71s.
-- Affected LLM/finding sweep (11 files) — 216 passed, 1 skipped in 13.58s.
-- Full `tests` suite — 2009 passed, 110 skipped in 257.04s (0:04:17), exit 0.
-  Full log: `FULL_PYTEST.log`.
+- `tests/test_aud02_endpoint_policy.py` — 51 passed in 8.27s (includes the three live-TLS tests).
+- AUD-04 targeted `tests/test_finding_model.py tests/test_lexer_and_redact.py` — 55 passed in 1.92s.
+- Affected LLM/finding sweep (8 files: finding_model, lexer_and_redact, aud02_endpoint_policy,
+  llm, library_models, semantic, stage2_semantic, stage5_xmodule) — 164 passed, 2 skipped in 5.86s.
+- Full `tests` suite (rerun on the final working tree after the last edit) — 2014 passed,
+  110 skipped in 263.07s (0:04:23), exit 0. Full log: `FULL_PYTEST.log`.
+- Tracked diff vs `d4899d3` is byte-identical to `FULL_DIFF_d4899d3.diff` (18 modified tracked
+  files, +677 / -67; 19 sections including the new test file).
 - `python -m compileall -q pqreadiness tests scripts` — exit 0.
 - `git diff --check` — exit 0.
 - `scripts/check_reports.py` — exit 0:
