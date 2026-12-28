@@ -1,0 +1,442 @@
+diff --git a/pqreadiness/agents/orchestrator.py b/pqreadiness/agents/orchestrator.py
+index c23dc40..e2325fa 100644
+--- a/pqreadiness/agents/orchestrator.py
++++ b/pqreadiness/agents/orchestrator.py
+@@ -29,13 +29,15 @@ class Orchestrator:
+     """
+ 
+     def __init__(self, out_dir: str | Path, target: str, llm_client=None,
+-                 memory=None, recall_search=None, profile: str = "enterprise") -> None:
++                 memory=None, recall_search=None, profile: str = "enterprise",
++                 llm_allow_external: bool = False) -> None:
+         self.out_dir = Path(out_dir)
+         self.target = target
+         self.llm_client = llm_client
+         self.memory = memory
+         self.recall_search = recall_search
+         self.profile = profile
++        self.llm_allow_external = llm_allow_external
+         self.trace: list[TraceEvent] = []
+ 
+     def _step(self, agent: Agent, payload, action: str):
+@@ -98,7 +100,8 @@ class Orchestrator:
+         reporter = ReporterAgent(self.out_dir, self.target, self.profile)
+         artifacts = self._step(reporter, scan, "write artifacts")
+ 
+-        explainer = ExplainerAgent(self.out_dir, self.llm_client, history=history)
++        explainer = ExplainerAgent(self.out_dir, self.llm_client, history=history,
++                                   allow_external=self.llm_allow_external)
+         explained, explanation_errors = self._step(explainer, findings, "explain findings")
+         artifacts.update(explained)
+         for message in explanation_errors:
+diff --git a/pqreadiness/agents/stages.py b/pqreadiness/agents/stages.py
+index a1a277f..99b2ab4 100644
+--- a/pqreadiness/agents/stages.py
++++ b/pqreadiness/agents/stages.py
+@@ -173,15 +173,18 @@ class RecallAgent(Agent):
+ class ExplainerAgent(Agent):
+     name = "explainer"
+ 
+-    def __init__(self, out_dir: Path, client=None, history=None) -> None:
++    def __init__(self, out_dir: Path, client=None, history=None,
++                 allow_external: bool = False) -> None:
+         self.out_dir = out_dir
+         self.client = client
+         self.history = history or {}
++        self.allow_external = allow_external
+ 
+     def run(self, findings: FindingSet) -> tuple[dict[str, str], tuple[str, ...]]:
+         from ..llm import explain, to_json, to_markdown
+ 
+-        explanations, errors = explain(findings.findings, self.client, history=self.history)
++        explanations, errors = explain(findings.findings, self.client, history=self.history,
++                                       allow_external=self.allow_external)
+         self.out_dir.mkdir(parents=True, exist_ok=True)
+         written = {}
+         for name, content in (("explanations.md", to_markdown(explanations, errors)),
+diff --git a/pqreadiness/cli.py b/pqreadiness/cli.py
+index 6798bb3..cad16df 100644
+--- a/pqreadiness/cli.py
++++ b/pqreadiness/cli.py
+@@ -605,6 +605,10 @@ def build_parser() -> argparse.ArgumentParser:
+     agent.add_argument("--explain", action="store_true",
+                        help="write explanations.md/json; uses the LLM when "
+                             "PQREADINESS_LLM_API_KEY is set, rules otherwise")
++    agent.add_argument("--llm-allow-external", action="store_true",
++                       help="consent to sending masked finding evidence to an external LLM "
++                            "endpoint; a local endpoint is always allowed, and without "
++                            "consent explanations fall back to rules")
+     agent.add_argument("--memory", nargs="?", const="", metavar="PATH", default=None,
+                        help="remember this scan and compare with past scans "
+                             "(default file: pqreadiness-panel/memory.sqlite3)")
+@@ -1004,7 +1008,8 @@ def run_agent_command(args) -> int:
+     try:
+         pipeline = Orchestrator(args.out, target, client, memory=memory,
+                                 recall_search=recall_search,
+-                                profile=args.profile).run(args.paths, endpoints)
++                                profile=args.profile,
++                                llm_allow_external=args.llm_allow_external).run(args.paths, endpoints)
+     except AgentError as exc:
+         print(f"error: {exc}", file=sys.stderr)
+         return 2
+diff --git a/pqreadiness/llm/explain.py b/pqreadiness/llm/explain.py
+index d23a3e4..7f2d256 100644
+--- a/pqreadiness/llm/explain.py
++++ b/pqreadiness/llm/explain.py
+@@ -5,7 +5,9 @@ from dataclasses import dataclass
+ from functools import lru_cache
+ 
+ from ..corpus import Citation, citations_for_algorithm, format_citation
++from ..redact import mask_secrets
+ from .client import LLMClient, LLMError
++from .discovery import is_local_client
+ 
+ SYSTEM_PROMPT = (
+     "You review cryptography findings for a post-quantum migration. "
+@@ -128,8 +130,29 @@ def rule_explanations(findings, history=None) -> list[Explanation]:
+     return [rule_explanation(finding, history_for(finding, history)) for finding in findings]
+ 
+ 
++def _external_call_allowed(client: LLMClient, allow_external: bool) -> tuple[bool, str]:
++    """Fail-closed consent check: an external model endpoint needs explicit consent.
++
++    A local endpoint (or an unknown/undecidable check) never returns ``True``
++    here by accident: when the check itself errors, the call is refused.
++    """
++    if client is None or allow_external:
++        return True, ""
++    try:
++        local = is_local_client(client)
++    except Exception as exc:  # noqa: BLE001 - consent must fail closed
++        return False, f"llm: cannot classify model endpoint ({exc}), refusing to send evidence"
++    if local:
++        return True, ""
++    return False, ("llm: external model endpoint requires explicit consent "
++                   "(--llm-allow-external), falling back to rule-based explanations")
++
++
+ def llm_explanations(findings, client: LLMClient,
+-                     history=None) -> tuple[list[Explanation], list[str]]:
++                     history=None, allow_external: bool = False) -> tuple[list[Explanation], list[str]]:
++    allowed, consent_error = _external_call_allowed(client, allow_external)
++    if not allowed:
++        return [], [consent_error]
+     payload = [
+         {
+             "key": finding.key,
+@@ -139,8 +162,8 @@ def llm_explanations(findings, client: LLMClient,
+             "location": finding.location,
+             "line": finding.line,
+             "replacement": finding.replacement,
+-            "evidence": finding.evidence,
+-            "history": list(history_for(finding, history)),
++            "evidence": mask_secrets(finding.evidence),
++            "history": [mask_secrets(snippet) for snippet in history_for(finding, history)],
+             "references": [
+                 {"document": citation.label(), "quote": citation.quote, "url": citation.url}
+                 for citation in citations_of(finding.algorithm)
+@@ -185,11 +208,11 @@ def llm_explanations(findings, client: LLMClient,
+ 
+ 
+ def explain(findings, client: LLMClient | None = None,
+-            history=None) -> tuple[list[Explanation], list[str]]:
++            history=None, allow_external: bool = False) -> tuple[list[Explanation], list[str]]:
+     findings = list(findings)
+     if client is None:
+         return rule_explanations(findings, history), []
+-    explained, errors = llm_explanations(findings, client, history)
++    explained, errors = llm_explanations(findings, client, history, allow_external=allow_external)
+     covered = {item.key for item in explained}
+     for finding in findings:
+         if finding.key not in covered:
+diff --git a/pqreadiness/models.py b/pqreadiness/models.py
+index ef2d54e..a44bed3 100644
+--- a/pqreadiness/models.py
++++ b/pqreadiness/models.py
+@@ -233,6 +233,8 @@ class ScanResult:
+         for asset in value:
+             record = existing.pop(id(asset), None)
+             if record is None:
++                if asset.evidence:
++                    asset.evidence = redact.mask_secrets(asset.evidence)
+                 record = from_crypto_asset(asset)
+                 self._remember(record)
+             rebuilt.append(record)
+@@ -263,6 +265,10 @@ class ScanResult:
+         """Add a Finding produced by an adapter; ``assets`` follows it."""
+         if asset is not None:
+             record.legacy_asset = asset
++            if asset.evidence:
++                asset.evidence = redact.mask_secrets(asset.evidence)
++        if record.evidence:
++            record.evidence = redact.mask_secrets(record.evidence)
+         self._remember(record)
+         self._findings.append(record)
+ 
+diff --git a/pqreadiness/redact.py b/pqreadiness/redact.py
+index 0c4aae2..e15906c 100644
+--- a/pqreadiness/redact.py
++++ b/pqreadiness/redact.py
+@@ -15,6 +15,21 @@ _CANDIDATE = re.compile(r"[A-Za-z0-9_+=.-]{20,}")
+ _HEX = re.compile(r"[0-9a-fA-F]+")
+ _DIGITS = re.compile(r"[0-9]+")
+ 
++# Well-known credential formats are unambiguous secrets: they are masked even
++# when the line does not mention a secret keyword.
++_TOKEN_PATTERNS = [
++    re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b"),
++    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
++    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
++    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
++    re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b"),
++    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)", re.S),
++]
++
++
++def _mask_literal(text: str) -> str:
++    return f"<masked {len(text)} chars>"
++
+ 
+ def _looks_like_secret(token: str) -> bool:
+     if _HEX.fullmatch(token):
+@@ -41,7 +56,13 @@ def _mask_line(line: str) -> str:
+ 
+ 
+ def mask_secrets(text: str) -> str:
+-    """Replace key-shaped tokens on lines that mention a secret; keep the first 4 chars."""
++    """Replace key-shaped tokens on lines that mention a secret; keep the first 4 chars.
++
++    Well-known credential formats (GitHub, AWS, Slack, OpenAI-style keys and
++    PEM private-key blocks) are masked unconditionally, keyword or not.
++    """
+     if not text:
+         return text
++    for pattern in _TOKEN_PATTERNS:
++        text = pattern.sub(lambda m: _mask_literal(m.group(0)), text)
+     return "".join(_mask_line(line) for line in text.splitlines(keepends=True))
+diff --git a/tests/test_finding_model.py b/tests/test_finding_model.py
+index c7cb868..0926791 100644
+--- a/tests/test_finding_model.py
++++ b/tests/test_finding_model.py
+@@ -537,3 +537,28 @@ def test_scan_json_is_built_from_findings_not_asset_positions():
+     assert extra_entry["location"] == "app.py"
+     assert extra_entry["algorithm"] == extra.algorithm
+     assert extra_entry["finding"] == extra.to_dict()
++
++
++def test_add_finding_masks_secret_shaped_evidence():
++    # AUD-04: the adapter path (semantic.add_finding) must mask like add().
++    secret = "gh" + "p_" + "a" * 36
++    record = from_hypothesis(
++        _hypothesis(evidence=[{"file": "app.py", "line": 7,
++                               "snippet": f'token = "{secret}"'}],
++                    status="verified"),
++        validation=[{"outcome": "reproduced", "name": "t"}])
++    assert secret in record.evidence
++    result = ScanResult()
++    result.add_finding(record)
++    assert secret not in record.evidence
++    assert "<masked" in record.evidence
++
++
++def test_assets_setter_masks_secret_shaped_evidence():
++    # AUD-04: the legacy ``assets`` entry point must not bypass masking.
++    secret = "gh" + "p_" + "a" * 36
++    asset = _asset(lookup("md5"), location="a.py", line=1, evidence=secret)
++    result = ScanResult()
++    result.assets = [asset]
++    assert secret not in result.findings[0].evidence
++    assert "<masked" in result.findings[0].evidence
+diff --git a/tests/test_lexer_and_redact.py b/tests/test_lexer_and_redact.py
+index dbeddd3..204f35a 100644
+--- a/tests/test_lexer_and_redact.py
++++ b/tests/test_lexer_and_redact.py
+@@ -105,3 +105,50 @@ def test_zk_test_layouts_are_skipped():
+     assert looks_like_test("testool/src/lib.rs")
+     assert looks_like_test("patch-testing/src/lib.rs")
+     assert not looks_like_test("zkevm-circuits/src/sig_circuit.rs")
++
++
++# AUD-04: well-known credential formats are masked even without a secret keyword.
++
++def _ghp():
++    return "gh" + "p_" + "a" * 36
++
++
++def _pem_head():
++    return "-----BEGIN " + "RSA PRIVATE " + "KEY-----"
++
++
++def test_prefixed_token_formats_are_masked_without_keyword():
++    secret = _ghp()
++    masked = mask_secrets(f'token = "{secret}"')
++    assert secret not in masked
++    assert "<masked" in masked
++
++
++def test_aws_and_slack_tokens_are_masked():
++    aws = "AK" + "IA" + "IOSFODNN7EXAMPLE"
++    slack = "xox" + "b-" + "123456789012-abcdefghijklmnop"
++    assert aws not in mask_secrets(f"id = {aws}")
++    assert slack not in mask_secrets(f'token = "{slack}"')
++
++
++def test_openai_style_key_is_masked():
++    key = "sk-" + "x" * 40
++    assert key not in mask_secrets(f'api_key = "{key}"')
++
++
++def test_private_key_block_is_masked_without_keyword():
++    head = _pem_head()
++    tail = "MIIE" + "vQIBADANBgkqhkiG9w0BAQEFAASC" + "A" * 32
++    masked = mask_secrets(f"data: {head}{tail}")
++    assert tail not in masked
++    assert head not in masked
++
++
++def test_masking_is_idempotent():
++    once = mask_secrets(f'token = "{_ghp()}"')
++    assert mask_secrets(once) == once
++
++
++def test_ordinary_hashes_stay_readable():
++    line = 'h = hashlib.sha256(b"data")'
++    assert mask_secrets(line) == line
+diff --git a/tests/test_llm.py b/tests/test_llm.py
+index 6fb12d7..aa84943 100644
+--- a/tests/test_llm.py
++++ b/tests/test_llm.py
+@@ -65,7 +65,7 @@ def test_llm_path_uses_model_reply():
+     client = FakeClient(json.dumps([
+         {"key": finding().key, "summary": "MD5 collisions are practical.", "patch": "sha256.Sum256(data)"}
+     ]))
+-    items, errors = explain([finding()], client)
++    items, errors = explain([finding()], client, allow_external=True)
+     assert errors == []
+     assert items[0].source == "llm:fake-1"
+     assert "practical" in items[0].summary
+@@ -76,27 +76,27 @@ def test_unknown_keys_are_dropped_and_rules_fill_gaps():
+     client = FakeClient(json.dumps([
+         {"key": "ghost|file|1|source", "summary": "invented", "patch": "x"},
+     ]))
+-    items, errors = explain([finding()], client)
++    items, errors = explain([finding()], client, allow_external=True)
+     assert len(items) == 1
+     assert items[0].source == "rule"
+     assert any("not covered" in message for message in errors)
+ 
+ 
+ def test_invalid_json_falls_back():
+-    items, errors = explain([finding()], FakeClient("not json at all"))
++    items, errors = explain([finding()], FakeClient("not json at all"), allow_external=True)
+     assert items[0].source == "rule"
+     assert any("not JSON" in message for message in errors)
+ 
+ 
+ def test_llm_error_falls_back():
+-    items, errors = explain([finding()], FakeClient(LLMError("boom")))
++    items, errors = explain([finding()], FakeClient(LLMError("boom")), allow_external=True)
+     assert items[0].source == "rule"
+     assert errors == ["llm: boom"]
+ 
+ 
+ def test_fenced_json_is_accepted():
+     reply = "```json\n" + json.dumps([{"key": finding().key, "summary": "s", "patch": "p"}]) + "\n```"
+-    items, errors = explain([finding()], FakeClient(reply))
++    items, errors = explain([finding()], FakeClient(reply), allow_external=True)
+     assert errors == []
+     assert items[0].source == "llm:fake-1"
+ 
+@@ -108,6 +108,83 @@ def test_client_requires_key(monkeypatch):
+         OpenAICompatibleClient(api_key="").complete("s", "p")
+ 
+ 
++class LocalClient:
++    model = "local-1"
++    is_local = True
++
++    def __init__(self):
++        self.calls = []
++
++    def complete(self, system, prompt):
++        self.calls.append(prompt)
++        return "[]"
++
++
++class ExternalClient:
++    model = "external-1"
++    is_local = False
++
++    def __init__(self):
++        self.calls = []
++
++    def complete(self, system, prompt):
++        self.calls.append(prompt)
++        return "[]"
++
++
++class UndecidableClient:
++    model = "undecidable-1"
++    is_local = None
++    base_url = "not-a-url"
++
++    def __init__(self):
++        self.calls = []
++
++    def complete(self, system, prompt):
++        self.calls.append(prompt)
++        return "[]"
++
++
++def test_external_endpoint_is_refused_without_consent():
++    client = ExternalClient()
++    items, errors = explain([finding()], client)
++    assert client.calls == []
++    assert all(item.source == "rule" for item in items)
++    assert len(errors) == 1
++    assert "--llm-allow-external" in errors[0]
++
++
++def test_external_endpoint_runs_with_consent():
++    client = ExternalClient()
++    items, errors = explain([finding()], client, allow_external=True)
++    assert client.calls
++    assert errors == [] or all("consent" not in message for message in errors)
++
++
++def test_local_endpoint_needs_no_consent():
++    client = LocalClient()
++    items, errors = explain([finding()], client)
++    assert client.calls
++    assert not any("consent" in message for message in errors)
++
++
++def test_undecidable_endpoint_fails_closed():
++    client = UndecidableClient()
++    items, errors = explain([finding()], client)
++    assert client.calls == []
++    assert all(item.source == "rule" for item in items)
++    assert any("consent" in message for message in errors)
++
++
++def test_payload_evidence_is_masked_even_with_consent():
++    # Built from parts: never write a credential-shaped literal into the repo.
++    secret = "gh" + "p_" + "a" * 36
++    client = ExternalClient()
++    explain([finding(evidence=f'token = "{secret}"')], client, allow_external=True)
++    assert client.calls
++    assert secret not in client.calls[0]
++
++
+ def test_client_reads_env(monkeypatch):
+     monkeypatch.setenv("PQREADINESS_LLM_API_KEY", "test-key")
+     monkeypatch.setenv("PQREADINESS_LLM_MODEL", "test-model")
+@@ -117,7 +194,7 @@ def test_client_reads_env(monkeypatch):
+ 
+ 
+ def test_markdown_and_json_render():
+-    items, errors = explain([finding()], FakeClient("bad"))
++    items, errors = explain([finding()], FakeClient("bad"), allow_external=True)
+     markdown = to_markdown(items, errors)
+     assert "Объяснения находок" in markdown
+     assert "Предупреждения" in markdown

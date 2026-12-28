@@ -1,0 +1,20 @@
+ M pqreadiness/agents/orchestrator.py
+ M pqreadiness/agents/stages.py
+ M pqreadiness/cli.py
+ M pqreadiness/llm/explain.py
+ M pqreadiness/models.py
+ M pqreadiness/redact.py
+ M tests/test_finding_model.py
+ M tests/test_lexer_and_redact.py
+ M tests/test_llm.py
+?? SP1_CRYPTO_FINDINGS_VERIFICATION.md
+?? SP1_END_TO_END_EXPLOITABILITY_AUDIT.md
+?? benchmark/
+?? docs/AUDIT_BACKLOG.md
+?? docs/audit-50e51d4-reports.patch
+?? docs/audit-50e51d4.md
+?? docs/benchmark/
+?? docs/master-technical-specification.md
+?? docs/pqreadiness-doc-contract-audit.md
+?? examples/branch-audit-2026-12-24/
+?? examples/pqreadiness-out/

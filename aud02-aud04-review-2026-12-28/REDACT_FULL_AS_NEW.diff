@@ -1,0 +1,74 @@
+diff --git a/pqreadiness/redact.py b/pqreadiness/redact.py
+new file mode 100644
+index 0000000..e15906c
+--- /dev/null
++++ b/pqreadiness/redact.py
+@@ -0,0 +1,68 @@
++"""Mask secret-looking literals before evidence reaches a report, CBOM or a model call."""
++
++from __future__ import annotations
++
++import re
++
++# A line only gets masked when it talks about a secret at all: this keeps ordinary
++# code long identifiers (``cryptography.hazmat.primitives``) untouched.
++HINT = re.compile(
++    r"(?i)(?:secret|passw|passphrase|token|api[_-]?key|private[_-]?key|privkey|"
++    r"seed|mnemonic|credential|bearer)"
++)
++
++_CANDIDATE = re.compile(r"[A-Za-z0-9_+=.-]{20,}")
++_HEX = re.compile(r"[0-9a-fA-F]+")
++_DIGITS = re.compile(r"[0-9]+")
++
++# Well-known credential formats are unambiguous secrets: they are masked even
++# when the line does not mention a secret keyword.
++_TOKEN_PATTERNS = [
++    re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b"),
++    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
++    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
++    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
++    re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b"),
++    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)", re.S),
++]
++
++
++def _mask_literal(text: str) -> str:
++    return f"<masked {len(text)} chars>"
++
++
++def _looks_like_secret(token: str) -> bool:
++    if _HEX.fullmatch(token):
++        return len(token) >= 32 and any(char.isdigit() for char in token)
++    if _DIGITS.fullmatch(token):
++        return False
++    upper = any(char.isupper() for char in token)
++    lower = any(char.islower() for char in token)
++    digit = any(char.isdigit() for char in token)
++    if upper and lower and digit:
++        return True
++    return upper and lower and ("+" in token or "=" in token)
++
++
++def _mask(token: str) -> str:
++    return f"{token[:4]}\u2026<masked {len(token)} chars>"
++
++
++def _mask_line(line: str) -> str:
++    if not HINT.search(line):
++        return line
++    return _CANDIDATE.sub(lambda m: _mask(m.group(0)) if _looks_like_secret(m.group(0))
++                          else m.group(0), line)
++
++
++def mask_secrets(text: str) -> str:
++    """Replace key-shaped tokens on lines that mention a secret; keep the first 4 chars.
++
++    Well-known credential formats (GitHub, AWS, Slack, OpenAI-style keys and
++    PEM private-key blocks) are masked unconditionally, keyword or not.
++    """
++    if not text:
++        return text
++    for pattern in _TOKEN_PATTERNS:
++        text = pattern.sub(lambda m: _mask_literal(m.group(0)), text)
++    return "".join(_mask_line(line) for line in text.splitlines(keepends=True))
