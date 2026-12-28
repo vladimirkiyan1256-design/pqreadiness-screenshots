@@ -16,9 +16,11 @@ $ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -p no:cacheprovider \
 (test_finding_model, test_lexer_and_redact, test_aud02_endpoint_policy, test_llm,
  test_library_models, test_semantic, test_stage2_semantic, test_stage5_xmodule)
 
-4) Full suite
+4) Full suite (rerun on the final working tree after the last edit)
 $ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests
-see FULL_PYTEST.log
+2014 passed, 110 skipped in 263.07s (exit 0) - see FULL_PYTEST.log
+compileall, git diff --check, check_reports.py and secret scan were also rerun on the final tree:
+all exit 0; tracked diff vs d4899d3 is byte-identical to FULL_DIFF_d4899d3.diff (18 files).
 
 5) compileall / git diff --check — exit 0
 
