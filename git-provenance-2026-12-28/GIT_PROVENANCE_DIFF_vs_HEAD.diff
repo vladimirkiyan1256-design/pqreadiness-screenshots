@@ -59,7 +59,7 @@ index 7705718..6798bb3 100644
                  print(f"warning: git history: {exc}", file=sys.stderr)
              else:
 diff --git a/pqreadiness/git.py b/pqreadiness/git.py
-index c927c9e..d9fb2ba 100644
+index c927c9e..f073f35 100644
 --- a/pqreadiness/git.py
 +++ b/pqreadiness/git.py
 @@ -90,13 +90,17 @@ def source_commit(repo: str | Path) -> Commit | None:
@@ -67,10 +67,10 @@ index c927c9e..d9fb2ba 100644
  
  def introduced_commit(repo: str | Path, needle: str, path: str = "") -> Commit | None:
 -    """First commit that added or removed a line containing ``needle``."""
-+    """First commit reachable from ``HEAD`` that changed a line with ``needle``.
++    """Earliest commit reported by ``git log -S`` in ``HEAD``'s reachable history.
 +
-+    Only the current checkout's history is searched: a commit on an unrelated
-+    branch must not be attributed to a finding in this revision.
++    The search is limited to the current checkout's history; commits on
++    unrelated branches must not be attributed to findings in this revision.
 +    """
      if not needle:
          return None
