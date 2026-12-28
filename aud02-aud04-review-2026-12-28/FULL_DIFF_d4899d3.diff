@@ -79,8 +79,451 @@ index 6798bb3..cad16df 100644
      except AgentError as exc:
          print(f"error: {exc}", file=sys.stderr)
          return 2
+diff --git a/pqreadiness/finding.py b/pqreadiness/finding.py
+index b5691f0..7ddc784 100644
+--- a/pqreadiness/finding.py
++++ b/pqreadiness/finding.py
+@@ -30,7 +30,7 @@ from __future__ import annotations
+ from dataclasses import dataclass, field, replace
+ from typing import Any, Iterable, Mapping
+ 
+-from . import verify
++from . import redact, verify
+ from .context import category, risk_text
+ from .identity import finding_id
+ from .registry import BUG_KEYS
+@@ -279,7 +279,7 @@ class Finding:
+             "file": self.file,
+             "line_start": self.line_start,
+             "line_end": self.line_end,
+-            "evidence": self.evidence,
++            "evidence": redact.mask_secrets(self.evidence),
+             "related_locations": [item.to_dict() for item in self.related_locations],
+             "data_flow": self.data_flow.to_dict(),
+             "attack_preconditions": list(self.attack_preconditions),
+@@ -303,6 +303,8 @@ class Finding:
+         fresh = from_crypto_asset(asset)
+         for name in FIELDS:
+             setattr(self, name, getattr(fresh, name))
++        if getattr(asset, "evidence", None):
++            asset.evidence = redact.mask_secrets(asset.evidence)
+         self.legacy_asset = asset
+         return self
+ 
+@@ -326,8 +328,20 @@ def from_crypto_asset(asset, *, confidence: Any = None,
+     records = list(verification) if verification is not None else \
+         list(getattr(asset, "validation", ()) or ())
+     problem = "implementation_bug" if info.key in BUG_KEYS else category(asset)
++    evidence = redact.mask_secrets(asset.evidence) if asset.evidence else asset.evidence
++    if evidence == asset.evidence:
++        record_id = asset.id
++    else:
++        record_id = finding_id(
++            surface=asset.surface,
++            location=asset.location,
++            algorithm=info.label,
++            parameter="" if info.parameter is None else str(info.parameter),
++            evidence=evidence,
++            extra=getattr(asset, "reach_entry", "") or "",
++        )
+     record = Finding(
+-        id=asset.id,
++        id=record_id,
+         rule_id=info.key,
+         title=info.label,
+         category=problem,
+@@ -337,7 +351,7 @@ def from_crypto_asset(asset, *, confidence: Any = None,
+         file=asset.location,
+         line_start=line,
+         line_end=line,
+-        evidence=asset.evidence,
++        evidence=evidence,
+         related_locations=_related_locations(paths),
+         data_flow=_data_flow(asset, reach, paths),
+         attack_preconditions=[],
+diff --git a/pqreadiness/llm/client.py b/pqreadiness/llm/client.py
+index 442c4f7..d00f33e 100644
+--- a/pqreadiness/llm/client.py
++++ b/pqreadiness/llm/client.py
+@@ -1,8 +1,12 @@
+ from __future__ import annotations
+ 
++import http.client
++import ipaddress
+ import json
+ import os
++import socket
+ import urllib.error
++import urllib.parse
+ import urllib.request
+ from dataclasses import dataclass, field
+ from typing import Any, Protocol, runtime_checkable
+@@ -23,6 +27,184 @@ class LLMError(RuntimeError):
+         self.status = status
+ 
+ 
++def _is_loopback_ip(value: str) -> bool:
++    try:
++        ip = ipaddress.ip_address(value)
++    except ValueError:
++        return False
++    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
++        ip = ip.ipv4_mapped
++    return ip.is_loopback
++
++
++def _looks_like_numeric_host(host: str) -> bool:
++    """Decimal, hex, octal or truncated IP spellings: ambiguous, never local."""
++    lowered = host.lower().rstrip(".")
++    if not lowered:
++        return True
++    if lowered.startswith("0x") or host.endswith("."):
++        return True
++    labels = lowered.split(".")
++    if all(label and all(ch in "0123456789" for ch in label) for label in labels):
++        return True
++    return any(label.startswith("0x") for label in labels)
++
++
++def _parse_endpoint(url: str) -> tuple[str, int] | None:
++    raw = url or ""
++    if not raw or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in raw):
++        return None
++    try:
++        parts = urllib.parse.urlsplit(raw)
++    except ValueError:
++        return None
++    if parts.scheme.lower() not in {"http", "https"}:
++        return None
++    if parts.username is not None or parts.password is not None or "@" in parts.netloc:
++        return None
++    try:
++        port = parts.port
++    except ValueError:
++        return None
++    host = parts.hostname
++    if not host or any(ch.isspace() for ch in host):
++        return None
++    if port is None:
++        port = 443 if parts.scheme.lower() == "https" else 80
++    return host, port
++
++
++def _resolve_local_targets(url: str) -> list[tuple]:
++    """Return validated loopback socket addresses for ``url`` or raise LLMError.
++
++    Every resolved address must be loopback; a DNS failure, an ambiguous host
++    spelling or a malformed URL is treated as an external endpoint (fail closed).
++    """
++    parsed = _parse_endpoint(url)
++    if parsed is None:
++        raise LLMError("model endpoint URL cannot be classified; external consent is required",
++                       retryable=False)
++    host, port = parsed
++    try:
++        literal = ipaddress.ip_address(host)
++    except ValueError:
++        literal = None
++    if literal is not None:
++        clean_host = str(literal)
++        if not _is_loopback_ip(clean_host):
++            raise LLMError("external model endpoint requires explicit consent", retryable=False)
++        if isinstance(literal, ipaddress.IPv6Address):
++            infos = [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", (clean_host, port, 0, 0))]
++        else:
++            infos = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (clean_host, port))]
++    else:
++        if _looks_like_numeric_host(host):
++            raise LLMError("ambiguous numeric model endpoint; external consent is required",
++                           retryable=False)
++        try:
++            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
++        except (OSError, UnicodeError, ValueError) as exc:
++            raise LLMError("model endpoint hostname cannot be resolved; external consent "
++                           "is required", retryable=False) from exc
++    if not infos:
++        raise LLMError("model endpoint hostname cannot be resolved; external consent "
++                       "is required", retryable=False)
++    for info in infos:
++        sockaddr = info[4]
++        address = str(sockaddr[0]).split("%", 1)[0] if sockaddr else ""
++        if not _is_loopback_ip(address):
++            raise LLMError("model endpoint resolves to a non-local address; external "
++                           "consent is required", retryable=False)
++    return list(infos)
++
++
++def is_local_endpoint(url: str) -> bool:
++    """True only when every address of a well-formed http(s) URL is loopback."""
++    try:
++        _resolve_local_targets(url)
++    except Exception:  # noqa: BLE001 - any doubt means external
++        return False
++    return True
++
++
++class _RedirectRefusedHandler(urllib.request.HTTPRedirectHandler):
++    """Refuse every HTTP redirect: the POST body and key never follow a 3xx."""
++
++    def _refuse(self, req, fp, code, msg, headers):
++        try:
++            fp.close()
++        except Exception:  # noqa: BLE001 - best effort close
++            pass
++        raise LLMError(
++            f"model endpoint returned HTTP {code} redirect; redirects are refused",
++            retryable=False, status=code)
++
++    http_error_301 = _refuse
++    http_error_302 = _refuse
++    http_error_303 = _refuse
++    http_error_307 = _refuse
++    http_error_308 = _refuse
++
++
++def _connect_pinned(infos: list[tuple], timeout, source_address=None) -> socket.socket:
++    last: OSError | None = None
++    for family, socktype, proto, _canonname, sockaddr in infos:
++        sock = socket.socket(family, socktype, proto)
++        try:
++            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT and timeout is not None:
++                sock.settimeout(timeout)
++            if source_address:
++                sock.bind(source_address)
++            sock.connect(sockaddr)
++            peer = str(sock.getpeername()[0]).split("%", 1)[0]
++            if not _is_loopback_ip(peer):
++                raise OSError("connected peer is not a loopback address")
++            return sock
++        except OSError as exc:
++            last = exc
++            sock.close()
++    raise last or OSError("no validated loopback address to connect to")
++
++
++def _pinned_handlers(infos: list[tuple]):
++    class _HTTPConnection(http.client.HTTPConnection):
++        def connect(self):
++            self.sock = _connect_pinned(infos, self.timeout, self.source_address)
++
++    class _HTTPSConnection(http.client.HTTPSConnection):
++        def connect(self):
++            sock = _connect_pinned(infos, self.timeout, self.source_address)
++            server_hostname = self._tunnel_host or self.host
++            try:
++                self.sock = self._context.wrap_socket(sock, server_hostname=server_hostname)
++            except Exception:
++                sock.close()
++                raise
++
++    class _HTTPHandler(urllib.request.HTTPHandler):
++        def http_open(self, req):
++            return self.do_open(_HTTPConnection, req)
++
++    class _HTTPSHandler(urllib.request.HTTPSHandler):
++        def https_open(self, req):
++            return self.do_open(_HTTPSConnection, req, context=self._context,
++                                check_hostname=self._check_hostname)
++
++    return _HTTPHandler, _HTTPSHandler
++
++
++def _opener_for(base_url: str, allow_external: bool) -> urllib.request.OpenerDirector:
++    handlers: list[Any] = [_RedirectRefusedHandler(), urllib.request.ProxyHandler({})]
++    if not allow_external:
++        handlers.extend(_pinned_handlers(_resolve_local_targets(base_url)))
++    return urllib.request.build_opener(*handlers)
++
++
++def _open_url(request: urllib.request.Request, *, timeout: float,
++              opener: urllib.request.OpenerDirector):
++    return opener.open(request, timeout=timeout)
++
++
+ @runtime_checkable
+ class LLMClient(Protocol):
+     model: str
+@@ -55,7 +237,8 @@ class OpenAICompatibleClient:
+ 
+     def _request(self, system: str, prompt: str,
+                  response_format: dict[str, Any] | None,
+-                 max_tokens: int | None = None) -> str:
++                 max_tokens: int | None = None,
++                 allow_external: bool = False) -> str:
+         if not self.api_key:
+             raise LLMError("PQREADINESS_LLM_API_KEY is not set", retryable=False)
+         body: dict[str, Any] = {
+@@ -73,19 +256,25 @@ class OpenAICompatibleClient:
+             body["max_tokens"] = limit
+         if response_format is not None:
+             body["response_format"] = response_format
+-        request = urllib.request.Request(
+-            f"{self.base_url.rstrip('/')}/chat/completions",
+-            data=json.dumps(body).encode(),
+-            headers={
+-                "Content-Type": "application/json",
+-                "Authorization": f"Bearer {self.api_key}",
+-            },
+-            method="POST",
+-        )
+         self.last_usage = None
++        opener = _opener_for(self.base_url, allow_external)
++        try:
++            request = urllib.request.Request(
++                f"{self.base_url.rstrip('/')}/chat/completions",
++                data=json.dumps(body).encode(),
++                headers={
++                    "Content-Type": "application/json",
++                    "Authorization": f"Bearer {self.api_key}",
++                },
++                method="POST",
++            )
++        except ValueError as exc:
++            raise LLMError(f"invalid model endpoint URL: {exc}", retryable=False) from exc
+         try:
+-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
++            with _open_url(request, timeout=self.timeout, opener=opener) as response:
+                 payload = json.loads(response.read().decode("utf-8"))
++        except LLMError:
++            raise
+         except urllib.error.HTTPError as exc:
+             retryable = exc.code == 429 or exc.code >= 500
+             retry_after = None
+@@ -95,8 +284,13 @@ class OpenAICompatibleClient:
+                     retry_after = float(header)
+                 except ValueError:
+                     retry_after = None
++            if 300 <= exc.code < 400:
++                message = (f"model endpoint returned HTTP {exc.code} redirect; "
++                           "redirects are refused")
++            else:
++                message = f"model endpoint returned {exc.code}"
+             raise LLMError(
+-                f"model endpoint returned {exc.code}",
++                message,
+                 retryable=retryable,
+                 retry_after=retry_after, status=exc.code,
+             ) from exc
+@@ -117,14 +311,17 @@ class OpenAICompatibleClient:
+                            retryable=False) from exc
+ 
+     def complete(self, system: str, prompt: str,
+-                 max_tokens: int | None = None) -> str:
++                 max_tokens: int | None = None, *,
++                 allow_external: bool = False) -> str:
+         response_format = {"type": "json_object"} if self.structured_output else None
+-        return self._request(system, prompt, response_format, max_tokens)
++        return self._request(system, prompt, response_format, max_tokens,
++                             allow_external=allow_external)
+ 
+     def complete_structured(self, system: str, prompt: str,
+                             schema: dict[str, Any] | None = None,
+                             name: str = "response",
+-                            max_tokens: int | None = None) -> str:
++                            max_tokens: int | None = None, *,
++                            allow_external: bool = False) -> str:
+         if schema is not None:
+             response_format = {
+                 "type": "json_schema",
+@@ -132,7 +329,8 @@ class OpenAICompatibleClient:
+             }
+         else:
+             response_format = {"type": "json_object"}
+-        return self._request(system, prompt, response_format, max_tokens)
++        return self._request(system, prompt, response_format, max_tokens,
++                             allow_external=allow_external)
+ 
+ 
+ def _env_float(name: str, default: float) -> float:
+diff --git a/pqreadiness/llm/discovery.py b/pqreadiness/llm/discovery.py
+index 399ca50..8c00772 100644
+--- a/pqreadiness/llm/discovery.py
++++ b/pqreadiness/llm/discovery.py
+@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass, field
+ from pathlib import Path
+ from typing import Any, Callable
+ 
+-from .client import LLMClient, LLMError
++from .client import LLMClient, LLMError, is_local_endpoint
+ from .context import ContextPack
+ from .hypothesis import HYPOTHESIS_SCHEMA, Outcome, validate_hypothesis
+ 
+@@ -298,12 +298,19 @@ class ModeResult:
+ 
+ 
+ def is_local_client(client: LLMClient) -> bool:
+-    flag = getattr(client, "is_local", None)
+-    if flag is not None:
+-        return bool(flag)
+-    base_url = str(getattr(client, "base_url", "") or "")
+-    host = base_url.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0].lower()
+-    return host in {"localhost", "127.0.0.1", "[::1]", "::1", "0.0.0.0"}
++    """True only for a well-formed http(s) base_url whose every address is loopback.
++
++    The ``is_local`` attribute is never trusted on its own: an endpoint that
++    cannot be verified (missing or malformed ``base_url``, DNS failure, any
++    non-loopback answer) is treated as external (fail closed).
++    """
++    base_url = getattr(client, "base_url", "")
++    if not isinstance(base_url, str) or not base_url.strip():
++        return False
++    try:
++        return is_local_endpoint(base_url)
++    except Exception:  # noqa: BLE001 - consent must fail closed
++        return False
+ 
+ 
+ def _strip_fence(text: str) -> str:
+@@ -370,7 +377,8 @@ def _complete_with_retry(client: LLMClient, system: str, prompt: str, retries: i
+                          sleep: Callable[[float], None] = time.sleep,
+                          schema: dict | None = None, schema_name: str = "response",
+                          structured: bool = False, max_tries: int | None = None,
+-                         max_output_tokens: int | None = None) -> tuple[str, int]:
++                         max_output_tokens: int | None = None,
++                         allow_external: bool = False) -> tuple[str, int]:
+     retries = max(0, min(int(retries), MAX_RETRIES))
+     tries = retries + 1
+     if max_tries is not None:
+@@ -389,9 +397,12 @@ def _complete_with_retry(client: LLMClient, system: str, prompt: str, retries: i
+             else:
+                 call = client.complete
+                 args = (system, prompt)
++            extra: dict[str, Any] = {}
++            if _accepts_keyword(call, "allow_external"):
++                extra["allow_external"] = allow_external
+             if max_output_tokens is not None and _accepts_keyword(call, "max_tokens"):
+-                return call(*args, max_tokens=max_output_tokens), attempts
+-            return call(*args), attempts
++                extra["max_tokens"] = max_output_tokens
++            return call(*args, **extra), attempts
+         except LLMError as exc:
+             last = exc
+             if not getattr(exc, "retryable", True) or attempt + 1 >= tries:
+@@ -485,7 +496,8 @@ def run_mode(mode: str, context: ContextPack, client: LLMClient, *,
+             client, system, prompt, retries, backoff=retry_backoff, sleep=sleep,
+             schema=schema, schema_name=f"{mode}_reply", structured=structured,
+             max_tries=max_tries,
+-            max_output_tokens=max(1, settings.max_tokens - tokens))
++            max_output_tokens=max(1, settings.max_tokens - tokens),
++            allow_external=allow_external)
+     except LLMError as exc:
+         entry.status = "error"
+         entry.error = str(exc)
+diff --git a/pqreadiness/llm/evals.py b/pqreadiness/llm/evals.py
+index 219d33b..abd8030 100644
+--- a/pqreadiness/llm/evals.py
++++ b/pqreadiness/llm/evals.py
+@@ -132,7 +132,7 @@ class ReplayClient:
+     they are returned in the recorded order, one per call.
+     """
+ 
+-    is_local = True
++    base_url = "http://127.0.0.1:11434/v1"
+     structured_output = False
+ 
+     def __init__(self, replies: dict[tuple[str, int | None], str | list[str]],
 diff --git a/pqreadiness/llm/explain.py b/pqreadiness/llm/explain.py
-index d23a3e4..7f2d256 100644
+index d23a3e4..8f38c64 100644
 --- a/pqreadiness/llm/explain.py
 +++ b/pqreadiness/llm/explain.py
 @@ -5,7 +5,9 @@ from dataclasses import dataclass
@@ -89,7 +532,7 @@ index d23a3e4..7f2d256 100644
  from ..corpus import Citation, citations_for_algorithm, format_citation
 +from ..redact import mask_secrets
  from .client import LLMClient, LLMError
-+from .discovery import is_local_client
++from .discovery import _accepts_keyword, is_local_client
  
  SYSTEM_PROMPT = (
      "You review cryptography findings for a post-quantum migration. "
@@ -135,7 +578,20 @@ index d23a3e4..7f2d256 100644
              "references": [
                  {"document": citation.label(), "quote": citation.quote, "url": citation.url}
                  for citation in citations_of(finding.algorithm)
-@@ -185,11 +208,11 @@ def llm_explanations(findings, client: LLMClient,
+@@ -150,7 +173,11 @@ def llm_explanations(findings, client: LLMClient,
+     ]
+     errors: list[str] = []
+     try:
+-        raw = client.complete(SYSTEM_PROMPT, json.dumps(payload, ensure_ascii=False))
++        prompt = json.dumps(payload, ensure_ascii=False)
++        if _accepts_keyword(client.complete, "allow_external"):
++            raw = client.complete(SYSTEM_PROMPT, prompt, allow_external=allow_external)
++        else:
++            raw = client.complete(SYSTEM_PROMPT, prompt)
+     except LLMError as exc:
+         return [], [f"llm: {exc}"]
+     try:
+@@ -185,11 +212,11 @@ def llm_explanations(findings, client: LLMClient,
  
  
  def explain(findings, client: LLMClient | None = None,
@@ -150,24 +606,37 @@ index d23a3e4..7f2d256 100644
      for finding in findings:
          if finding.key not in covered:
 diff --git a/pqreadiness/models.py b/pqreadiness/models.py
-index ef2d54e..a44bed3 100644
+index ef2d54e..b7fc570 100644
 --- a/pqreadiness/models.py
 +++ b/pqreadiness/models.py
-@@ -233,6 +233,8 @@ class ScanResult:
+@@ -204,6 +204,11 @@ class ScanResult:
+             fresh = from_crypto_asset(asset)
+             for name in FIELDS:
+                 current = getattr(record, name)
++                if name == "evidence" and isinstance(current, str) and current:
++                    masked = redact.mask_secrets(current)
++                    if masked != current:
++                        setattr(record, name, masked)
++                        current = masked
+                 if name not in owned:
+                     if current != baseline.get(name):
+                         owned.add(name)
+@@ -231,6 +236,8 @@ class ScanResult:
+         }
+         rebuilt = []
          for asset in value:
++            if asset.evidence:
++                asset.evidence = redact.mask_secrets(asset.evidence)
              record = existing.pop(id(asset), None)
              if record is None:
-+                if asset.evidence:
-+                    asset.evidence = redact.mask_secrets(asset.evidence)
                  record = from_crypto_asset(asset)
-                 self._remember(record)
-             rebuilt.append(record)
-@@ -263,6 +265,10 @@ class ScanResult:
+@@ -263,6 +270,11 @@ class ScanResult:
          """Add a Finding produced by an adapter; ``assets`` follows it."""
          if asset is not None:
              record.legacy_asset = asset
-+            if asset.evidence:
-+                asset.evidence = redact.mask_secrets(asset.evidence)
++        legacy = getattr(record, "legacy_asset", None)
++        if legacy is not None and legacy.evidence:
++            legacy.evidence = redact.mask_secrets(legacy.evidence)
 +        if record.evidence:
 +            record.evidence = redact.mask_secrets(record.evidence)
          self._remember(record)
@@ -215,10 +684,10 @@ index 0c4aae2..e15906c 100644
 +        text = pattern.sub(lambda m: _mask_literal(m.group(0)), text)
      return "".join(_mask_line(line) for line in text.splitlines(keepends=True))
 diff --git a/tests/test_finding_model.py b/tests/test_finding_model.py
-index c7cb868..0926791 100644
+index c7cb868..1812d72 100644
 --- a/tests/test_finding_model.py
 +++ b/tests/test_finding_model.py
-@@ -537,3 +537,28 @@ def test_scan_json_is_built_from_findings_not_asset_positions():
+@@ -537,3 +537,130 @@ def test_scan_json_is_built_from_findings_not_asset_positions():
      assert extra_entry["location"] == "app.py"
      assert extra_entry["algorithm"] == extra.algorithm
      assert extra_entry["finding"] == extra.to_dict()
@@ -247,6 +716,121 @@ index c7cb868..0926791 100644
 +    result.assets = [asset]
 +    assert secret not in result.findings[0].evidence
 +    assert "<masked" in result.findings[0].evidence
++
++
++def _secret_line(secret: str) -> str:
++    return f'token = "{secret}"'
++
++
++def test_sync_masks_legacy_asset_evidence_after_mutation():
++    # AUD-04: mutating the legacy asset after add() must not bypass masking
++    # when findings are read again.
++    secret = "gh" + "p_" + "a" * 36
++    asset = _asset(lookup("md5"), location="a.py", line=4, evidence="digest = md5(data)")
++    result = ScanResult()
++    result.add(asset)
++    record = result.findings[0]
++    asset.evidence = _secret_line(secret)
++    synced = result.findings[0]
++    assert secret not in synced.evidence
++    assert synced.evidence == 'token = "<masked 40 chars>"'
++    assert secret not in record.evidence
++    assert secret not in result.assets[0].evidence
++    # context, location and severity survive; only the literal is masked
++    assert synced.file == "a.py" and synced.line_start == 4
++    assert synced.severity == record.severity
++
++
++def test_add_finding_masks_preattached_legacy_asset():
++    # AUD-04: add_finding() must mask a legacy_asset the record already carries.
++    secret = "gh" + "p_" + "a" * 36
++    asset = _asset(lookup("md5"), location="a.py", line=2, evidence=_secret_line(secret))
++    record = from_crypto_asset(asset)
++    assert record.legacy_asset is asset
++    assert secret in asset.evidence  # the adapter does not mutate its input asset
++    result = ScanResult()
++    result.add_finding(record)
++    assert secret not in asset.evidence
++    assert secret not in result.findings[0].evidence
++    assert secret not in result.assets[0].evidence
++    assert result.findings[0].evidence == 'token = "<masked 40 chars>"'
++
++
++def test_refresh_from_crypto_asset_masks_evidence():
++    # AUD-04: re-reading a mutated legacy asset must not retain raw evidence
++    # either on the finding or on the attached legacy asset.
++    secret = "gh" + "p_" + "a" * 36
++    asset = _asset(lookup("md5"), location="a.py", line=2, evidence="digest = md5(data)")
++    record = from_crypto_asset(asset)
++    asset.evidence = _secret_line(secret)
++    record.refresh_from_crypto_asset(asset)
++    assert secret not in record.evidence
++    assert secret not in record.legacy_asset.evidence
++    assert secret not in json.dumps(record.to_dict())
++    assert record.evidence == 'token = "<masked 40 chars>"'
++
++
++def test_assets_setter_masks_existing_mutated_asset():
++    # AUD-04: the assets setter must mask an already-known asset whose
++    # evidence was mutated after add().
++    secret = "gh" + "p_" + "a" * 36
++    asset = _asset(lookup("md5"), location="a.py", line=1, evidence="digest = md5(data)")
++    result = ScanResult()
++    result.add(asset)
++    asset.evidence = _secret_line(secret)
++    result.assets = [asset]
++    assert secret not in asset.evidence
++    assert secret not in result.assets[0].evidence
++    assert secret not in result.findings[0].evidence
++
++
++def test_report_serialization_never_contains_synthetic_secret_after_asset_mutation():
++    # AUD-04: after legacy-asset mutation, no Finding field, JSON document or
++    # rendered report contains the secret.
++    from pqreadiness import reporting
++
++    secret = "gh" + "p_" + "a" * 36
++    asset = _asset(lookup("md5"), location="a.py", line=1, evidence="digest = md5(data)")
++    result = ScanResult()
++    result.add(asset)
++    asset.evidence = _secret_line(secret)
++    result.findings[0].evidence = _secret_line(secret)  # direct Finding edit
++    findings = result.findings
++    scan = canonical_scan(result, score(result, []), target="x")
++    cards = reporting.build_cards(result)
++    payload = "\n".join([
++        json.dumps([item.to_dict() for item in findings]),
++        json.dumps(scan),
++        json.dumps(reporting.export_cards(cards)),
++        reporting.cards_markdown(cards),
++        reporting.cards_html(cards),
++        *[item.evidence for item in findings],
++        *[item.evidence for item in result.assets],
++    ])
++    assert secret not in payload
++    assert '<masked 40 chars>' in payload
++
++
++def test_non_secret_evidence_and_id_are_unchanged_by_masking():
++    # AUD-04: ordinary evidence keeps its exact text and the asset-derived id.
++    asset = _asset(lookup("md5"), location="a.py", line=3, evidence="digest = md5(data)")
++    record = from_crypto_asset(asset)
++    assert record.evidence == "digest = md5(data)"
++    assert record.id == asset.id
++    assert record.to_dict()["evidence"] == "digest = md5(data)"
+diff --git a/tests/test_integration_smoke.py b/tests/test_integration_smoke.py
+index 793c0fe..910b17d 100644
+--- a/tests/test_integration_smoke.py
++++ b/tests/test_integration_smoke.py
+@@ -103,7 +103,7 @@ class _FakeClient:
+     """Deterministic local model stand-in: one discovery reply per scan."""
+ 
+     model = "smoke-local"
+-    is_local = True
++    base_url = "http://127.0.0.1:11434/v1"
+ 
+     def __init__(self):
+         self.calls = 0
 diff --git a/tests/test_lexer_and_redact.py b/tests/test_lexer_and_redact.py
 index dbeddd3..204f35a 100644
 --- a/tests/test_lexer_and_redact.py
@@ -303,7 +887,7 @@ index dbeddd3..204f35a 100644
 +    line = 'h = hashlib.sha256(b"data")'
 +    assert mask_secrets(line) == line
 diff --git a/tests/test_llm.py b/tests/test_llm.py
-index 6fb12d7..aa84943 100644
+index 6fb12d7..3a91c5f 100644
 --- a/tests/test_llm.py
 +++ b/tests/test_llm.py
 @@ -65,7 +65,7 @@ def test_llm_path_uses_model_reply():
@@ -347,13 +931,13 @@ index 6fb12d7..aa84943 100644
      assert errors == []
      assert items[0].source == "llm:fake-1"
  
-@@ -108,6 +108,83 @@ def test_client_requires_key(monkeypatch):
+@@ -108,6 +108,82 @@ def test_client_requires_key(monkeypatch):
          OpenAICompatibleClient(api_key="").complete("s", "p")
  
  
 +class LocalClient:
 +    model = "local-1"
-+    is_local = True
++    base_url = "http://127.0.0.1:11434/v1"
 +
 +    def __init__(self):
 +        self.calls = []
@@ -365,7 +949,7 @@ index 6fb12d7..aa84943 100644
 +
 +class ExternalClient:
 +    model = "external-1"
-+    is_local = False
++    base_url = "http://203.0.113.10:8080/v1"
 +
 +    def __init__(self):
 +        self.calls = []
@@ -377,7 +961,6 @@ index 6fb12d7..aa84943 100644
 +
 +class UndecidableClient:
 +    model = "undecidable-1"
-+    is_local = None
 +    base_url = "not-a-url"
 +
 +    def __init__(self):
@@ -431,7 +1014,7 @@ index 6fb12d7..aa84943 100644
  def test_client_reads_env(monkeypatch):
      monkeypatch.setenv("PQREADINESS_LLM_API_KEY", "test-key")
      monkeypatch.setenv("PQREADINESS_LLM_MODEL", "test-model")
-@@ -117,7 +194,7 @@ def test_client_reads_env(monkeypatch):
+@@ -117,7 +193,7 @@ def test_client_reads_env(monkeypatch):
  
  
  def test_markdown_and_json_render():
@@ -440,3 +1023,495 @@ index 6fb12d7..aa84943 100644
      markdown = to_markdown(items, errors)
      assert "Объяснения находок" in markdown
      assert "Предупреждения" in markdown
+diff --git a/tests/test_llm_discovery.py b/tests/test_llm_discovery.py
+index 17d5d0c..4a7c696 100644
+--- a/tests/test_llm_discovery.py
++++ b/tests/test_llm_discovery.py
+@@ -77,6 +77,8 @@ class FakeClient:
+     def __init__(self, reply="", *, is_local=True, fail_times=0):
+         self.reply = reply
+         self.is_local = is_local
++        self.base_url = ("http://127.0.0.1:11434/v1" if is_local
++                         else "http://203.0.113.10:8080/v1")
+         self.fail_times = fail_times
+         self.calls = []
+ 
+diff --git a/tests/test_phase6_llm.py b/tests/test_phase6_llm.py
+index b1ca30f..24c1a32 100644
+--- a/tests/test_phase6_llm.py
++++ b/tests/test_phase6_llm.py
+@@ -79,6 +79,8 @@ class FakeClient:
+     def __init__(self, reply="", *, fail_times=0, error=None, is_local=True):
+         self.reply = reply
+         self.is_local = is_local
++        self.base_url = ("http://127.0.0.1:11434/v1" if is_local
++                         else "http://203.0.113.10:8080/v1")
+         self.fail_times = fail_times
+         self.error = error
+         self.calls = []
+@@ -144,15 +146,16 @@ def test_client_from_env_reads_timeout_and_structured_flag(monkeypatch):
+ def test_openai_client_sends_json_schema_and_records_usage(monkeypatch):
+     captured = {}
+ 
+-    def fake_urlopen(request, timeout=None):
++    def fake_open(request, *, timeout=None, opener=None):
+         captured["body"] = json.loads(request.data.decode())
+         captured["timeout"] = timeout
+         return _http_reply('{"hypotheses": []}', {"prompt_tokens": 120, "completion_tokens": 30})
+ 
+-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
++    monkeypatch.setattr("pqreadiness.llm.client._open_url", fake_open)
+     client = OpenAICompatibleClient(api_key="test-key", timeout=7.0, structured_output=True)
+     schema = {"type": "object", "properties": {"hypotheses": {"type": "array"}}}
+-    out = client.complete_structured("sys", "prompt", schema, name="discovery_reply")
++    out = client.complete_structured("sys", "prompt", schema, name="discovery_reply",
++                                     allow_external=True)
+ 
+     assert out == '{"hypotheses": []}'
+     assert captured["timeout"] == 7.0
+@@ -162,32 +165,33 @@ def test_openai_client_sends_json_schema_and_records_usage(monkeypatch):
+     assert fmt["json_schema"]["schema"] == schema
+     assert client.last_usage == {"prompt_tokens": 120, "completion_tokens": 30}
+ 
+-    client.complete("sys", "prompt")
++    client.complete("sys", "prompt", allow_external=True)
+     assert captured["body"]["response_format"] == {"type": "json_object"}
+ 
+ 
+ @pytest.mark.parametrize("code,retryable", [(429, True), (500, True), (503, True),
+                                             (400, False), (401, False)])
+ def test_openai_client_classifies_http_errors(monkeypatch, code, retryable):
+-    def fake_urlopen(request, timeout=None):
++    def fake_open(request, *, timeout=None, opener=None):
+         raise urllib.error.HTTPError("http://x", code, "err", {"Retry-After": "2"}, None)
+ 
+-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
++    monkeypatch.setattr("pqreadiness.llm.client._open_url", fake_open)
+     client = OpenAICompatibleClient(api_key="test-key")
+     with pytest.raises(LLMError) as info:
+-        client.complete("sys", "prompt")
++        client.complete("sys", "prompt", allow_external=True)
+     assert info.value.retryable is retryable
+     assert info.value.status == code
+     assert info.value.retry_after == (2.0 if retryable else None)
+ 
+ 
+ def test_openai_client_timeout_is_retryable(monkeypatch):
+-    def fake_urlopen(request, timeout=None):
++    def fake_open(request, *, timeout=None, opener=None):
+         raise TimeoutError("timed out")
+ 
+-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
++    monkeypatch.setattr("pqreadiness.llm.client._open_url", fake_open)
+     with pytest.raises(LLMError) as info:
+-        OpenAICompatibleClient(api_key="test-key").complete("sys", "prompt")
++        OpenAICompatibleClient(api_key="test-key").complete("sys", "prompt",
++                                                            allow_external=True)
+     assert info.value.retryable is True
+ 
+ 
+diff --git a/tests/test_stage3_llm.py b/tests/test_stage3_llm.py
+index f378168..88b13ab 100644
+--- a/tests/test_stage3_llm.py
++++ b/tests/test_stage3_llm.py
+@@ -66,6 +66,8 @@ class FakeClient:
+     def __init__(self, reply="", *, is_local=True):
+         self.reply = reply
+         self.is_local = is_local
++        self.base_url = ("http://127.0.0.1:11434/v1" if is_local
++                         else "http://203.0.113.10:8080/v1")
+         self.calls = []
+ 
+     def complete(self, system: str, prompt: str) -> str:
+diff --git a/tests/test_aud02_endpoint_policy.py b/tests/test_aud02_endpoint_policy.py
+new file mode 100644
+index 0000000..1f9197d
+--- /dev/null
++++ b/tests/test_aud02_endpoint_policy.py
+@@ -0,0 +1,386 @@
++"""AUD-02 regressions: local-endpoint classification, consent and redirect refusal."""
++from __future__ import annotations
++
++import json
++import socket
++import threading
++from http.server import BaseHTTPRequestHandler, HTTPServer
++
++import pytest
++
++from pqreadiness.agents.contracts import Finding
++from pqreadiness.llm import LLMError, OpenAICompatibleClient, explain
++from pqreadiness.llm import client as client_module
++from pqreadiness.llm.discovery import _complete_with_retry, is_local_client
++
++
++def _finding():
++    return Finding(
++        algorithm="MD5",
++        severity="critical",
++        surface="source",
++        location="server.go",
++        line=4,
++        replacement="SHA-256 or SHA-3",
++        quantum_vulnerable=False,
++        deprecated=True,
++        evidence='"crypto/md5"',
++    )
++
++
++class _Client:
++    model = "fake-1"
++
++    def __init__(self, base_url):
++        self.base_url = base_url
++        self.calls = []
++
++    def complete(self, system, prompt):
++        self.calls.append(prompt)
++        return "[]"
++
++
++def _fake_resolver(monkeypatch, answers):
++    """Patch socket.getaddrinfo with a table: host -> [ip, ...] or Exception."""
++    calls = []
++
++    def fake_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
++        calls.append(host)
++        if host not in answers:
++            raise socket.gaierror(f"unknown test host {host!r}")
++        value = answers[host]
++        if isinstance(value, Exception):
++            raise value
++        results = []
++        for ip in value:
++            if ":" in ip:
++                results.append((socket.AF_INET6, socket.SOCK_STREAM, 6, "", (ip, port, 0, 0)))
++            else:
++                results.append((socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)))
++        return results
++
++    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
++    return calls
++
++
++class _FakeResponse:
++    def __init__(self, payload: bytes):
++        self._payload = payload
++
++    def read(self):
++        return self._payload
++
++    def __enter__(self):
++        return self
++
++    def __exit__(self, *exc):
++        return False
++
++
++@pytest.mark.parametrize("url", [
++    "http://127.0.0.1:11434/v1",
++    "http://127.0.0.2:11434/v1",
++    "http://[::1]:11434/v1",
++    "http://[::ffff:127.0.0.1]:11434/v1",
++    "http://[::ffff:7f00:1]:11434/v1",
++    "http://[0:0:0:0:0:0:0:1]:11434/v1",
++    "https://127.0.0.1/v1",
++])
++def test_loopback_literals_are_local_without_consent(url):
++    client = _Client(url)
++    assert is_local_client(client)
++    items, errors = explain([_finding()], client)
++    assert client.calls  # no consent needed: the local client was used
++    assert all(item.source != "llm" for item in items)
++
++
++@pytest.mark.parametrize("url", [
++    "http://203.0.113.10:8080/v1",
++    "http://8.8.8.8/v1",
++    "https://192.168.1.10/v1",
++    "http://[2001:db8::1]:8080/v1",
++    "http://0.0.0.0:8080/v1",
++    "http://[::]:8080/v1",
++])
++def test_external_literals_require_opt_in(url):
++    client = _Client(url)
++    assert not is_local_client(client)
++    _, errors = explain([_finding()], client)
++    assert client.calls == []
++    assert any("--llm-allow-external" in message for message in errors)
++
++
++def test_external_endpoint_runs_with_explicit_consent():
++    client = _Client("http://203.0.113.10:8080/v1")
++    explain([_finding()], client, allow_external=True)
++    assert client.calls
++
++
++def test_hostname_resolution_policy(monkeypatch):
++    _fake_resolver(monkeypatch, {
++        "loop.test": ["127.0.0.1", "::1"],
++        "remote.test": ["93.184.216.34"],
++        "mixed.test": ["127.0.0.1", "93.184.216.34"],
++        "down.test": socket.gaierror("dns down"),
++        "localhost": ["93.184.216.34"],
++    })
++    assert is_local_client(_Client("http://loop.test:8080/v1"))
++    assert not is_local_client(_Client("http://remote.test:8080/v1"))
++    assert not is_local_client(_Client("http://mixed.test:8080/v1"))
++    assert not is_local_client(_Client("http://down.test:8080/v1"))
++    # the name "localhost" alone is not trusted when DNS points elsewhere
++    assert not is_local_client(_Client("http://localhost:8080/v1"))
++
++
++def test_localhost_resolving_to_loopback_is_local(monkeypatch):
++    _fake_resolver(monkeypatch, {"localhost": ["127.0.0.1", "::1"]})
++    assert is_local_client(_Client("http://localhost:8080/v1"))
++
++
++def test_missing_base_url_fails_closed():
++    class _NoUrl:
++        model = "fake-1"
++        is_local = True
++
++    assert not is_local_client(_NoUrl())
++
++
++@pytest.mark.parametrize("url", [
++    "",
++    "not-a-url",
++    "localhost:11434",
++    "//127.0.0.1/v1",
++    "ftp://127.0.0.1/v1",
++    "file:///etc/passwd",
++    "http:///v1",
++    "http://user@127.0.0.1:11434/v1",
++    "http://localhost@evil.example/v1",
++    "http://127.0.0.1:bad/v1",
++    "http://[::1/v1",
++    "http://2130706433/v1",
++    "http://0x7f000001/v1",
++    "http://0177.0.0.1/v1",
++    "http://127.1/v1",
++    "http://127.0.0.1./v1",
++    " http://127.0.0.1/v1",
++    "http://127.0.0.1/v1\n",
++])
++def test_malformed_and_ambiguous_urls_require_opt_in(url, monkeypatch):
++    _fake_resolver(monkeypatch, {})
++    client = _Client(url)
++    assert not is_local_client(client)
++    _, errors = explain([_finding()], client)
++    assert client.calls == []
++    assert any("--llm-allow-external" in message for message in errors)
++
++
++def test_no_transport_call_without_consent_for_external_endpoints(monkeypatch):
++    calls = []
++
++    def fake_open(*args, **kwargs):
++        calls.append(args)
++        raise AssertionError("transport must not be called without consent")
++
++    monkeypatch.setattr(client_module, "_open_url", fake_open)
++    _fake_resolver(monkeypatch, {
++        "remote.test": ["93.184.216.34"],
++        "mixed.test": ["127.0.0.1", "93.184.216.34"],
++        "down.test": socket.gaierror("dns down"),
++        "localhost": ["93.184.216.34"],
++    })
++    for base_url in [
++        "http://203.0.113.10:8080/v1",
++        "http://remote.test:8080/v1",
++        "http://mixed.test:8080/v1",
++        "http://down.test:8080/v1",
++        "http://localhost:8080/v1",
++        "http://2130706433/v1",
++        "not-a-url",
++    ]:
++        client = OpenAICompatibleClient(api_key="test-key", base_url=base_url)
++        with pytest.raises(LLMError) as info:
++            client.complete("sys", "prompt")
++        assert info.value.retryable is False
++        assert "consent" in str(info.value)
++    assert calls == []
++
++
++def test_external_endpoint_with_consent_uses_transport(monkeypatch):
++    captured = {}
++
++    def fake_open(request, *, timeout=None, opener=None):
++        captured["request"] = request
++        return _FakeResponse(json.dumps(
++            {"choices": [{"message": {"content": "{}"}}]}).encode())
++
++    monkeypatch.setattr(client_module, "_open_url", fake_open)
++    _fake_resolver(monkeypatch, {"remote.test": ["93.184.216.34"]})
++    client = OpenAICompatibleClient(api_key="test-key",
++                                    base_url="http://remote.test:8080/v1")
++    assert client.complete("sys", "prompt", allow_external=True) == "{}"
++    assert captured["request"].get_header("Authorization") == "Bearer test-key"
++
++
++class _Server:
++    """Local HTTP server recording every request it receives."""
++
++    def __init__(self, status=200, headers=None, payload=None):
++        self.requests = []
++        outer = self
++        body = payload if payload is not None else {
++            "choices": [{"message": {"content": "{}"}}]}
++
++        class Handler(BaseHTTPRequestHandler):
++            def log_message(self, *args):
++                pass
++
++            def do_POST(self):
++                length = int(self.headers.get("Content-Length", "0"))
++                raw = self.rfile.read(length) if length else b""
++                outer.requests.append({
++                    "path": self.path,
++                    "headers": {k.lower(): v for k, v in self.headers.items()},
++                    "body": raw,
++                })
++                data = body if isinstance(body, bytes) else json.dumps(body).encode()
++                self.send_response(status)
++                for key, value in (headers or {}).items():
++                    self.send_header(key, value)
++                self.send_header("Content-Type", "application/json")
++                self.send_header("Content-Length", str(len(data)))
++                self.end_headers()
++                self.wfile.write(data)
++
++        self.httpd = HTTPServer(("127.0.0.1", 0), Handler)
++        self.port = self.httpd.server_address[1]
++        self.url = f"http://127.0.0.1:{self.port}"
++        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
++
++    def __enter__(self):
++        self.thread.start()
++        return self
++
++    def __exit__(self, *exc):
++        self.httpd.shutdown()
++        self.httpd.server_close()
++
++
++def test_local_hostname_pins_resolved_loopback_address(monkeypatch):
++    calls = _fake_resolver(monkeypatch, {"local.test": ["127.0.0.1"]})
++    with _Server() as server:
++        client = OpenAICompatibleClient(
++            api_key="test-key", base_url=f"http://local.test:{server.port}/v1")
++        assert client.complete("sys", "prompt") == "{}"
++        assert len(server.requests) == 1
++        assert server.requests[0]["headers"].get("authorization") == "Bearer test-key"
++    # one resolution for classification, none afterwards: the validated
++    # address is what the socket connected to (pinned, no second lookup)
++    assert calls == ["local.test"]
++
++
++def test_dns_rebinding_after_classification_is_refused_before_transport(monkeypatch):
++    answers = iter([["127.0.0.1"], ["203.0.113.10"]])
++    calls = []
++
++    def flip(host, port, family=0, type=0, proto=0, flags=0):
++        calls.append(host)
++        ip = next(answers)
++        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip[0], port))]
++
++    monkeypatch.setattr(socket, "getaddrinfo", flip)
++    opened = []
++    monkeypatch.setattr(client_module, "_open_url",
++                        lambda *a, **k: opened.append(a) or (_ for _ in ()).throw(
++                            AssertionError("transport must not run")))
++    client = OpenAICompatibleClient(api_key="test-key",
++                                    base_url="http://flip.test:8080/v1")
++    assert is_local_client(client)  # consent check resolved loopback
++    with pytest.raises(LLMError) as info:
++        client.complete("sys", "prompt")
++    assert "consent" in str(info.value)
++    assert info.value.retryable is False
++    assert opened == []
++    assert len(calls) == 2
++
++
++def test_connect_rejects_non_loopback_peer(monkeypatch):
++    class _PeerSock:
++        def __init__(self, *args, **kwargs):
++            self.closed = False
++
++        def settimeout(self, value):
++            pass
++
++        def bind(self, value):
++            pass
++
++        def connect(self, value):
++            pass
++
++        def getpeername(self):
++            return ("203.0.113.10", 8080)
++
++        def close(self):
++            self.closed = True
++
++    monkeypatch.setattr(client_module.socket, "socket", _PeerSock)
++    infos = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 9))]
++    with pytest.raises(OSError, match="loopback"):
++        client_module._connect_pinned(infos, 1.0)
++
++
++@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
++def test_redirect_is_refused_without_forwarding(status):
++    with _Server() as target:
++        with _Server(status=status,
++                     headers={"Location": f"{target.url}/steal"},
++                     payload=b"") as origin:
++            client = OpenAICompatibleClient(
++                api_key="test-key", base_url=f"{origin.url}/v1", timeout=5.0)
++            with pytest.raises(LLMError) as info:
++                client.complete("sys", "prompt")
++            err = info.value
++            assert err.status == status
++            assert err.retryable is False
++            assert "redirect" in str(err).lower()
++            assert f"{target.url}/steal" not in str(err)
++            assert target.requests == []
++            assert len(origin.requests) == 1
++            assert "authorization" not in json.dumps(target.requests).lower()
++
++
++def test_redirect_to_external_origin_never_contacts_it():
++    with _Server(status=302,
++                 headers={"Location": "http://203.0.113.10:8080/v1/chat/completions"},
++                 payload=b"") as origin:
++        client = OpenAICompatibleClient(
++            api_key="test-key", base_url=f"{origin.url}/v1", timeout=2.0)
++        with pytest.raises(LLMError) as info:
++            client.complete("sys", "prompt")
++        assert info.value.status == 302
++        assert info.value.retryable is False
++        assert "203.0.113.10" not in str(info.value)
++        assert len(origin.requests) == 1
++
++
++def test_redirect_is_not_retried_on_a_new_url():
++    with _Server() as target:
++        with _Server(status=307,
++                     headers={"Location": f"{target.url}/steal"},
++                     payload=b"") as origin:
++            client = OpenAICompatibleClient(
++                api_key="test-key", base_url=f"{origin.url}/v1", timeout=5.0)
++            with pytest.raises(LLMError):
++                _complete_with_retry(client, "sys", "prompt", retries=3,
++                                     sleep=lambda seconds: None)
++            assert len(origin.requests) == 1
++            assert target.requests == []
++
++
++def test_http_200_continues_to_work():
++    with _Server() as server:
++        client = OpenAICompatibleClient(
++            api_key="test-key", base_url=f"{server.url}/v1", timeout=5.0)
++        assert client.complete("sys", "prompt") == "{}"
++        assert len(server.requests) == 1
++        assert server.requests[0]["headers"].get("authorization") == "Bearer test-key"

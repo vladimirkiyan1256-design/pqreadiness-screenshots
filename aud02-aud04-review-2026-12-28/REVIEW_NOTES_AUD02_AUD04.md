@@ -1,23 +1,149 @@
 # AUD-02 / AUD-04 review package (2026-12-28)
 
-Base: `d4899d3aadb983111ccb6f901083f1ab10dcafb3` (`feat/stage6-dependency-reporting`), uncommitted working tree. No commit, no push of pqreadiness, no Stage 2.
+Base: `d4899d3aadb983111ccb6f901083f1ab10dcafb3` (`feat/stage6-dependency-reporting`), uncommitted working tree.
+No commit, no push of `pqreadiness`, no PR update, no CI trigger, no Stage 2.
+Scope: only AUD-04 (secret masking at legacy-asset boundaries), AUD-02 (local endpoint
+classification and HTTP redirect refusal), and their regression tests.
 
-## Files
+## Working tree
 
-- `FULL_DIFF_d4899d3.diff` — full working-tree diff vs `d4899d3` (10 files, +248/−18 after the late setter fix).
-- `REDACT_FULL_AS_NEW.diff` — `pqreadiness/redact.py` as a complete new file (requested form; the file is tracked and modified, so the full diff also contains it).
-- `GIT_STATUS_SHORT.txt` — `git status --short` at packaging time.
+- 17 modified tracked files, +614 / -61 (`FULL_DIFF_d4899d3.diff`), plus one new test file:
+  `tests/test_aud02_endpoint_policy.py` (386 lines, included at the end of the same diff).
+- `REDACT_FULL_AS_NEW.diff`: `pqreadiness/redact.py` shown in full as a new file, because the
+  token-masking patterns (`_TOKEN_PATTERNS`, `mask_secrets`) are the core of AUD-04 and are hard
+  to review from a small hunk.
+- `GIT_STATUS_SHORT.txt`: `git status --short` at package time. The 272 pre-existing untracked
+  files are untouched; the only new untracked file is `tests/test_aud02_endpoint_policy.py`.
+- `TEST_RESULTS_AUD02_AUD04.txt`: exact commands and their real output.
 
-## Reviewer questions, answered with probes (2026-12-28)
+## New file: necessity
 
-1. **IPv6 loopback (`[::1]`) in `is_local_client` (AUD-09 concern).** The known AUD-09 defect is still present in `pqreadiness/llm/discovery.py:300` (string split, no IPv6 awareness): `http://[::1]:8080/v1` and `http://[::ffff:127.0.0.1]:8080/v1` are classified **external**. Direction is fail-closed, not a bypass: such endpoints now require `--llm-allow-external` consent. Probed values (all "False" = treated external = fail closed): `[::1]`, `[::ffff:127.0.0.1]`, `https://localhost@evil.example/v1`, `http://2130706433/v1` (decimal 127.0.0.1), `http://127.0.0.2:8080`, `not-a-url`, ``. Fail-open residual risk (pre-existing, out of AUD-02 scope): a literal `localhost`/`127.0.0.1` whose DNS resolves elsewhere. `pqreadiness/llm/client.py` sets no `is_local` attribute, so the base-url path is the only classification.
-2. **Consent coverage.** The only LLM network call is `client.complete(...)` at `pqreadiness/llm/explain.py:176`, behind `_external_call_allowed()` (explain.py:134-150: local endpoint or explicit `allow_external`, any exception → refuse). `grep -n '\.complete(' pqreadiness/` shows no other call site. `scan --allow-external` (cli.py:959) already gated before this change.
-3. **Masking bypass via other entry points.** Found and fixed during packaging: `ScanResult.assets` setter (models.py:224) inserted new assets via `from_crypto_asset(asset)` without masking — probe showed `UNMASKED` before the fix. Fixed in the working tree (models.py setter now masks `asset.evidence` like `add()`/`add_finding()`), regression test `test_assets_setter_masks_secret_shaped_evidence` added to `tests/test_finding_model.py`. Other entry points: `add()` (masked, pre-existing), `add_finding()` (masked, this change), `detect/semantic.py:362` → `add_finding` (covered). `from_hypothesis` (finding.py:504) only builds standalone records for verification serialization, it does not insert into `ScanResult`.
-4. **LLM payload fields.** Payload contains key, algorithm, severity, surface, location, line, replacement, references (rule/template data, not scanned source) plus `evidence` and `history`, which are the only free-text fields and are now masked (`mask_secrets`).
+- `tests/test_aud02_endpoint_policy.py` — regression suite for AUD-02: IP/DNS endpoint
+  classification, `is_local_client` ignoring `is_local`, fail-closed consent, pinned loopback
+  connection and peer check, and refusal of 301/302/303/307/308 redirects without resending
+  POST/Authorization to another origin or another local port. No existing test file covers the
+  transport, redirect and DNS-fake matrix, so it was added alongside the existing LLM test files.
 
-## Checks on the final code
+No new production module was added.
 
-- `pytest tests/test_llm.py tests/test_lexer_and_redact.py tests/test_finding_model.py tests/test_llm_discovery.py tests/test_phase6_llm.py tests/test_stage3_llm.py tests/test_library_models.py tests/test_cli_and_source.py tests/test_agents.py` → 161 passed, exit 0 (65 of them after the late setter fix).
-- Full suite on the pre-setter-fix tree: 1954 passed, 110 skipped, exit 0.
-- `python -m compileall -q pqreadiness tests scripts` → OK.
-- `scripts/check_reports.py` → exit 0 (checks the committed HEAD in a detached worktree, unaffected by working-tree changes).
+## AUD-04: masking at every legacy-asset → Finding boundary
+
+- `pqreadiness/redact.py:20,58` — `_TOKEN_PATTERNS`/`mask_secrets` mask secret-shaped literals
+  (GitHub `ghp_`, AWS, Slack, etc.) in place, keeping the surrounding context and length marker
+  (`token = "<masked 40 chars>"`).
+- `pqreadiness/finding.py:269` — `Finding.to_dict()` serializes `evidence` through
+  `mask_secrets`, so JSON serialization never contains a synthetic secret even if the in-memory
+  field was set directly.
+- `pqreadiness/finding.py:312` — `from_crypto_asset()` masks evidence into the record, and when
+  masking changed the evidence recomputes the record id from the masked evidence (so
+  `record.id == masked asset.id` and the stable-id invariant is kept). It does not mutate the
+  input asset.
+- `pqreadiness/finding.py:301` — `refresh_from_crypto_asset()` re-reads fields through
+  `from_crypto_asset()` and masks the attached `asset.evidence` in place when present.
+- `pqreadiness/models.py:192` — `ScanResult._sync()` masks record evidence (and direct edits to
+  `Finding.evidence`) before comparing with baseline, so a mutated legacy asset cannot carry a
+  raw secret back through `result.findings`; `_project_to_asset()` then writes the masked value
+  back so `result.assets` is masked too.
+- `pqreadiness/models.py:230` — `assets` setter masks evidence on every asset (existing and new)
+  before it is stored or synced.
+- `pqreadiness/models.py:269` — `add_finding(record, asset=None)` masks `record.evidence` and
+  also a pre-attached `record.legacy_asset.evidence` so passing a `Finding` that already carries
+  a legacy asset cannot bypass the boundary.
+- `pqreadiness/llm/explain.py` — `_mask_line` / payload building masks evidence and history
+  before they can be placed in an LLM prompt; non-secret evidence and ids are unchanged.
+- `pqreadiness/llm/evals.py` — `ReplayClient` now declares a loopback `base_url`
+  (`http://127.0.0.1:11434/v1`) instead of the trusted `is_local = True` attribute.
+
+Required regression tests (present in `tests/test_finding_model.py`):
+`test_sync_masks_legacy_asset_evidence_after_mutation`,
+`test_add_finding_masks_preattached_legacy_asset`,
+`test_assets_setter_masks_existing_mutated_asset`,
+`test_report_serialization_never_contains_synthetic_secret_after_asset_mutation`,
+plus `test_refresh_from_crypto_asset_masks_evidence`, the existing
+`test_non_secret_evidence_and_id_are_unchanged_by_masking`, and redaction tests in
+`tests/test_lexer_and_redact.py`.
+
+## AUD-02: endpoint classification, consent, pinned transport, redirects
+
+- `pqreadiness/llm/client.py:30-127`:
+  - `_is_loopback_ip`: `ipaddress` check for loopback IPv4 (127.0.0.0/8), `::1`, and
+    IPv4-mapped IPv6 (`::ffff:127.0.0.1`); `0.0.0.0` and `::` are not local.
+  - `_parse_endpoint`: strict http/https URL; rejects whitespace/control chars, userinfo (`@`),
+    missing host, bad port and malformed IPv6 brackets → `None` (external/fail closed).
+  - `_looks_like_numeric_host`: decimal (`2130706433`), hex (`0x7f000001`), octal
+    (`0177.0.0.1`), short (`127.1`) and trailing-dot numeric forms are treated as external.
+  - `_resolve_local_targets`: IP literals are validated without DNS and returned as sockaddr
+    tuples; hostnames are resolved with `socket.getaddrinfo(host, port, type=SOCK_STREAM)` and
+    every answer must be loopback, otherwise `LLMError(retryable=False)` asks for consent. DNS
+    errors and mixed answers fail closed. `localhost` is only accepted when resolution proves
+    loopback.
+  - `is_local_endpoint(url)` wraps this and returns `False` on any error.
+- `pqreadiness/llm/discovery.py:300` — `is_local_client(client)` only reads
+  `client.base_url`; the `is_local` attribute is ignored with **no fallback**. Missing/empty/
+  malformed `base_url` is external. `_complete_with_retry()` forwards `allow_external` to clients
+  that accept it.
+- `pqreadiness/llm/client.py:149-210` — for non-consented endpoints the opener pins the resolved
+  loopback sockaddr in a custom `HTTPConnection`/`HTTPSConnection`;
+  `_connect_pinned()` connects only to the validated sockaddr and re-checks `getpeername()`
+  is loopback. Proxies are disabled (`ProxyHandler({})`). Consent (`allow_external=True`) skips
+  the loopback pin but still refuses redirects. Note: DNS pinning applies to this client's
+  transport path; it is not claimed as full DNS-rebinding protection for code that uses another
+  HTTP stack.
+- `pqreadiness/llm/client.py:130` — `_RedirectRefusedHandler` overrides
+  `http_error_301/302/303/307/308` and raises non-retryable
+  `LLMError("model endpoint returned HTTP <code> redirect; redirects are refused", status=code)`
+  after closing the response; no `Location` URL is echoed, no second request is made, and the
+  original POST/Authorization is never re-sent (including to another port on the same host).
+  200 responses continue to work.
+- `pqreadiness/llm/client.py:238` — `_request()` classifies the endpoint before building or
+  sending the request, converts malformed-URL construction errors to `LLMError(retryable=False)`
+  and has no retry path for redirects. `complete()` and `complete_structured()` accept
+  `allow_external=False`.
+- `pqreadiness/cli.py`, `pqreadiness/agents/stages.py`, `pqreadiness/agents/orchestrator.py` —
+  explicit `--llm-allow-external` opt-in plumbed to `explain(..., allow_external=...)`.
+- `pqreadiness/llm/explain.py:133` — `_external_call_allowed()` uses `is_local_client()`;
+  without consent or a verified loopback endpoint explanations fall back to rule-based output
+  and the external client is not called.
+
+## Existing "Worth checking" points from the prior review
+
+- IPv6 loopback classification: now handled by `_is_loopback_ip`/`_parse_endpoint`; covered by
+  `test_loopback_literals_are_local_without_consent` (`::1`, `::ffff:127.0.0.1`) and
+  `test_malformed_or_ambiguous_urls_fail_closed`.
+- Consent coverage: `is_local_client()` now needs a verified loopback endpoint from `base_url`;
+  `is_local` is ignored, so fakes no longer bypass consent by attribute. Updated fakes:
+  `tests/test_llm.py`, `tests/test_llm_discovery.py`, `tests/test_phase6_llm.py`,
+  `tests/test_stage3_llm.py`, `tests/test_integration_smoke.py`. Tests that intentionally mock
+  transport in `tests/test_phase6_llm.py` pass `allow_external=True` for the external test URL
+  and monkeypatch `pqreadiness.llm.client._open_url`.
+- The old failing `tests/test_llm.py::test_undecidable_endpoint_fails_closed` passes: the
+  undecidable fake carries `base_url="not-a-url"`, which fails closed to external, no consent,
+  so no call is made.
+
+## Test results (real)
+
+See `TEST_RESULTS_AUD02_AUD04.txt` for exact commands and output.
+
+- `tests/test_aud02_endpoint_policy.py` — 48 passed in 5.92s.
+- `tests/test_llm.py tests/test_lexer_and_redact.py tests/test_finding_model.py -x -q` — 68 passed in 2.71s.
+- Affected LLM/finding sweep (11 files) — 216 passed, 1 skipped in 13.58s.
+- Full `tests` suite — 2009 passed, 110 skipped in 257.04s (0:04:17), exit 0.
+  Full log: `FULL_PYTEST.log`.
+- `python -m compileall -q pqreadiness tests scripts` — exit 0.
+- `git diff --check` — exit 0.
+- `scripts/check_reports.py` — exit 0:
+  `отчёты соответствуют генератору: 8 файлов, 41 находок`. Its own output notes it verified
+  the committed HEAD in a clean detached worktree because the working tree has uncommitted
+  changes; `pqreadiness-out/*` was not modified.
+
+## Limitations / not verified
+
+- No real external service is contacted. Network tests use a local `http.server` on 127.0.0.1
+  and a mocked `socket.getaddrinfo`; external URLs use TEST-NET `203.0.113.10` literals.
+- A live TLS handshake against a local HTTPS endpoint was not exercised (HTTPS uses the default
+  SSL context with `server_hostname=host`; no local TLS server was set up in this run).
+- DNS pinning protects `OpenAICompatibleClient._request()`; custom transports passed to other
+  code paths are outside this change.
+- `scripts/check_reports.py` evaluated only the committed HEAD (d4899d3), not the uncommitted
+  working tree; generated reports were deliberately left untouched.
+- No commit/push/PR/CI/Stage 2 was performed; PR #65 remains blocked pending review of this diff.

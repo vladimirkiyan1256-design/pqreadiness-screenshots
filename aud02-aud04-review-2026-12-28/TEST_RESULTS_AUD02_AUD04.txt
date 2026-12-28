@@ -1,0 +1,62 @@
+AUD-02 / AUD-04 verification results (working tree on d4899d3aadb983111ccb6f901083f1ab10dcafb3)
+All commands were run from /vercel/sandbox/repo with .venv/bin/python.
+
+1) Targeted AUD-04/AUD-02 command
+$ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -p no:cacheprovider \
+    tests/test_llm.py tests/test_lexer_and_redact.py tests/test_finding_model.py -x -q
+....................................................................     [100%]
+68 passed in 2.71s
+
+2) New AUD-02 regression file
+$ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -p no:cacheprovider \
+    tests/test_aud02_endpoint_policy.py -q
+................................................                         [100%]
+48 passed in 5.92s
+
+3) Affected LLM/finding/cli sweep (11 files)
+$ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -p no:cacheprovider \
+    tests/test_llm.py tests/test_lexer_and_redact.py tests/test_finding_model.py \
+    tests/test_llm_discovery.py tests/test_phase6_llm.py tests/test_stage3_llm.py \
+    tests/test_integration_smoke.py tests/test_library_models.py tests/test_agents.py \
+    tests/test_cli_and_source.py tests/test_aud02_endpoint_policy.py -q
+216 passed, 1 skipped in 13.58s
+
+4) Full suite
+$ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests
+2009 passed, 110 skipped in 257.04s (0:04:17)
+exit code 0
+(full output: FULL_PYTEST.log)
+
+5) Compile and whitespace checks
+$ .venv/bin/python -m compileall -q pqreadiness tests scripts
+exit 0
+$ git diff --check
+exit 0
+
+6) Report consistency
+$ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/check_reports.py
+живое рабочее дерево не проверялось: проверен только чистый detached worktree закоммиченного HEAD d4899d3aadb9 (в рабочем дереве есть незакоммиченные изменения)
+отчёты соответствуют генератору: 8 файлов, 41 находок
+exit 0
+
+7) Endpoint classification probe (is_local_endpoint)
+'http://127.0.0.1:11434/v1'                   -> True
+'http://127.0.0.2:11434/v1'                   -> True
+'http://[::1]:11434/v1'                       -> True
+'http://[::ffff:127.0.0.1]:11434/v1'          -> True
+'http://localhost:11434/v1'                   -> True   (only after getaddrinfo returns loopback)
+'http://2130706433/v1'                        -> False
+'http://0x7f000001/v1'                        -> False
+'http://0177.0.0.1/v1'                        -> False
+'http://127.0.0.1./v1'                        -> False
+'http://localhost@evil.example/v1'            -> False
+'http://user@127.0.0.1/v1'                    -> False
+'http://0.0.0.0/v1'                           -> False
+'http://[::]/v1'                              -> False
+'ftp://127.0.0.1/v1'                          -> False
+'not-a-url'                                   -> False
+''                                            -> False
+'http://[::1/v1'                              -> False
+'http://127.0.0.1:bad/v1'                     -> False
+'http:///v1'                                  -> False
+' http://127.0.0.1/v1'                        -> False

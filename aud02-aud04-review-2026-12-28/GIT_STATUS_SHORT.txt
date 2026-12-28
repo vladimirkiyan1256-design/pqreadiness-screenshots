@@ -1,12 +1,20 @@
  M pqreadiness/agents/orchestrator.py
  M pqreadiness/agents/stages.py
  M pqreadiness/cli.py
+ M pqreadiness/finding.py
+ M pqreadiness/llm/client.py
+ M pqreadiness/llm/discovery.py
+ M pqreadiness/llm/evals.py
  M pqreadiness/llm/explain.py
  M pqreadiness/models.py
  M pqreadiness/redact.py
  M tests/test_finding_model.py
+ M tests/test_integration_smoke.py
  M tests/test_lexer_and_redact.py
  M tests/test_llm.py
+ M tests/test_llm_discovery.py
+ M tests/test_phase6_llm.py
+ M tests/test_stage3_llm.py
 ?? SP1_CRYPTO_FINDINGS_VERIFICATION.md
 ?? SP1_END_TO_END_EXPLOITABILITY_AUDIT.md
 ?? benchmark/
@@ -18,3 +26,4 @@
 ?? docs/pqreadiness-doc-contract-audit.md
 ?? examples/branch-audit-2026-12-24/
 ?? examples/pqreadiness-out/
+?? tests/test_aud02_endpoint_policy.py
