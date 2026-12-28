@@ -178,3 +178,11 @@ See `TEST_RESULTS_AUD02_AUD04.txt` for exact commands and output.
   accepts upper+lower with `+`/`=`/`, so 40-char AWS-style secret access keys containing
   `/` are masked. Test: `test_mask_secrets_covers_slash_containing_secrets`.
 - **HTTPS pinning runtime check.** See Limitations above — now verified, not assumed.
+
+## Historical hidden-check changes (2026-12-28)
+
+`HISTORICAL_CHANGES_COMMITS.md` lists the exact commits, parents and ranges behind the four
+earlier flagged items (`properties.py`, `fuzzing.py`, `test_stage5_xmodule.py`,
+`test_phase7_verification.py`) and checks each against `docs/architecture-contract.md`.
+The hidden acceptance checker is not in the repository, so its first-failure SHA is unknown;
+the ranges are reconstructed from git history before `27a09ee`.
