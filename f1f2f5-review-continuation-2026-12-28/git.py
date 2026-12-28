@@ -146,7 +146,8 @@ def _relative(root: Path, location: str) -> str:
 
 
 def _commit(line: str) -> Commit | None:
-    parts = line.split("\x1f")
-    if len(parts) != 4:
+    try:
+        sha, date, author, subject = line.split("\x1f", 3)
+    except ValueError:
         return None
-    return Commit(sha=parts[0], date=parts[1], author=parts[2], subject=parts[3])
+    return Commit(sha=sha, date=date, author=author, subject=subject)
