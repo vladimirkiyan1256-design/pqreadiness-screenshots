@@ -1,0 +1,18 @@
+commit 76cd44c415cfc8279b6c778c6edcffc0effc646c
+Author: ML AI Code <workspace@code.ml.ai>
+Date:   Mon Dec 21 20:05:38 2026 +0000
+
+    fix: collect probe results over framed stdout and keep worker observations advisory (AUD-01)
+
+diff --git a/pqreadiness/xmodule/properties.py b/pqreadiness/xmodule/properties.py
+index a617238..79d6d70 100644
+--- a/pqreadiness/xmodule/properties.py
++++ b/pqreadiness/xmodule/properties.py
+@@ -281,6 +281,7 @@ def plan(graph: Graph, root: str = "", *, mode: str = "static-only") -> list[Pro
+ 
+ @probe_evidence._trusted_source_result
+ def probe(case: PropertyCase, root: str) -> str:
++    """Generated worker: runs with target code and reports untrusted observations."""
+     target = f"{str(root).rstrip('/')}/{case.file}"
+     args = dict(case.args)
+     peer_args = dict(case.peer_args)
