@@ -1,0 +1,77 @@
+ M benchmarks/dataset.json
+ M benchmarks/report.json
+ M benchmarks/report.md
+ M data/crypto-corpus/citations-v2.json.gz
+ M data/crypto-corpus/corpus-v2.jsonl.gz
+ M data/crypto-corpus/corpus-v2.rfc.jsonl.gz
+ M data/crypto-corpus/index.csv
+ M data/crypto-corpus/stats-v2.json
+ M data/crypto-corpus/text-fixes.json
+ M docs/architecture-contract.md
+ M pqreadiness/agents/orchestrator.py
+ M pqreadiness/agents/stages.py
+ M pqreadiness/bankdata.py
+ M pqreadiness/benchmark.py
+ M pqreadiness/cli.py
+ M pqreadiness/corpus.py
+ M pqreadiness/data/cve-nvd-full.json.gz
+ M pqreadiness/data/osv/Go.json.gz
+ M pqreadiness/data/osv/Maven.json.gz
+ M pqreadiness/data/osv/NuGet.json.gz
+ M pqreadiness/data/osv/Packagist.json.gz
+ M pqreadiness/data/osv/PyPI.json.gz
+ M pqreadiness/data/osv/RubyGems.json.gz
+ M pqreadiness/data/osv/crates.io.json.gz
+ M pqreadiness/data/osv/npm.json.gz
+ M pqreadiness/detect/config.py
+ M pqreadiness/detect/patterns.py
+ M pqreadiness/detect/python_ast.py
+ M pqreadiness/detect/tls.py
+ M pqreadiness/ecosystems.py
+ M pqreadiness/finding.py
+ M pqreadiness/identity.py
+ M pqreadiness/llm/client.py
+ M pqreadiness/llm/discovery.py
+ M pqreadiness/llm/evals.py
+ M pqreadiness/llm/explain.py
+ M pqreadiness/manifests.py
+ M pqreadiness/models.py
+ M pqreadiness/redact.py
+ M pqreadiness/registry.py
+ M pqreadiness/rulepack.py
+ M scripts/build_corpus_citations.py
+ M scripts/build_crypto_corpus_v2.py
+ M scripts/collect_crypto_corpus.py
+ M scripts/fetch_osv.py
+ M tests/corpus/benchmark-expected.json
+ M tests/test_benchmark_dataset.py
+ M tests/test_corpus_citations.py
+ M tests/test_crypto_corpus.py
+ M tests/test_ecosystems.py
+ M tests/test_finding_model.py
+ M tests/test_integration_smoke.py
+ M tests/test_lexer_and_redact.py
+ M tests/test_llm.py
+ M tests/test_llm_discovery.py
+ M tests/test_manifests.py
+ M tests/test_patterns_config.py
+ M tests/test_phase6_llm.py
+ M tests/test_stage3_llm.py
+ M tests/test_tls.py
+?? SP1_CRYPTO_FINDINGS_VERIFICATION.md
+?? SP1_END_TO_END_EXPLOITABILITY_AUDIT.md
+?? benchmark/
+?? docs/AUDIT_BACKLOG.md
+?? docs/audit-50e51d4-reports.patch
+?? docs/audit-50e51d4.md
+?? docs/benchmark/
+?? docs/legacy-audit-remediation-2026-12-29.md
+?? docs/master-technical-specification.md
+?? docs/pqreadiness-doc-contract-audit.md
+?? examples/branch-audit-2026-12-24/
+?? examples/pqreadiness-out/
+?? tests/corpus/legacy-audit-safe/
+?? tests/corpus/legacy-audit/
+?? tests/test_aud02_endpoint_policy.py
+?? tests/test_legacy_corpus.py
+?? tests/test_legacy_detectors.py

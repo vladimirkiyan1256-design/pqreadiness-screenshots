@@ -1,0 +1,5 @@
+generated: 2026-12-29T11:52:40Z
+HEAD: d4899d3aadb983111ccb6f901083f1ab10dcafb3
+branch: feat/stage6-dependency-reporting
+upstream: origin/feat/stage6-dependency-reporting
+remote origin: https://github.com/vladimirkiyan1256-design/pqreadiness.git

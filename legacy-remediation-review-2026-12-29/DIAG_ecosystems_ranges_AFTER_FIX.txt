@@ -1,0 +1,10 @@
+== ecosystems.advisories('ic_cdk','cargo') after prune_ranges (final tree) ==
+CVE-2024-7884 ranges count: 1
+  [['introduced', '0.8.0'], ['fixed', '0.8.2'], ['introduced', '0.9.0-0'], ['fixed', '0.9.3'], ['introduced', '0.10.0-0'], ['fixed', '0.10.1'], ['introduced', '0.11.0-0'], ['fixed', '0.11.6'], ['introduced', '0.12.0-0'], ['fixed', '0.12.2'], ['introduced', '0.13.0-0'], ['fixed', '0.13.5'], ['introduced', '0.14.0-0'], ['fixed', '0.14.1'], ['introduced', '0.15.0-0'], ['fixed', '0.15.1'], ['introduced', '0.16.0-0'], ['fixed', '0.16.0']]
+inside checks:
+  0.8.1  True
+  0.8.2  False
+  0.9.0  True
+  0.15.0 True
+  0.16.0 False
+(equivalence vs the unpruned 9-range set verified for 0.8.1, 0.8.2, 0.9.0, 0.9.0-0, 0.15.0, 0.16.0, 0.16.0-0, 0.16.1)

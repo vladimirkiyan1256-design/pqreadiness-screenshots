@@ -1,0 +1,61 @@
+ benchmarks/dataset.json                   |   4 +-
+ benchmarks/report.json                    |  49 +++---
+ benchmarks/report.md                      |  31 ++--
+ data/crypto-corpus/citations-v2.json.gz   | Bin 1679791 -> 1704693 bytes
+ data/crypto-corpus/corpus-v2.jsonl.gz     | Bin 25727453 -> 26145738 bytes
+ data/crypto-corpus/corpus-v2.rfc.jsonl.gz | Bin 19655729 -> 19655611 bytes
+ data/crypto-corpus/index.csv              |  37 ++--
+ data/crypto-corpus/stats-v2.json          |  85 ++++-----
+ data/crypto-corpus/text-fixes.json        | 202 +++++++++++++++++++++
+ docs/architecture-contract.md             |   2 +-
+ pqreadiness/agents/orchestrator.py        |   7 +-
+ pqreadiness/agents/stages.py              |   7 +-
+ pqreadiness/bankdata.py                   |   6 +-
+ pqreadiness/benchmark.py                  |   6 +-
+ pqreadiness/cli.py                        |  22 ++-
+ pqreadiness/corpus.py                     |  25 ++-
+ pqreadiness/data/cve-nvd-full.json.gz     | Bin 16949376 -> 17118128 bytes
+ pqreadiness/data/osv/Go.json.gz           | Bin 481232 -> 491113 bytes
+ pqreadiness/data/osv/Maven.json.gz        | Bin 1000415 -> 1147955 bytes
+ pqreadiness/data/osv/NuGet.json.gz        | Bin 366393 -> 417485 bytes
+ pqreadiness/data/osv/Packagist.json.gz    | Bin 658116 -> 756676 bytes
+ pqreadiness/data/osv/PyPI.json.gz         | Bin 1167209 -> 1272231 bytes
+ pqreadiness/data/osv/RubyGems.json.gz     | Bin 238596 -> 252323 bytes
+ pqreadiness/data/osv/crates.io.json.gz    | Bin 131433 -> 136843 bytes
+ pqreadiness/data/osv/npm.json.gz          | Bin 5221948 -> 5260638 bytes
+ pqreadiness/detect/config.py              | 126 ++++++++-----
+ pqreadiness/detect/patterns.py            | 130 +++++++++++++-
+ pqreadiness/detect/python_ast.py          |  23 +++
+ pqreadiness/detect/tls.py                 | 132 ++++++++++++--
+ pqreadiness/ecosystems.py                 | 110 +++++++++++-
+ pqreadiness/finding.py                    |  32 +++-
+ pqreadiness/identity.py                   |   7 +
+ pqreadiness/llm/client.py                 | 241 +++++++++++++++++++++++--
+ pqreadiness/llm/discovery.py              |  34 ++--
+ pqreadiness/llm/evals.py                  |   2 +-
+ pqreadiness/llm/explain.py                |  39 ++++-
+ pqreadiness/manifests.py                  | 282 +++++++++++++++++++++++++++---
+ pqreadiness/models.py                     |  12 ++
+ pqreadiness/redact.py                     |  27 ++-
+ pqreadiness/registry.py                   |   6 +
+ pqreadiness/rulepack.py                   |   2 +-
+ scripts/build_corpus_citations.py         |  14 +-
+ scripts/build_crypto_corpus_v2.py         |   4 +
+ scripts/collect_crypto_corpus.py          |   5 +-
+ scripts/fetch_osv.py                      |  25 ++-
+ tests/corpus/benchmark-expected.json      |   6 +
+ tests/test_benchmark_dataset.py           |   7 +-
+ tests/test_corpus_citations.py            |  34 ++++
+ tests/test_crypto_corpus.py               |  33 ++++
+ tests/test_ecosystems.py                  |  57 +++++-
+ tests/test_finding_model.py               | 164 +++++++++++++++++
+ tests/test_integration_smoke.py           |   2 +-
+ tests/test_lexer_and_redact.py            |  47 +++++
+ tests/test_llm.py                         |  88 +++++++++-
+ tests/test_llm_discovery.py               |   2 +
+ tests/test_manifests.py                   | 155 ++++++++++++++++
+ tests/test_patterns_config.py             |  39 ++++-
+ tests/test_phase6_llm.py                  |  24 +--
+ tests/test_stage3_llm.py                  |   2 +
+ tests/test_tls.py                         | 128 ++++++++++++++
+ 60 files changed, 2229 insertions(+), 295 deletions(-)

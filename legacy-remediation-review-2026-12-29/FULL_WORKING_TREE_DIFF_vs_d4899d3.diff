@@ -1,0 +1,3992 @@
+diff --git a/benchmarks/dataset.json b/benchmarks/dataset.json
+index 5aa7489..92b0896 100644
+--- a/benchmarks/dataset.json
++++ b/benchmarks/dataset.json
+@@ -4,7 +4,7 @@
+   "methodology": "Expected static findings are the committed labels in tests/corpus/golden/expected.json and tests/corpus/benchmark-expected.json (regenerated only with a rule-pack version bump). The clean fixture tests/fixtures/llm_eval/project/safe.py and every safe file in tests/corpus/benchmark must produce no findings. Each static case is one expected finding, one unexpected finding (FP), or one clean file (TN), tagged with its language and library for the TP/FP matrix; time_s is the measured wall time of scan_path on that case's file on the recording host. Unsupported language/library pairs (supported=false in the target files map) are excluded from TP/FP/FN/TN and listed as detector coverage gaps, never counted as true negatives. The LLM block is the deterministic replay run of tests/fixtures/llm_eval/cases.json (recorded replies): it measures the validation and scoring path, not live model quality or network latency.",
+   "limitations": "Synthetic per-library fixtures only: the benchmark measures agreement with committed labels on small hand-written files, not recall on real-world code. Safe files currently pass only when the scanner emits no crypto asset at all, so inventory-level info findings on a safe fixture would count as FP; unsupported pairs are excluded from metrics and reported as coverage gaps.",
+   "corpus_version": "golden-corpus-and-cross-ecosystem-2026-12-21",
+-  "dataset_version": "pqreadiness-3",
++  "dataset_version": "pqreadiness-4",
+   "static_targets": [
+     {
+       "name": "golden-corpus",
+@@ -40,7 +40,7 @@
+         "javascript/node_safe.js": {"language": "javascript", "library": "node", "kind": "safe"},
+         "javascript/node_weak.js": {"language": "javascript", "library": "node", "kind": "weak"},
+         "python/cryptography_safe.py": {"language": "python", "library": "cryptography", "kind": "safe"},
+-        "python/cryptography_weak.py": {"language": "python", "library": "cryptography", "kind": "weak", "supported": false, "note": "python_ast does not map cryptography.hazmat hashes.MD5/SHA1 and valid Python never reaches the regex fallback; excluded from metrics as a detector coverage gap"},
++        "python/cryptography_weak.py": {"language": "python", "library": "cryptography", "kind": "weak"},
+         "python/hashlib_safe.py": {"language": "python", "library": "hashlib", "kind": "safe"},
+         "python/hashlib_weak.py": {"language": "python", "library": "hashlib", "kind": "weak"},
+         "python/pycryptodome_safe.py": {"language": "python", "library": "pycryptodome", "kind": "safe"},
+diff --git a/benchmarks/report.json b/benchmarks/report.json
+index b221ffb..ef70935 100644
+--- a/benchmarks/report.json
++++ b/benchmarks/report.json
+@@ -3,24 +3,15 @@
+   "dataset": "golden-corpus-and-llm-replay-v1",
+   "methodology": "Expected static findings are the committed labels in tests/corpus/golden/expected.json and tests/corpus/benchmark-expected.json (regenerated only with a rule-pack version bump). The clean fixture tests/fixtures/llm_eval/project/safe.py and every safe file in tests/corpus/benchmark must produce no findings. Each static case is one expected finding, one unexpected finding (FP), or one clean file (TN), tagged with its language and library for the TP/FP matrix; time_s is the measured wall time of scan_path on that case's file on the recording host. Unsupported language/library pairs (supported=false in the target files map) are excluded from TP/FP/FN/TN and listed as detector coverage gaps, never counted as true negatives. The LLM block is the deterministic replay run of tests/fixtures/llm_eval/cases.json (recorded replies): it measures the validation and scoring path, not live model quality or network latency.",
+   "limitations": "Synthetic per-library fixtures only: the benchmark measures agreement with committed labels on small hand-written files, not recall on real-world code. Safe files currently pass only when the scanner emits no crypto asset at all, so inventory-level info findings on a safe fixture would count as FP; unsupported pairs are excluded from metrics and reported as coverage gaps.",
+-  "dataset_version": "pqreadiness-3",
++  "dataset_version": "pqreadiness-4",
+   "corpus_version": "golden-corpus-and-cross-ecosystem-2026-12-21",
+-  "rule_pack_version": "2026.12.1",
++  "rule_pack_version": "2026.12.2",
+   "cases": 40,
+-  "evaluated_cases": 39,
+-  "excluded_cases": 1,
+-  "unsupported": [
+-    {
+-      "id": "cross-ecosystem-corpus:python/cryptography_weak.py:unsupported",
+-      "file": "python/cryptography_weak.py",
+-      "language": "python",
+-      "library": "cryptography",
+-      "expected": true,
+-      "reason": "python_ast does not map cryptography.hazmat hashes.MD5/SHA1 and valid Python never reaches the regex fallback; excluded from metrics as a detector coverage gap"
+-    }
+-  ],
++  "evaluated_cases": 40,
++  "excluded_cases": 0,
++  "unsupported": [],
+   "counts": {
+-    "tp": 27,
++    "tp": 28,
+     "fp": 0,
+     "fn": 0,
+     "tn": 12
+@@ -29,9 +20,9 @@
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+-    "coverage": 0.6923,
++    "coverage": 0.7,
+     "verification_rate": null,
+-    "avg_time_s": 0.0025
++    "avg_time_s": 0.0036
+   },
+   "by_detector": {
+     "aes": {
+@@ -43,7 +34,7 @@
+       },
+       "precision": 1.0,
+       "recall": 1.0,
+-      "avg_time_s": 0.0053
++      "avg_time_s": 0.008
+     },
+     "des": {
+       "counts": {
+@@ -54,7 +45,7 @@
+       },
+       "precision": 1.0,
+       "recall": 1.0,
+-      "avg_time_s": 0.0026
++      "avg_time_s": 0.004
+     },
+     "ecb-mode": {
+       "counts": {
+@@ -65,18 +56,18 @@
+       },
+       "precision": 1.0,
+       "recall": 1.0,
+-      "avg_time_s": 0.0039
++      "avg_time_s": 0.0065
+     },
+     "md5": {
+       "counts": {
+-        "tp": 10,
++        "tp": 11,
+         "fp": 0,
+         "fn": 0,
+         "tn": 0
+       },
+       "precision": 1.0,
+       "recall": 1.0,
+-      "avg_time_s": 0.002
++      "avg_time_s": 0.0026
+     },
+     "rsa": {
+       "counts": {
+@@ -87,7 +78,7 @@
+       },
+       "precision": 1.0,
+       "recall": 1.0,
+-      "avg_time_s": 0.0024
++      "avg_time_s": 0.0032
+     },
+     "sha1": {
+       "counts": {
+@@ -98,7 +89,7 @@
+       },
+       "precision": 1.0,
+       "recall": 1.0,
+-      "avg_time_s": 0.0008
++      "avg_time_s": 0.0026
+     },
+     "static": {
+       "counts": {
+@@ -109,7 +100,7 @@
+       },
+       "precision": null,
+       "recall": null,
+-      "avg_time_s": 0.0019
++      "avg_time_s": 0.0024
+     }
+   },
+   "matrix": {
+@@ -191,15 +182,15 @@
+     },
+     "python": {
+       "cryptography": {
+-        "cases": 1,
++        "cases": 2,
+         "counts": {
+-          "tp": 0,
++          "tp": 1,
+           "fp": 0,
+           "fn": 0,
+           "tn": 1
+         },
+-        "precision": null,
+-        "recall": null
++        "precision": 1.0,
++        "recall": 1.0
+       },
+       "hashlib": {
+         "cases": 4,
+diff --git a/benchmarks/report.md b/benchmarks/report.md
+index 9f5fd37..14ce67c 100644
+--- a/benchmarks/report.md
++++ b/benchmarks/report.md
+@@ -2,11 +2,10 @@
+ 
+ - Dataset: golden-corpus-and-llm-replay-v1
+ - Methodology: Expected static findings are the committed labels in tests/corpus/golden/expected.json and tests/corpus/benchmark-expected.json (regenerated only with a rule-pack version bump). The clean fixture tests/fixtures/llm_eval/project/safe.py and every safe file in tests/corpus/benchmark must produce no findings. Each static case is one expected finding, one unexpected finding (FP), or one clean file (TN), tagged with its language and library for the TP/FP matrix; time_s is the measured wall time of scan_path on that case's file on the recording host. Unsupported language/library pairs (supported=false in the target files map) are excluded from TP/FP/FN/TN and listed as detector coverage gaps, never counted as true negatives. The LLM block is the deterministic replay run of tests/fixtures/llm_eval/cases.json (recorded replies): it measures the validation and scoring path, not live model quality or network latency.
+-- Dataset version: pqreadiness-3
++- Dataset version: pqreadiness-4
+ - Corpus version: golden-corpus-and-cross-ecosystem-2026-12-21
+-- Rule pack version: 2026.12.1
++- Rule pack version: 2026.12.2
+ - Limitations: Synthetic per-library fixtures only: the benchmark measures agreement with committed labels on small hand-written files, not recall on real-world code. Safe files currently pass only when the scanner emits no crypto asset at all, so inventory-level info findings on a safe fixture would count as FP; unsupported pairs are excluded from metrics and reported as coverage gaps.
+-- Excluded unsupported cases: 1
+ 
+ Static detector cases: 40
+ 
+@@ -17,25 +16,25 @@ Static detector cases: 40
+ | precision | 1 |
+ | recall | 1 |
+ | f1 | 1 |
+-| coverage | 0.6923 |
++| coverage | 0.7 |
+ | verification_rate | n/a |
+-| avg_time_s | 0.0025 |
++| avg_time_s | 0.0036 |
+ 
+ | TP | FP | FN | TN |
+ | --- | --- | --- | --- |
+-| 27 | 0 | 0 | 12 |
++| 28 | 0 | 0 | 12 |
+ 
+ ## By detector
+ 
+ | Detector | Precision | Recall | Avg time (s) |
+ | --- | --- | --- | --- |
+-| aes | 1 | 1 | 0.0053 |
+-| des | 1 | 1 | 0.0026 |
+-| ecb-mode | 1 | 1 | 0.0039 |
+-| md5 | 1 | 1 | 0.002 |
+-| rsa | 1 | 1 | 0.0024 |
+-| sha1 | 1 | 1 | 0.0008 |
+-| static | n/a | n/a | 0.0019 |
++| aes | 1 | 1 | 0.008 |
++| des | 1 | 1 | 0.004 |
++| ecb-mode | 1 | 1 | 0.0065 |
++| md5 | 1 | 1 | 0.0026 |
++| rsa | 1 | 1 | 0.0032 |
++| sha1 | 1 | 1 | 0.0026 |
++| static | n/a | n/a | 0.0024 |
+ 
+ ## TP/FP matrix by language and library
+ 
+@@ -47,7 +46,7 @@ Static detector cases: 40
+ | go | crypto | 3 | 2 | 0 | 0 | 1 | 1 | 1 |
+ | java | JCA | 7 | 6 | 0 | 0 | 1 | 1 | 1 |
+ | javascript | node | 2 | 1 | 0 | 0 | 1 | 1 | 1 |
+-| python | cryptography | 1 | 0 | 0 | 0 | 1 | n/a | n/a |
++| python | cryptography | 2 | 1 | 0 | 0 | 1 | 1 | 1 |
+ | python | hashlib | 4 | 2 | 0 | 0 | 2 | 1 | 1 |
+ | python | pycryptodome | 3 | 2 | 0 | 0 | 1 | 1 | 1 |
+ | rust | RustCrypto | 5 | 4 | 0 | 0 | 1 | 1 | 1 |
+@@ -55,9 +54,7 @@ Static detector cases: 40
+ 
+ ## Detector coverage gaps (excluded from metrics)
+ 
+-| File | Language | Library | Expected | Reason |
+-| --- | --- | --- | --- | --- |
+-| python/cryptography_weak.py | python | cryptography | weak finding | python_ast does not map cryptography.hazmat hashes.MD5/SHA1 and valid Python never reaches the regex fallback; excluded from metrics as a detector coverage gap |
++- None: every language/library pair in the dataset was evaluated.
+ 
+ ## LLM metrics (4 cases, not combined with static detector counts)
+ 
+diff --git a/data/crypto-corpus/citations-v2.json.gz b/data/crypto-corpus/citations-v2.json.gz
+index 0ae5094..bbcdfd4 100644
+Binary files a/data/crypto-corpus/citations-v2.json.gz and b/data/crypto-corpus/citations-v2.json.gz differ
+diff --git a/data/crypto-corpus/corpus-v2.jsonl.gz b/data/crypto-corpus/corpus-v2.jsonl.gz
+index bc88f5c..1462f94 100644
+Binary files a/data/crypto-corpus/corpus-v2.jsonl.gz and b/data/crypto-corpus/corpus-v2.jsonl.gz differ
+diff --git a/data/crypto-corpus/corpus-v2.rfc.jsonl.gz b/data/crypto-corpus/corpus-v2.rfc.jsonl.gz
+index 9d8c3b1..0fb3968 100644
+Binary files a/data/crypto-corpus/corpus-v2.rfc.jsonl.gz and b/data/crypto-corpus/corpus-v2.rfc.jsonl.gz differ
+diff --git a/data/crypto-corpus/index.csv b/data/crypto-corpus/index.csv
+index 56a3971..fc68131 100644
+--- a/data/crypto-corpus/index.csv
++++ b/data/crypto-corpus/index.csv
+@@ -515,7 +515,7 @@ rfc-2420,rfc,rfc-editor,The PPP Triple-DES Encryption Protocol (3DESE),https://w
+ rfc-2437,rfc,rfc-editor,PKCS #1: RSA Cryptography Specifications,https://www.rfc-editor.org/rfc/rfc2437.txt,62546,"certificate,keymgmt,md5,rsa,sha1,signature"
+ rfc-2440,rfc,rfc-editor,IN-Root-CA Individual Network e.V.,https://www.rfc-editor.org/rfc/rfc2440.txt,121921,"aes,des,dh,dsa,ecc,ecdsa,keymgmt,md5,rsa,sha1,signature"
+ rfc-2451,rfc,rfc-editor,Cisco Systems Inc.,https://www.rfc-editor.org/rfc/rfc2451.txt,22394,"des,ipsec,keymgmt,rsa"
+-rfc-2459,rfc,rfc-editor,VeriSign,https://www.rfc-editor.org/rfc/rfc2459.txt,243462,"certificate,dh,dsa,ipsec,keymgmt,md5,ocsp,pki,rsa,sha1,signature"
++rfc-2459,rfc,rfc-editor,VeriSign,https://www.rfc-editor.org/rfc/rfc2459.txt,243372,"certificate,dh,dsa,ipsec,keymgmt,md5,ocsp,pki,rsa,sha1,signature"
+ rfc-2487,rfc,rfc-editor,SMTP Service Extension for Secure SMTP over TLS,https://www.rfc-editor.org/rfc/rfc2487.txt,12879,
+ rfc-2510,rfc,rfc-editor,SSE,https://www.rfc-editor.org/rfc/rfc2510.txt,133039,"certificate,des,dh,dsa,hmac,keymgmt,md5,ocsp,pki,rsa,sha1,signature"
+ rfc-2511,rfc,rfc-editor,Entrust Technologies,https://www.rfc-editor.org/rfc/rfc2511.txt,40308,"certificate,des,dh,hmac,md5,pki,rsa,sha1"
+@@ -962,7 +962,7 @@ rfc-7517,rfc,rfc-editor,JSON Web Key (JWK),https://www.rfc-editor.org/rfc/rfc751
+ rfc-7520,rfc,rfc-editor,Examples of Protecting Content Using,https://www.rfc-editor.org/rfc/rfc7520.txt,160389,"aead,aes,dh,ecc,ecdh,ecdsa,hmac,pqc-kem,rsa,sha2,signature"
+ rfc-7525,rfc,rfc-editor,&yet,https://www.rfc-editor.org/rfc/rfc7525.txt,50745,"aead,aes,certificate,des,dh,ecc,ecdh,ecdsa,hmac,ipsec,keymgmt,ocsp,pki,rc4,rsa,sha1,sha2,tls1,tls13"
+ rfc-7562,rfc,rfc-editor,Independent Submission                                        D. Thakore,https://www.rfc-editor.org/rfc/rfc7562.txt,27876,"certificate,ecc,ecdsa,keymgmt,prng,sha1,signature,tls1"
+-rfc-7583,rfc,rfc-editor,J. Dickinson,https://www.rfc-editor.org/rfc/rfc7583.txt,56763,keymgmt
++rfc-7583,rfc,rfc-editor,J. Dickinson,https://www.rfc-editor.org/rfc/rfc7583.txt,56763,"des,keymgmt"
+ rfc-7585,rfc,rfc-editor,October 2015,https://www.rfc-editor.org/rfc/rfc7585.txt,61084,"certificate,ocsp,pki"
+ rfc-7589,rfc,rfc-editor,Jacobs University Bremen,https://www.rfc-editor.org/rfc/rfc7589.txt,18671,"certificate,ocsp,pki,ssh"
+ rfc-7590,rfc,rfc-editor,Use of Transport Layer Security (TLS) in the,https://www.rfc-editor.org/rfc/rfc7590.txt,16997,"certificate,dh,ipsec,pki"
+@@ -1194,7 +1194,7 @@ rfc-9548,rfc,rfc-editor,Generating Transport Key Containers (PFX) Using the GOST
+ rfc-9558,rfc,rfc-editor,Use of GOST 2012 Signature Algorithms in DNSKEY and RRSIG Resource Records for DNSSEC,https://www.rfc-editor.org/rfc/rfc9558.txt,19720,"certificate,dh,ecc,gost,keymgmt,ocsp,pki,rsa,sha1,sha2,signature"
+ rfc-9563,rfc,rfc-editor,SM2 Digital Signature Algorithm for DNSSEC,https://www.rfc-editor.org/rfc/rfc9563.txt,16109,"crypto-agility,ecc,sha1,sha2,signature,sm"
+ rfc-9579,rfc,rfc-editor,Use of Password-Based Message Authentication Code 1 (PBMAC1) in PKCS #12 Syntax,https://www.rfc-editor.org/rfc/rfc9579.txt,38546,"hmac,keymgmt,md5,password-hash,rsa,sha1,sha2,sha3"
+-rfc-9580,rfc,rfc-editor,OpenPGP,https://www.rfc-editor.org/rfc/rfc9580.txt,331295,"aead,aes,camellia,certificate,dh,dsa,ecc,ecdh,ecdsa,eddsa,hkdf,hmac,keymgmt,md5,password-hash,prng,rsa,sha1,sha2,sha3,side-channel,signature,x25519"
++rfc-9580,rfc,rfc-editor,OpenPGP,https://www.rfc-editor.org/rfc/rfc9580.txt,331295,"aead,aes,camellia,certificate,des,dh,dsa,ecc,ecdh,ecdsa,eddsa,hkdf,hmac,keymgmt,md5,password-hash,prng,rsa,sha1,sha2,sha3,side-channel,signature,x25519"
+ rfc-9588,rfc,rfc-editor,Kerberos Simple Password-Authenticated Key Exchange (SPAKE) Pre‑authentication,https://www.rfc-editor.org/rfc/rfc9588.txt,75578,"dh,ecc,eddsa,hkdf,hmac,kerberos,keymgmt,rc4,rsa,sha1,sha2,side-channel,signature"
+ rfc-9596,rfc,rfc-editor,"CBOR Object Signing and Encryption (COSE) ""typ"" (type) Header Parameter",https://www.rfc-editor.org/rfc/rfc9596.txt,9508,signature
+ rfc-9597,rfc,rfc-editor,CBOR Web Token (CWT) Claims in COSE Headers,https://www.rfc-editor.org/rfc/rfc9597.txt,11074,
+@@ -1279,11 +1279,12 @@ bsi-tr-02102-1,standard,bsi,BSI TR-02102-1: Cryptographic Mechanisms - Recommend
+ bsi-tr-02102-2,standard,bsi,BSI TR-02102-2: Cryptographic Mechanisms - Use of Transport Layer Security (TLS),https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Publications/TechGuidelines/TG02102/BSI-TR-02102-2.pdf?__blob=publicationFile,37243,"aead,aes,certificate,dh,dsa,ecc,ecdh,ecdsa,hkdf,hmac,hsm,hybrid,keymgmt,prng,quantum-threat,rc4,rsa,sha1,sha2,side-channel,signature,tls1,tls13"
+ bsi-tr-02102-3,standard,bsi,BSI TR-02102-3: Cryptographic Mechanisms - Use of Internet Protocol Security (IPsec),https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Publications/TechGuidelines/TG02102/BSI-TR-02102-3.pdf?__blob=publicationFile,37969,"aead,aes,certificate,dh,ecc,ecdsa,hmac,hsm,hybrid,ipsec,keymgmt,ocsp,pki,pqc,pqc-kem,prng,quantum-threat,rsa,sha1,sha2,side-channel,signature"
+ bsi-tr-02102-4,standard,bsi,BSI TR-02102-4: Cryptographic Mechanisms - Use of Secure Shell (SSH),https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Publications/TechGuidelines/TG02102/BSI-TR-02102-4.pdf?__blob=publicationFile,18776,"aead,aes,certificate,dh,dsa,ecc,ecdh,ecdsa,hmac,hsm,hybrid,keymgmt,prng,quantum-threat,rsa,sha1,sha2,side-channel,signature,ssh"
++nist-fips-140-2,standard,nist,FIPS 140-2: Security Requirements for Cryptographic Modules,https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.140-2.pdf,182313,"des,ecc,fips140,hmac,keymgmt,prng,signature"
+ nist-fips-140-3,standard,nist,FIPS 140-3: Security Requirements for Cryptographic Modules,https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.140-3.pdf,18164,"fips140,keymgmt,signature"
+ nist-fips-140-3-ig,standard,nist,FIPS 140-3 Implementation Guidance,https://csrc.nist.gov/CSRC/media/Projects/cryptographic-module-validation-program/documents/fips%20140-3/FIPS%20140-3%20IG.pdf,758689,"aead,aes,certificate,des,dh,dsa,ecc,ecdh,ecdsa,eddsa,fips-pqc,fips140,hkdf,hmac,hybrid,ipsec,keymgmt,lattice,md5,password-hash,pqc,pqc-kem,pqc-sign,prng,rsa,sha1,sha2,sha3,signature,ssh,tls1,tls13,x25519"
+ nist-fips-180-4,standard,nist,FIPS 180-4: Secure Hash Standard (SHS),https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf,45840,"fips140,keymgmt,sha1,sha2,signature"
+-nist-fips-186-5,standard,nist,FIPS 186-5: Digital Signature Standard (DSS),https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf,164326,"certificate,dh,dsa,ecc,ecdsa,eddsa,fips140,hmac,keymgmt,pki,prng,quantum-threat,rsa,sha3,side-channel,signature"
+-nist-fips-197,standard,nist,FIPS 197: Advanced Encryption Standard (AES),https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf,70677,"aes,keymgmt,side-channel"
++nist-fips-186-5,standard,nist,FIPS 186-5: Digital Signature Standard (DSS),https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf,164327,"certificate,dh,dsa,ecc,ecdsa,eddsa,fips140,hmac,keymgmt,pki,prng,quantum-threat,rsa,sha3,side-channel,signature"
++nist-fips-197,standard,nist,FIPS 197: Advanced Encryption Standard (AES),https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf,70660,"aes,keymgmt,side-channel"
+ nist-fips-198-1,standard,nist,FIPS 198-1: The Keyed-Hash Message Authentication Code (HMAC),https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.198-1.pdf,15692,"fips140,hmac,keymgmt"
+ nist-fips-202,standard,nist,FIPS 202: SHA-3 Standard: Permutation-Based Hash and Extendable-Output Functions,https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf,63252,"des,hmac,keymgmt,prng,sha1,sha2,sha3,signature"
+ nist-fips-203,standard,nist,FIPS 203: Module-Lattice-Based Key-Encapsulation Mechanism Standard (ML-KEM),https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.203.pdf,113495,"aes,ecc,fips-pqc,keymgmt,lattice,pqc,pqc-kem,pqc-sign,prng,quantum-threat,sha3,signature"
+@@ -1292,31 +1293,33 @@ nist-fips-205,standard,nist,FIPS 205: Stateless Hash-Based Digital Signature Sta
+ nist-ir-8547,standard,nist,NIST IR 8547: Transition to Post-Quantum Cryptography Standards,https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf,73493,"aead,aes,code-signing,crypto-agility,dh,ecc,ecdsa,eddsa,fips-pqc,fips140,hmac,hsm,hybrid,ipsec,keymgmt,lattice,pki,pqc,pqc-kem,pqc-sign,prng,quantum-threat,rsa,sha1,sha2,sha3,side-channel,signature,ssh,tls13"
+ nist-sp-800-108-r1,standard,nist,SP 800-108 Rev.1: Recommendation for Key Derivation Using Pseudorandom Functions,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-108r1-upd1.pdf,58501,"aes,hmac,keymgmt,prng,sha3"
+ nist-sp-800-131a-r2,standard,nist,SP 800-131A Rev.2: Transitioning the Use of Cryptographic Algorithms and Key Lengths,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-131Ar2.pdf,63480,"aead,aes,crypto-agility,des,dh,dsa,ecc,ecdsa,eddsa,fips140,hmac,keymgmt,pqc,prng,quantum-threat,rsa,sha1,sha2,sha3,signature"
+-nist-sp-800-133-r2,standard,nist,SP 800-133 Rev.2: Recommendation for Cryptographic Key Generation,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-133r2.pdf,71415,"aes,certificate,dsa,ecc,ecdsa,fips140,hmac,keymgmt,prng,rsa,sha3,signature"
++nist-sp-800-131a-r3,standard,nist,SP 800-131A Rev.3 (Initial Public Draft): Transitioning the Use of Cryptographic Algorithms and Key Lengths,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-131Ar3.ipd.pdf,95914,"aead,aes,crypto-agility,des,dh,dsa,ecc,ecdsa,eddsa,fips-pqc,fips140,hmac,ipsec,keymgmt,lattice,pqc,pqc-kem,pqc-sign,prng,quantum-threat,rsa,sha1,sha2,sha3,signature"
++nist-sp-800-133-r2,standard,nist,SP 800-133 Rev.2: Recommendation for Cryptographic Key Generation,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-133r2.pdf,71415,"aes,certificate,des,dsa,ecc,ecdsa,fips140,hmac,keymgmt,prng,rsa,sha3,signature"
+ nist-sp-800-135-r1,standard,nist,SP 800-135 Rev.1: Recommendation for Existing Application-Specific Key Derivation Functions,https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-135r1.pdf,36306,"aes,dh,ecc,hkdf,hmac,ipsec,keymgmt,md5,prng,rsa,sha1,sha2,signature,ssh,tls1"
+ nist-sp-800-185,standard,nist,"SP 800-185: SHA-3 Derived Functions: cSHAKE, KMAC, TupleHash and ParallelHash",https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-185.pdf,51022,"aes,hmac,keymgmt,sha2,sha3"
+-nist-sp-800-186,standard,nist,SP 800-186: Recommendations for Discrete Logarithm-based Cryptography: Elliptic Curve Domain Parameters,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-186.pdf,133082,"dh,ecc,ecdh,ecdsa,eddsa,fips140,keymgmt,sha1,side-channel,signature"
++nist-sp-800-186,standard,nist,SP 800-186: Recommendations for Discrete Logarithm-based Cryptography: Elliptic Curve Domain Parameters,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-186.pdf,133083,"dh,ecc,ecdh,ecdsa,eddsa,fips140,keymgmt,sha1,side-channel,signature"
+ nist-sp-800-208,standard,nist,SP 800-208: Recommendation for Stateful Hash-Based Signature Schemes,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-208.pdf,91887,"ecc,ecdsa,fips140,keymgmt,md5,pqc,pqc-sign,prng,quantum-threat,rsa,sha2,sha3,signature"
+ nist-sp-800-227,standard,nist,SP 800-227: Recommendations for Key-Encapsulation Mechanisms,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-227.pdf,131897,"aead,aes,certificate,dh,ecc,ecdh,fips-pqc,fips140,hmac,hybrid,keymgmt,lattice,pki,pqc,pqc-kem,prng,quantum-threat,rsa,sha3,side-channel,signature,x25519"
+ nist-sp-800-232,standard,nist,SP 800-232: Ascon-Based Lightweight Cryptography Standards for Constrained Devices,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-232.pdf,86535,"aead,aes,hmac,keymgmt,lattice,prng,sha2,sha3"
+ nist-sp-800-38a,standard,nist,SP 800-38A: Recommendation for Block Cipher Modes of Operation: Methods and Techniques,https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38a.pdf,113439,"aes,des,prng"
+-nist-sp-800-38b,standard,nist,SP 800-38B: Recommendation for Block Cipher Modes of Operation: the CMAC Mode for Authentication,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-38B.pdf,38587,"aes,hmac,keymgmt"
+-nist-sp-800-38c,standard,nist,SP 800-38C: Recommendation for Block Cipher Modes of Operation: the CCM Mode for Authentication and Confidentiality,https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38c.pdf,50166,"aead,aes,hmac,keymgmt"
++nist-sp-800-38b,standard,nist,SP 800-38B: Recommendation for Block Cipher Modes of Operation: the CMAC Mode for Authentication,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-38B.pdf,38587,"aes,des,hmac,keymgmt"
++nist-sp-800-38c,standard,nist,SP 800-38C: Recommendation for Block Cipher Modes of Operation: the CCM Mode for Authentication and Confidentiality,https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38c.pdf,50160,"aead,aes,des,hmac,keymgmt"
+ nist-sp-800-38d,standard,nist,SP 800-38D: Recommendation for Block Cipher Modes of Operation: GCM and GMAC,https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf,68419,"aead,aes,fips140,hmac,keymgmt,prng,side-channel"
+ nist-sp-800-38e,standard,nist,SP 800-38E: Recommendation for Block Cipher Modes of Operation: the XTS-AES Mode for Confidentiality on Storage Devices,https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38e.pdf,12744,"aes,keymgmt"
+-nist-sp-800-38f,standard,nist,SP 800-38F: Recommendation for Block Cipher Modes of Operation: Methods for Key Wrapping,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-38F.pdf,55866,"aead,aes,hmac,keymgmt,signature"
+-nist-sp-800-38g,standard,nist,SP 800-38G: Recommendation for Block Cipher Modes of Operation: Format-Preserving Encryption,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-38G.pdf,55404,"aes,keymgmt"
++nist-sp-800-38f,standard,nist,SP 800-38F: Recommendation for Block Cipher Modes of Operation: Methods for Key Wrapping,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-38F.pdf,55866,"aead,aes,des,hmac,keymgmt,signature"
++nist-sp-800-38g,standard,nist,SP 800-38G: Recommendation for Block Cipher Modes of Operation: Format-Preserving Encryption,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-38G.pdf,55404,"aes,des,keymgmt"
+ nist-sp-800-52-r2,standard,nist,"SP 800-52 Rev.2: Guidelines for the Selection, Configuration, and Use of TLS Implementations",https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-52r2.pdf,164607,"aead,aes,certificate,crypto-agility,des,dh,dsa,ecc,ecdh,ecdsa,fips140,hkdf,hmac,keymgmt,md5,ocsp,pki,prng,rsa,sha1,sha2,side-channel,signature,tls1,tls13"
+ nist-sp-800-56a-r3,standard,nist,SP 800-56A Rev.3: Pair-Wise Key-Establishment Schemes Using Discrete Logarithm Cryptography,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-56Ar3.pdf,347992,"aead,aes,certificate,dh,dsa,ecc,fips140,hmac,ipsec,keymgmt,pki,prng,sha3,side-channel,signature"
+-nist-sp-800-56b-r2,standard,nist,SP 800-56B Rev.2: Pair-Wise Key-Establishment Using Integer Factorization Cryptography,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-56Br2.pdf,287566,"aead,aes,certificate,fips140,hmac,hybrid,keymgmt,pki,prng,rsa,sha1,sha2,sha3,side-channel,signature"
++nist-sp-800-56b-r2,standard,nist,SP 800-56B Rev.2: Pair-Wise Key-Establishment Using Integer Factorization Cryptography,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-56Br2.pdf,287566,"aead,aes,certificate,des,fips140,hmac,hybrid,keymgmt,pki,prng,rsa,sha1,sha2,sha3,side-channel,signature"
+ nist-sp-800-56c-r2,standard,nist,SP 800-56C Rev.2: Key-Derivation Methods in Key-Establishment Schemes,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-56Cr2.pdf,79275,"aes,ecc,hkdf,hmac,keymgmt,sha1,sha2,sha3"
+-nist-sp-800-57-pt1-r5,standard,nist,SP 800-57 Part 1 Rev.5: Recommendation for Key Management,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r5.pdf,442989,"aead,aes,certificate,dh,dsa,ecc,ecdsa,eddsa,fips140,hmac,hsm,kerberos,keymgmt,ocsp,pki,pqc,prng,quantum-threat,rsa,sha1,sha2,sha3,side-channel,signature,ssh"
++nist-sp-800-57-pt1-r5,standard,nist,SP 800-57 Part 1 Rev.5: Recommendation for Key Management,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r5.pdf,442989,"aead,aes,certificate,des,dh,dsa,ecc,ecdsa,eddsa,fips140,hmac,hsm,kerberos,keymgmt,ocsp,pki,pqc,prng,quantum-threat,rsa,sha1,sha2,sha3,side-channel,signature,ssh"
++nist-sp-800-57-pt1-r6,standard,nist,SP 800-57 Part 1 Rev.6 (Initial Public Draft): Recommendation for Key Management,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r6.ipd.pdf,505305,"aead,aes,certificate,code-signing,crypto-agility,des,dh,dsa,ecc,ecdh,ecdsa,eddsa,fips-pqc,fips140,hmac,hsm,kerberos,keymgmt,lattice,ocsp,pki,pqc,pqc-kem,pqc-sign,prng,quantum-threat,rsa,sha1,sha2,sha3,side-channel,signature,ssh"
+ nist-sp-800-57-pt2-r1,standard,nist,SP 800-57 Part 2 Rev.1: Recommendation for Key Management: Best Practices for Key Management Organizations,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt2r1.pdf,226869,"aead,aes,certificate,code-signing,des,dh,ecc,ecdsa,fips140,hsm,ipsec,kerberos,keymgmt,ocsp,pki,prng,quantum-threat,rsa,sha1,signature,ssh,tls1,tls13"
+ nist-sp-800-57-pt3-r1,standard,nist,SP 800-57 Part 3 Rev.1: Recommendation for Key Management: Application-Specific Key Management Guidance,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt3r1.pdf,233302,"aead,aes,certificate,crypto-agility,des,dh,dsa,ecc,ecdh,ecdsa,fips140,hmac,ipsec,kerberos,keymgmt,md5,ocsp,pki,prng,rc4,rsa,sha1,sha2,signature,ssh"
+-nist-sp-800-67-r2,standard,nist,SP 800-67 Rev.2: Recommendation for the Triple Data Encryption Algorithm (TDEA) Block Cipher,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-67r2.pdf,45820,"fips140,hmac,keymgmt,prng"
+-nist-sp-800-90a-r1,standard,nist,SP 800-90A Rev.1: Recommendation for Random Number Generation Using Deterministic Random Bit Generators,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90Ar1.pdf,217309,"aead,aes,dsa,ecc,fips140,hmac,keymgmt,prng,rsa,sha1,sha2,side-channel,signature"
+-nist-sp-800-90b,standard,nist,SP 800-90B: Recommendation for the Entropy Sources Used for Random Bit Generation,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90B.pdf,173029,"aes,fips140,hmac,keymgmt,prng,sha1,sha2,sha3"
+-nist-sp-800-90c,standard,nist,SP 800-90C: Recommendation for Random Bit Generator (RBG) Constructions,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90C.pdf,297642,"aes,fips140,hmac,keymgmt,prng,sha2,sha3,side-channel"
++nist-sp-800-67-r2,standard,nist,SP 800-67 Rev.2: Recommendation for the Triple Data Encryption Algorithm (TDEA) Block Cipher,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-67r2.pdf,50010,"des,fips140,hmac,keymgmt,prng"
++nist-sp-800-90a-r1,standard,nist,SP 800-90A Rev.1: Recommendation for Random Number Generation Using Deterministic Random Bit Generators,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90Ar1.pdf,217309,"aead,aes,des,dsa,ecc,fips140,hmac,keymgmt,prng,rsa,sha1,sha2,side-channel,signature"
++nist-sp-800-90b,standard,nist,SP 800-90B: Recommendation for the Entropy Sources Used for Random Bit Generation,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90B.pdf,173027,"aes,fips140,hmac,keymgmt,prng,sha1,sha2,sha3"
++nist-sp-800-90c,standard,nist,SP 800-90C: Recommendation for Random Bit Generator (RBG) Constructions,https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90C.pdf,297642,"aes,des,fips140,hmac,keymgmt,prng,sha2,sha3,side-channel"
+ nsa-cnsa-2.0,standard,nsa,NSA: Announcing the Commercial National Security Algorithm Suite 2.0,https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF,15784,"aes,certificate,cnsa,dh,ecc,ecdh,ecdsa,ipsec,keymgmt,ocsp,pqc,pqc-kem,pqc-sign,quantum-threat,rsa,sha2,signature,ssh"
+ nsa-cnsa-2.0-faq,standard,nsa,"NSA: CNSA 2.0 and Quantum Computing FAQ (Ver. 2.2, October 2026)",https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF,54487,"aes,certificate,cnsa,crypto-agility,ecc,fips-pqc,fips140,hsm,ipsec,keymgmt,lattice,pki,pqc,pqc-kem,pqc-sign,prng,quantum-threat,rsa,sha2,sha3,signature"
+ awslc-fips,vendor,aws-lc,AWS-LC: FIPS module,https://raw.githubusercontent.com/aws/aws-lc/main/crypto/fipsmodule/FIPS.md,23527,"aes,fips140,hmac,prng"
+diff --git a/data/crypto-corpus/stats-v2.json b/data/crypto-corpus/stats-v2.json
+index c7935f4..9d1279c 100644
+--- a/data/crypto-corpus/stats-v2.json
++++ b/data/crypto-corpus/stats-v2.json
+@@ -1,8 +1,8 @@
+ {
+- "documents": 1272,
+- "chars": 46662105,
+- "formulas": 712,
+- "tables": 1037,
++ "documents": 1275,
++ "chars": 47449714,
++ "formulas": 704,
++ "tables": 1089,
+  "by_kind": {
+   "advisory": 244,
+   "certificate": 8,
+@@ -12,7 +12,7 @@
+   "policy": 3,
+   "registry": 2,
+   "rfc": 792,
+-  "standard": 44,
++  "standard": 47,
+   "vendor": 5
+  },
+  "by_source": {
+@@ -26,7 +26,7 @@
+   "fortinet": 1,
+   "paloaltonetworks": 11,
+   "ncsc": 1,
+-  "nist": 41,
++  "nist": 44,
+   "iacr-eprint": 140,
+   "apple": 1,
+   "cabforum": 1,
+@@ -42,57 +42,58 @@
+  "by_format": {
+   "html": 414,
+   "txt": 17,
+-  "docling": 46,
++  "docling": 48,
+   "markdown": 3,
+   "rfcplain": 588,
+-  "rfcxml": 204
++  "rfcxml": 204,
++  "pymupdf": 1
+  },
+  "topics": {
+-  "keymgmt": 584,
+-  "certificate": 466,
+-  "signature": 442,
+-  "rsa": 406,
+-  "pki": 390,
+-  "sha1": 333,
+-  "ecc": 330,
+-  "ocsp": 328,
+-  "sha2": 323,
+-  "hmac": 317,
+-  "aes": 298,
+-  "dh": 260,
+-  "ipsec": 233,
+-  "ecdsa": 194,
++  "keymgmt": 587,
++  "certificate": 467,
++  "signature": 445,
++  "rsa": 408,
++  "pki": 391,
++  "sha1": 335,
++  "ecc": 333,
++  "ocsp": 329,
++  "sha2": 325,
++  "hmac": 320,
++  "aes": 300,
++  "dh": 262,
++  "ipsec": 234,
++  "ecdsa": 196,
++  "aead": 182,
+   "md5": 182,
+-  "aead": 180,
+-  "pqc": 169,
+-  "side-channel": 166,
+-  "dsa": 150,
+-  "prng": 140,
++  "pqc": 171,
++  "side-channel": 167,
++  "dsa": 152,
++  "prng": 143,
+   "tls13": 123,
+-  "ecdh": 110,
+-  "des": 97,
++  "des": 112,
++  "ecdh": 111,
++  "ssh": 94,
+   "hkdf": 94,
+-  "ssh": 93,
+-  "quantum-threat": 89,
+-  "crypto-agility": 87,
+-  "eddsa": 84,
+-  "pqc-sign": 81,
+-  "pqc-kem": 74,
++  "quantum-threat": 91,
++  "crypto-agility": 89,
++  "eddsa": 86,
++  "pqc-sign": 83,
++  "pqc-kem": 76,
+   "tls1": 64,
+-  "sha3": 59,
+-  "lattice": 53,
+-  "kerberos": 53,
++  "sha3": 61,
++  "lattice": 55,
++  "kerberos": 54,
+   "x25519": 50,
+-  "fips140": 43,
++  "fips140": 46,
++  "fips-pqc": 40,
+   "hybrid": 39,
+   "password-hash": 38,
+-  "fips-pqc": 38,
+   "rc4": 38,
+   "gost": 33,
+-  "hsm": 26,
++  "hsm": 27,
+   "camellia": 19,
+   "cnsa": 17,
+-  "code-signing": 13,
++  "code-signing": 14,
+   "zk": 13,
+   "sm": 9,
+   "pairing": 2
+diff --git a/data/crypto-corpus/text-fixes.json b/data/crypto-corpus/text-fixes.json
+index 67654e2..a8432a0 100644
+--- a/data/crypto-corpus/text-fixes.json
++++ b/data/crypto-corpus/text-fixes.json
+@@ -266,5 +266,207 @@
+       ]
+     ],
+     "note": "сверено с PDF (PyMuPDF): потерянные дефисы и тире; сноски-надстрочники (кегль 8 pt) отделены от номера — NSPM 12, NSM 10, CNSSP 11, CNSSP 15, CJCSN 6510, CNSSAM 01-07-NSM, NIST SP 800-208/800-39/800-53/800-59, CNSS Instruction 1253; перечислены все 22 надстрочных маркера документа"
++  },
++  {
++    "doc": "rfc-2459",
++    "broken": "T\bT\bT\bTa\ba\ba\bab\bb\bb\bbl\bl\bl\ble\be\be\be o\bo\bo\bof\bf\bf\bf C\bC\bC\bCo\bo\bo\bon\bn\bn\bnt\bt\bt\bte\be\be\ben\bn\bn\bnt\bt\bt\bts\bs\bs\bs",
++    "text": "Table of Contents",
++    "note": "overstrike-строка «Table of Contents» с backspace (0x08) из текстового RFC 2459"
++  },
++  {
++    "doc": "rfc-2875",
++    "replace": [
++      [
++        "TBS: the �text� for computing the SHA-1 HMAC.",
++        "TBS: the \"text\" for computing the SHA-1 HMAC."
++      ],
++      [
++        "CA�s private key",
++        "CA's private key"
++      ]
++    ],
++    "note": "кавычки и апостроф из RFC 2875, потерянные при конвертации (U+FFFD)"
++  },
++  {
++    "doc": "nist-fips-140-2",
++    "replace": [
++      [
++        "� ",
++        "❑ "
++      ]
++    ],
++    "note": "вложенный маркер списка ❑ из FIPS 140-2 (в PDF глиф не смаплен Docling)"
++  },
++  {
++    "doc": "nist-fips-197",
++    "broken": "� \u0001 A byte value is denoted by the concatenation of the eight bits between braces e.g., {10100011} . When the bits of a byte are denoted by an indexed variable, the convention in this Standard is for � \u0001 the indices to decrease from left to right i.e., {b7 b6 b5 b4 b3 b2 b1 b0} .",
++    "text": "A byte value is denoted by the concatenation of the eight bits between braces (e.g., {10100011}). When the bits of a byte are denoted by an indexed variable, the convention in this Standard is for the indices to decrease from left to right (i.e., {b7 b6 b5 b4 b3 b2 b1 b0}).",
++    "note": "скобки вокруг e.g./i.e. потеряны как U+FFFD+0x01 (FIPS 197, 3.2 Bytes)"
++  },
++  {
++    "doc": "nist-fips-197",
++    "replace": [
++      [
++        "� \u0001 The symbol · denotes multiplication in GF 2 8 .",
++        "The symbol · denotes multiplication in GF(2 8 )."
++      ],
++      [
++        "� \u0001 Multiplication in GF 2 8 .",
++        "Multiplication in GF(2 8 )."
++      ]
++    ],
++    "note": "скобки GF(2^8) потеряны как U+FFFD+0x01 (FIPS 197, 4.2 и таблица 2.3)"
++  },
++  {
++    "doc": "nist-fips-197",
++    "broken": "The four transformations are specifed in Sections 5.1.1-5.1.4. In those specifcations, the transformed bit, byte, or block is denoted by appending the symbol 0 as a superscript on the � 0 0 0 0 \u0001 original variable i.e., by b i , b , s i, j , or s .",
++    "text": "The four transformations are specified in Sections 5.1.1-5.1.4. In those specifications, the transformed bit, byte, or block is denoted by appending the symbol ′ as a superscript on the original variable (i.e., by b′ i , b′ , s′ i, j , or s′).",
++    "note": "скобки и штрихи (′) потеряны как U+FFFD+0x01 и «0» (FIPS 197, 5.1 CIPHER())"
++  },
++  {
++    "doc": "nist-sp-800-186",
++    "replace": [
++      [
++        "|t| ≤ 2 �𝑞𝑞",
++        "|t| ≤ 2 √𝑞𝑞"
++      ],
++      [
++        "The Legendre symbol �𝑎𝑎𝑝𝑝�",
++        "The Legendre symbol (𝑎𝑎/𝑝𝑝)"
++      ]
++    ],
++    "note": "√ и скобки символа Лежандра из SP 800-186 (глифы не смаплены Docling)"
++  },
++  {
++    "doc": "nist-fips-186-5",
++    "replace": [
++      [
++        "�𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝(𝑆𝑆) - �|𝑆𝑆| 𝑛𝑛 ��",
++        "{𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝𝑝(𝑆𝑆) - (|𝑆𝑆|/𝑛𝑛)}"
++      ],
++      [
++        "SHAKE128�𝐻𝐻, 8× (𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒 -ℎ𝐿𝐿𝐿𝐿𝐿𝐿-1)�",
++        "SHAKE128(𝐻𝐻, 8× (𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒 -ℎ𝐿𝐿𝐿𝐿𝐿𝐿-1))"
++      ],
++      [
++        "SHAKE256�𝐻𝐻, 8× (𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒 - ℎ𝐿𝐿𝐿𝐿𝐿𝐿-1)�",
++        "SHAKE256(𝐻𝐻, 8× (𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒 - ℎ𝐿𝐿𝐿𝐿𝐿𝐿-1))"
++      ],
++      [
++        "SHAKE256�𝐻𝐻, 8× (𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒 -ℎ𝐿𝐿𝐿𝐿𝐿𝐿-1)�",
++        "SHAKE256(𝐻𝐻, 8× (𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒𝑒 -ℎ𝐿𝐿𝐿𝐿𝐿𝐿-1))"
++      ],
++      [
++        "Jacobi symbol �𝐷𝐷𝐶𝐶 � = -1",
++        "Jacobi symbol (𝐷𝐷/𝐶𝐶) = -1"
++      ],
++      [
++        "𝐆𝐆𝐆𝐆𝐆𝐆�𝐶𝐶, 1-𝐷𝐷 4 � = 1",
++        "𝐆𝐆𝐆𝐆𝐆𝐆(𝐶𝐶, (1-𝐷𝐷)/4) = 1"
++      ],
++      [
++        "If �𝐷𝐷𝐶𝐶 � = 0",
++        "If (𝐷𝐷/𝐶𝐶) = 0"
++      ],
++      [
++        "Jacobi symbol �𝑎𝑎𝑛𝑛�.",
++        "Jacobi symbol (𝑎𝑎/𝑛𝑛)."
++      ],
++      [
++        "√2�2𝑛𝑛𝑛𝑛𝑛𝑛𝑛𝑛/2-1� ≤ 𝑋𝑋 ≤ �2𝑛𝑛𝑛𝑛𝑛𝑛𝑛𝑛/2 -1�",
++        "√2(2𝑛𝑛𝑛𝑛𝑛𝑛𝑛𝑛/2-1) ≤ 𝑋𝑋 ≤ (2𝑛𝑛𝑛𝑛𝑛𝑛𝑛𝑛/2 -1)"
++      ]
++    ],
++    "note": "скобки, скобки Якоби, НОД и границы X из FIPS 186-5 (глифы не смаплены Docling)"
++  },
++  {
++    "doc": "nist-sp-800-208",
++    "replace": [
++      [
++        "𝐻𝐻�𝐻𝐻�𝐻𝐻(𝑥𝑥𝑘𝑘)��",
++        "𝐻𝐻(𝐻𝐻(𝐻𝐻(𝑥𝑥𝑘𝑘)))"
++      ],
++      [
++        "𝐻𝐻�𝐻𝐻(𝑥𝑥𝑘𝑘)�",
++        "𝐻𝐻(𝐻𝐻(𝑥𝑥𝑘𝑘))"
++      ],
++      [
++        "𝐻𝐻�𝑝𝑝3 || 𝐻𝐻�𝑝𝑝2 || 𝐻𝐻(𝑝𝑝1 || 𝑥𝑥𝑘𝑘)��",
++        "𝐻𝐻(𝑝𝑝3 || 𝐻𝐻(𝑝𝑝2 || 𝐻𝐻(𝑝𝑝1 || 𝑥𝑥𝑘𝑘)))"
++      ]
++    ],
++    "note": "скобки вложенных цепочек хешей H(H(H(x))) из SP 800-208 (3.1 и 3.4)"
++  },
++  {
++    "doc": "nist-sp-800-38c",
++    "broken": "30313233 34353637 38393a3b 3c3d3e3f ϬϳͲϮϬͲϮϬϬϳ͗ dŚĞ�ǀĂůƵĞ�ŽĨ�ƉĂƌĂŵĞƚĞƌ��� ŚĂƐ�ďĞĞŶ�ĐŽƌƌĞĐƚĞĚ�ďǇ� ĂĚĚŝŶŐ�ƚŚĞ�ĨŝŶĂů�ƚǁŽ�ůŝŶĞƐ�ŽĨ� ŚĞǆĂĚĞĐŝŵĂů�ǀĂůƵĞƐ͗� ��������H�I ��������H�I dŚŝƐ�ŝƐ�ƚŚĞ�ŽŶůǇ�ĐŚĂŶŐĞ�ƚŽ� ƚŚĞ�ŽƌŝŐŝŶĂů�DĂǇ�ϮϬϬϰ� ƌĞůĞĂƐĞ�ŽĨ�ƚŚŝƐ�ƉƵďůŝĐĂƚŝŽŶ͘",
++    "text": "30313233 34353637 38393a3b 3c3d3e3f 07-20-2007: The value of parameter B has been corrected by adding the final two lines of hexadecimal values: 2021...2e2f 3031...3e3f This is the only change to the original May 2004 release of this publication.",
++    "note": "errata-сноска 07-20-2007 на стр. 19 (C.4 Example 4) в mojibake-шрифте; параметр B по шапке PDF"
++  },
++  {
++    "doc": "nist-sp-800-90b",
++    "replace": [
++      [
++        "�1000 𝑗𝑗 �",
++        "(1000 𝑗𝑗)"
++      ],
++      [
++        "�2 𝑛𝑛(2𝑛𝑛𝑖𝑖𝑖𝑖-𝑛𝑛 ) ln(2)",
++        "√(2 𝑛𝑛(2𝑛𝑛𝑖𝑖𝑖𝑖-𝑛𝑛 ) ln(2))"
++      ],
++      [
++        "+𝛼𝛼�2 𝑚𝑚𝑛𝑛 ln𝑛𝑛",
++        "+𝛼𝛼√(2 𝑚𝑚𝑛𝑛 ln𝑛𝑛)"
++      ],
++      [
++        "i.e., 𝑋𝑋� = (s1",
++        "i.e., 𝑋𝑋̄ = (s1"
++      ],
++      [
++        "Find the median 𝑋𝑋� of",
++        "Find the median 𝑋𝑋̃ of"
++      ],
++      [
++        "� 𝐿𝐿 10�",
++        "⌊𝐿𝐿/10⌋"
++      ],
++      [
++        "� 𝐿𝐿𝑚𝑚�",
++        "⌊𝐿𝐿/𝑚𝑚⌋"
++      ],
++      [
++        "�𝐿𝐿 -𝑊𝑊+1 2 �",
++        "(𝐿𝐿 -𝑊𝑊+1 2 )"
++      ],
++      [
++        "sample mean 𝑋𝑋�,",
++        "sample mean 𝑋𝑋̄,"
++      ],
++      [
++        "sample mean, 𝑋𝑋�,",
++        "sample mean, 𝑋𝑋̄,"
++      ],
++      [
++        "sample standard deviation 𝜎𝜎�,",
++        "sample standard deviation 𝜎𝜎̂,"
++      ],
++      [
++        "standard deviation 13 , 𝜎𝜎�,",
++        "standard deviation 13 , 𝜎𝜎̂,"
++      ],
++      [
++        "Then 𝑋𝑋� = 2.7143, 𝜎𝜎� = 0.4688, and 𝑋𝑋�′ = 2.3915",
++        "Then 𝑋𝑋̄ = 2.7143, 𝜎𝜎̂ = 0.4688, and 𝑋𝑋̄′ = 2.3915"
++      ],
++      [
++        "are 𝑋𝑋� = 2.6304 and 𝜎𝜎� = 0.9074, and the value for step 6 is 𝑋𝑋′ � = 1.4617",
++        "are 𝑋𝑋̄ = 2.6304 and 𝜎𝜎̂ = 0.9074, and the value for step 6 is 𝑋𝑋̄′ = 1.4617"
++      ],
++      [
++        "� 1 𝑝𝑝1�",
++        "⌊1/𝑝𝑝1⌋"
++      ]
++    ],
++    "note": "скобки, √, ⌊⌋ и надчеркивания X̄/σ̂/X̃ из SP 800-90B (глифы не смаплены Docling)"
+   }
+ ]
+diff --git a/docs/architecture-contract.md b/docs/architecture-contract.md
+index c5479e5..3c17487 100644
+--- a/docs/architecture-contract.md
++++ b/docs/architecture-contract.md
+@@ -139,7 +139,7 @@ report-only коммита. Существующие записи реестра
+ 
+ Версия набора и версия сканера разделены: собственный ярлык датасета лежит в
+ `dataset_version`, а `rule_pack_version` отчёта всегда берётся из
+-`pqreadiness.rulepack.RULE_PACK_VERSION` (текущее значение `2026.12.1`).
++`pqreadiness.rulepack.RULE_PACK_VERSION` (текущее значение `2026.12.2`).
+ Если в датасете указан `rule_pack_version`, не совпадающий с версией сканера,
+ генерация завершается `ValueError` и отчёты не перезаписываются.
+ 
+diff --git a/pqreadiness/agents/orchestrator.py b/pqreadiness/agents/orchestrator.py
+index c23dc40..e2325fa 100644
+--- a/pqreadiness/agents/orchestrator.py
++++ b/pqreadiness/agents/orchestrator.py
+@@ -29,13 +29,15 @@ class Orchestrator:
+     """
+ 
+     def __init__(self, out_dir: str | Path, target: str, llm_client=None,
+-                 memory=None, recall_search=None, profile: str = "enterprise") -> None:
++                 memory=None, recall_search=None, profile: str = "enterprise",
++                 llm_allow_external: bool = False) -> None:
+         self.out_dir = Path(out_dir)
+         self.target = target
+         self.llm_client = llm_client
+         self.memory = memory
+         self.recall_search = recall_search
+         self.profile = profile
++        self.llm_allow_external = llm_allow_external
+         self.trace: list[TraceEvent] = []
+ 
+     def _step(self, agent: Agent, payload, action: str):
+@@ -98,7 +100,8 @@ class Orchestrator:
+         reporter = ReporterAgent(self.out_dir, self.target, self.profile)
+         artifacts = self._step(reporter, scan, "write artifacts")
+ 
+-        explainer = ExplainerAgent(self.out_dir, self.llm_client, history=history)
++        explainer = ExplainerAgent(self.out_dir, self.llm_client, history=history,
++                                   allow_external=self.llm_allow_external)
+         explained, explanation_errors = self._step(explainer, findings, "explain findings")
+         artifacts.update(explained)
+         for message in explanation_errors:
+diff --git a/pqreadiness/agents/stages.py b/pqreadiness/agents/stages.py
+index a1a277f..99b2ab4 100644
+--- a/pqreadiness/agents/stages.py
++++ b/pqreadiness/agents/stages.py
+@@ -173,15 +173,18 @@ class RecallAgent(Agent):
+ class ExplainerAgent(Agent):
+     name = "explainer"
+ 
+-    def __init__(self, out_dir: Path, client=None, history=None) -> None:
++    def __init__(self, out_dir: Path, client=None, history=None,
++                 allow_external: bool = False) -> None:
+         self.out_dir = out_dir
+         self.client = client
+         self.history = history or {}
++        self.allow_external = allow_external
+ 
+     def run(self, findings: FindingSet) -> tuple[dict[str, str], tuple[str, ...]]:
+         from ..llm import explain, to_json, to_markdown
+ 
+-        explanations, errors = explain(findings.findings, self.client, history=self.history)
++        explanations, errors = explain(findings.findings, self.client, history=self.history,
++                                       allow_external=self.allow_external)
+         self.out_dir.mkdir(parents=True, exist_ok=True)
+         written = {}
+         for name, content in (("explanations.md", to_markdown(explanations, errors)),
+diff --git a/pqreadiness/bankdata.py b/pqreadiness/bankdata.py
+index 2e9ba6a..dbb12ed 100644
+--- a/pqreadiness/bankdata.py
++++ b/pqreadiness/bankdata.py
+@@ -10,7 +10,7 @@ import tempfile
+ from dataclasses import dataclass, field
+ from pathlib import Path
+ 
+-from . import versions
++from . import ecosystems, versions
+ from .models import CryptoAsset
+ 
+ # Weaknesses that describe cryptography itself rather than the software around it.
+@@ -537,8 +537,8 @@ def match_versions(refs, dependencies, *, max_products: int = 12):
+         for ref in candidates:
+             if ref.id in seen or not (keys & _product_keys(ref)):
+                 continue
+-            ref_eco = (ref.eco or "").lower()
+-            dep_eco = (getattr(dep, "ecosystem", "") or "").lower()
++            ref_eco = ecosystems.normalize_ecosystem(ref.eco)
++            dep_eco = ecosystems.normalize_ecosystem(getattr(dep, "ecosystem", ""))
+             if ref_eco and dep_eco and ref_eco != dep_eco:
+                 continue  # same product name in another ecosystem: npm semver vs cargo semver
+             if ref_eco and ref_eco != "c" and not dep_eco:
+diff --git a/pqreadiness/benchmark.py b/pqreadiness/benchmark.py
+index 8224762..1b56d83 100644
+--- a/pqreadiness/benchmark.py
++++ b/pqreadiness/benchmark.py
+@@ -287,15 +287,17 @@ def render_markdown(report: Mapping[str, Any]) -> str:
+                     f"{counts.get('tn', 0)} | {_fmt(item.get('precision'))} | "
+                     f"{_fmt(item.get('recall'))} |")
+     unsupported = report.get("unsupported") or []
++    lines += ["", "## Detector coverage gaps (excluded from metrics)", ""]
+     if unsupported:
+-        lines += ["", "## Detector coverage gaps (excluded from metrics)", "",
+-                  "| File | Language | Library | Expected | Reason |",
++        lines += ["| File | Language | Library | Expected | Reason |",
+                   "| --- | --- | --- | --- | --- |"]
+         for item in unsupported:
+             kind = "weak finding" if item.get("expected") else "clean file"
+             lines.append(
+                 f"| {item.get('file', '')} | {item.get('language', '')} | "
+                 f"{item.get('library', '')} | {kind} | {item.get('reason', '')} |")
++    else:
++        lines.append("- None: every language/library pair in the dataset was evaluated.")
+     llm = report.get("llm") or {}
+     if llm.get("cases"):
+         lines += ["", f"## LLM metrics ({llm.get('cases')} cases, not combined "
+diff --git a/pqreadiness/cli.py b/pqreadiness/cli.py
+index 6798bb3..e8348bf 100644
+--- a/pqreadiness/cli.py
++++ b/pqreadiness/cli.py
+@@ -37,7 +37,8 @@ def parse_endpoint(value: str) -> tuple[str, int]:
+ def run_scan(paths: list[str], endpoints: list[tuple[str, int]], timeout: float,
+              baseline=None, exclude_tests: bool = True, exclude=(),
+              include_test_data: bool = False, policy=None,
+-             integration: bool = False, semantic: bool = True) -> ScanResult:
++             integration: bool = False, semantic: bool = True,
++             tls_verify: bool = True) -> ScanResult:
+     result = ScanResult()
+     if include_test_data:
+         exclude_tests = False
+@@ -60,7 +61,7 @@ def run_scan(paths: list[str], endpoints: list[tuple[str, int]], timeout: float,
+         for manifest in manifests.manifest_files(path, exclude=scan_patterns):
+             result.manifest_files.append(str(manifest.relative_to(base)))
+     if endpoints:
+-        tls.probe_endpoints(endpoints, result, timeout)
++        tls.probe_endpoints(endpoints, result, timeout, verify=tls_verify)
+     result.dedupe()
+     if result.scanned_files:
+         from .xmodule import flow as data_flow, sequence
+@@ -385,6 +386,8 @@ def build_parser() -> argparse.ArgumentParser:
+                       help="TLS endpoint to probe, repeatable")
+     scan.add_argument("--out", default="pqreadiness-out", help="output directory")
+     scan.add_argument("--timeout", type=float, default=5.0, help="TLS probe timeout in seconds")
++    scan.add_argument("--tls-no-verify", dest="tls_verify", action="store_false",
++                      help="do not verify TLS certificates (inspect self-signed endpoints)")
+     scan.add_argument("--fail-on", choices=list("ABCDEF"),
+                       help="exit with status 1 when the grade is worse than this letter")
+     scan.add_argument("--fail-on-pq", choices=list("ABCDEF"),
+@@ -519,6 +522,8 @@ def build_parser() -> argparse.ArgumentParser:
+                           help="TLS endpoint to probe, repeatable")
+     baseline.add_argument("--out", default="pqreadiness-baseline.json", help="baseline file to write")
+     baseline.add_argument("--timeout", type=float, default=5.0, help="TLS probe timeout in seconds")
++    baseline.add_argument("--tls-no-verify", dest="tls_verify", action="store_false",
++                          help="do not verify TLS certificates (inspect self-signed endpoints)")
+ 
+     serve = sub.add_parser("serve", help="run the local web panel")
+     serve.add_argument("--host", default="127.0.0.1", help="bind address")
+@@ -605,6 +610,10 @@ def build_parser() -> argparse.ArgumentParser:
+     agent.add_argument("--explain", action="store_true",
+                        help="write explanations.md/json; uses the LLM when "
+                             "PQREADINESS_LLM_API_KEY is set, rules otherwise")
++    agent.add_argument("--llm-allow-external", action="store_true",
++                       help="consent to sending masked finding evidence to an external LLM "
++                            "endpoint; a local endpoint is always allowed, and without "
++                            "consent explanations fall back to rules")
+     agent.add_argument("--memory", nargs="?", const="", metavar="PATH", default=None,
+                        help="remember this scan and compare with past scans "
+                             "(default file: pqreadiness-panel/memory.sqlite3)")
+@@ -1004,7 +1013,8 @@ def run_agent_command(args) -> int:
+     try:
+         pipeline = Orchestrator(args.out, target, client, memory=memory,
+                                 recall_search=recall_search,
+-                                profile=args.profile).run(args.paths, endpoints)
++                                profile=args.profile,
++                                llm_allow_external=args.llm_allow_external).run(args.paths, endpoints)
+     except AgentError as exc:
+         print(f"error: {exc}", file=sys.stderr)
+         return 2
+@@ -1056,7 +1066,8 @@ def run_agent_command(args) -> int:
+ def run_baseline_command(args) -> int:
+     endpoints = [parse_endpoint(value) for value in args.tls]
+     try:
+-        result = run_scan(args.paths, endpoints, args.timeout)
++        result = run_scan(args.paths, endpoints, args.timeout,
++                          tls_verify=getattr(args, "tls_verify", True))
+     except FileNotFoundError as exc:
+         print(f"error: {exc}", file=sys.stderr)
+         return 2
+@@ -1435,7 +1446,8 @@ def main(argv: list[str] | None = None) -> int:
+                           exclude=getattr(args, "exclude", []),
+                           include_test_data=getattr(args, "include_test_data", False),
+                           policy=policy,
+-                          integration=getattr(args, "integration_tests", False))
++                          integration=getattr(args, "integration_tests", False),
++                          tls_verify=getattr(args, "tls_verify", True))
+     except FileNotFoundError as exc:
+         print(f"error: {exc}", file=sys.stderr)
+         return 2
+diff --git a/pqreadiness/corpus.py b/pqreadiness/corpus.py
+index 9dcf3de..648a28b 100644
+--- a/pqreadiness/corpus.py
++++ b/pqreadiness/corpus.py
+@@ -52,7 +52,7 @@ def _outside_parens(text: str) -> str:
+ RISK = re.compile(
+     r"\b(must not|shall not|no longer|not approved|deprecat|disallow|transition|mitigat|"
+     r"replaced? by|insecure|weak|broken|attack|attacks|collision|infeasible|insufficient|"
+-    r"vulnerab|obsolete|inappropriate|break(s|ing|able)?)\b",
++    r"vulnerab|obsolete|inappropriate|break(s|ing|able)?|retir(e|ed|ement|ing)|phasing out)\b",
+     re.IGNORECASE,
+ )
+ # Фраза о самой слабости алгоритма, а не об ограничении на его применение:
+@@ -60,6 +60,7 @@ RISK = re.compile(
+ WEAKNESS = re.compile(
+     r"(\bno longer\b|\bdeprecat|\binsecure\b|\bbroken\b|\binfeasible\b|"
+     r"\binsufficient\b|\bvulnerab|\bobsolete\b|\binappropriate\b|"
++    r"\bretir(e|ed|ement|ing)\b|\bphasing out\b|"
+     r"\bcan be broken\b|\bbreak (many|the|it)\b|\bbreak\w* (of )?the public key\b)",
+     re.IGNORECASE,
+ )
+@@ -75,22 +76,23 @@ RESTRICTION = re.compile(
+ ALIASES: dict[str, tuple[str, ...]] = {
+     "ed25519": ("eddsa",),
+     "ed448": ("eddsa",),
++    "3des": ("tdea",),
+ }
+ 
+ # (шаблон алгоритма, дополнительные слова запроса, канонические документы).
+ # Канонические документы — те, что говорят про алгоритм по существу;
+ # без этого поиск по «RSA» выдаёт RFC про всё подряд.
+ RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
+-    ("md5", ("collision", "broken"), ("rfc-6151", "nist-sp-800-131a-r2")),
+-    ("sha-?1\\b", ("collision",), ("rfc-6194", "nist-ir-8547")),
++    ("md5", ("collision", "broken"), ("rfc-6151", "nist-sp-800-131a-r2", "nist-sp-800-131a-r3")),
++    ("sha-?1\\b", ("collision",), ("rfc-6194", "nist-ir-8547", "nist-sp-800-131a-r3")),
+     ("sha-?2|sha-?(224|256|384|512)", (), ("nist-fips-180-4",)),
+     ("sha-?3|keccak", (), ("nist-fips-202",)),
+-    ("\\b3-?des|triple-?des|tdea", ("two-key", "three-key"), ("nist-sp-800-67-r2", "nist-ir-8547")),
+-    ("\\bdes\\b", ("block cipher", "56-bit"), ("nist-sp-800-67-r2", "rfc-4772")),
++    ("\\b3-?des|triple-?des|tdea", ("two-key", "three-key"), ("nist-sp-800-67-r2", "nist-sp-800-131a-r2", "nist-sp-800-131a-r3", "nist-ir-8547")),
++    ("\\bdes\\b", ("block cipher", "56-bit"), ("nist-sp-800-67-r2", "nist-sp-800-131a-r3", "rfc-4772")),
+     ("\\brc4\\b|arc4", ("stream cipher",), ("rfc-7465",)),
+     ("\\brc2\\b", ("block cipher",), ("rfc-2268",)),
+     ("\\baes\\b", (), ("nist-fips-197",)),
+-    ("\\becb\\b", ("electronic codebook", "block cipher mode"), ("nist-sp-800-131a-r2",)),
++    ("\\becb\\b", ("electronic codebook", "block cipher mode"), ("nist-sp-800-131a-r2", "nist-sp-800-131a-r3")),
+     ("\\bcbc\\b|\\bgcm\\b|\\bccm\\b|mode of operation", ("mode of operation",), ("nist-sp-800-38d",)),
+     ("tls|ssl", ("deprecated", "version"), ("rfc-8996", "nist-sp-800-52-r2")),
+     ("\\brsa\\b", ("modulus", "factori", "key size"), ("nist-sp-800-131a-r2", "nist-sp-800-56b-r2", "nist-ir-8547")),
+@@ -230,6 +232,15 @@ class _Index:
+         ]
+         if quantum:
+             scored = quantum
++        # Фраза, прямо называющая алгоритм («3DES»), — главный первоисточник,
++        # даже если раздел с синонимом («TDEA») набрал больше по весам.
++        # Остальные цитаты сохраняют порядок по баллам.
++        if exact:
++            for position, item in enumerate(scored):
++                if any(_word_re(term).search(_norm_text(item[2])) for term in exact):
++                    if position:
++                        scored.insert(0, scored.pop(position))
++                    break
+         result: list[Citation] = []
+         seen_docs: set[str] = set()
+         for score, number, quote in scored:
+@@ -276,7 +287,7 @@ class _Index:
+         if not any(term in matched for term in required):
+             return 0.0, ""
+         if section.doc_id in canon:
+-            score += sum(self.idf.get(term, 1.0) for term in terms) * 0.8
++            score += sum(self.idf.get(term, 1.0) for term in terms) * 2.0
+         best_quote, best = "", -1.0
+         for sentence in section.sentences:
+             # Хвост с вклеенным заголовком — «… TLS 1.3. [4] Negotiation:: …» — отрезаем.
+diff --git a/pqreadiness/data/cve-nvd-full.json.gz b/pqreadiness/data/cve-nvd-full.json.gz
+index 0ed26f3..70781c9 100644
+Binary files a/pqreadiness/data/cve-nvd-full.json.gz and b/pqreadiness/data/cve-nvd-full.json.gz differ
+diff --git a/pqreadiness/data/osv/Go.json.gz b/pqreadiness/data/osv/Go.json.gz
+index a557689..e14f33b 100644
+Binary files a/pqreadiness/data/osv/Go.json.gz and b/pqreadiness/data/osv/Go.json.gz differ
+diff --git a/pqreadiness/data/osv/Maven.json.gz b/pqreadiness/data/osv/Maven.json.gz
+index 6ef5894..1ea19b0 100644
+Binary files a/pqreadiness/data/osv/Maven.json.gz and b/pqreadiness/data/osv/Maven.json.gz differ
+diff --git a/pqreadiness/data/osv/NuGet.json.gz b/pqreadiness/data/osv/NuGet.json.gz
+index d3e3b8a..6b6903f 100644
+Binary files a/pqreadiness/data/osv/NuGet.json.gz and b/pqreadiness/data/osv/NuGet.json.gz differ
+diff --git a/pqreadiness/data/osv/Packagist.json.gz b/pqreadiness/data/osv/Packagist.json.gz
+index 882e7bd..2d8dae0 100644
+Binary files a/pqreadiness/data/osv/Packagist.json.gz and b/pqreadiness/data/osv/Packagist.json.gz differ
+diff --git a/pqreadiness/data/osv/PyPI.json.gz b/pqreadiness/data/osv/PyPI.json.gz
+index 53994f7..4875287 100644
+Binary files a/pqreadiness/data/osv/PyPI.json.gz and b/pqreadiness/data/osv/PyPI.json.gz differ
+diff --git a/pqreadiness/data/osv/RubyGems.json.gz b/pqreadiness/data/osv/RubyGems.json.gz
+index cd3219e..d4f337c 100644
+Binary files a/pqreadiness/data/osv/RubyGems.json.gz and b/pqreadiness/data/osv/RubyGems.json.gz differ
+diff --git a/pqreadiness/data/osv/crates.io.json.gz b/pqreadiness/data/osv/crates.io.json.gz
+index 2907e12..716bb34 100644
+Binary files a/pqreadiness/data/osv/crates.io.json.gz and b/pqreadiness/data/osv/crates.io.json.gz differ
+diff --git a/pqreadiness/data/osv/npm.json.gz b/pqreadiness/data/osv/npm.json.gz
+index 12c36fd..ea888da 100644
+Binary files a/pqreadiness/data/osv/npm.json.gz and b/pqreadiness/data/osv/npm.json.gz differ
+diff --git a/pqreadiness/detect/config.py b/pqreadiness/detect/config.py
+index c36ce32..a5aa7df 100644
+--- a/pqreadiness/detect/config.py
++++ b/pqreadiness/detect/config.py
+@@ -5,25 +5,24 @@ import re
+ from .. import registry
+ from ..models import AlgorithmInfo
+ 
+-WEAK_CIPHER_TOKENS = {
+-    "cbc3": "3des",
+-    "rc4": "rc4",
+-    "arcfour": "rc4",
+-    "3des": "3des",
+-    "desede": "3des",
+-    " des": "des",
+-    "des-cbc": "des",
+-}
+-
+-WEAK_SSH_TOKENS = {
+-    "3des": "3des",
+-    "des-cbc": "des",
+-    "arcfour": "rc4",
+-    "hmac-md5": "md5",
+-    "hmac-sha1": "sha1",
+-    "diffie-hellman-group1": "dh",
+-    "diffie-hellman-group14-sha1": "dh",
+-}
++_WEAK_CIPHER_PATTERNS = (
++    # 3DES tokens are matched first and the single-DES pattern excludes them
++    # with its boundaries, so DES-CBC3-SHA is 3DES only and never a bogus DES.
++    (re.compile(r"(?<![a-z0-9])(?:3des|desede|des3|cbc3)(?![a-z0-9])"), "3des"),
++    (re.compile(r"(?<![a-z0-9])des-(?:cbc3|ede3?)(?![a-z0-9])"), "3des"),
++    (re.compile(r"(?<![a-z0-9])(?:rc4|arc4|arcfour)(?![a-z0-9])"), "rc4"),
++    (re.compile(r"(?<![a-z0-9])des-(?:cbc|ecb|cfb|ofb)(?![a-z0-9])"), "des"),
++)
++
++_WEAK_SSH_PATTERNS = (
++    (re.compile(r"(?<![a-z0-9])hmac-md5(?![a-z0-9])"), "md5"),
++    (re.compile(r"(?<![a-z0-9])hmac-sha1(?![a-z0-9])"), "sha1"),
++    (re.compile(r"(?<![a-z0-9])diffie-hellman-group1(?![a-z0-9])"), "dh"),
++    (re.compile(r"(?<![a-z0-9])diffie-hellman-group14-sha1(?![a-z0-9])"), "dh"),
++    (re.compile(r"(?<![a-z0-9])diffie-hellman-group-exchange-sha1(?![a-z0-9])"), "dh"),
++    (re.compile(r"(?<![a-z0-9])ssh-rsa(?![a-z0-9])"), "sha1"),
++    (re.compile(r"(?<![a-z0-9])ssh-dss(?![a-z0-9])"), "dsa"),
++)
+ 
+ _PROTOCOL_RE = re.compile(r"\b(SSLv3|TLSv1(?:[._][0-3])?)\b", re.I)
+ 
+@@ -35,10 +34,45 @@ PROTOCOL_KEYS = {
+     "tlsv1_1": "tlsv1.1",
+ }
+ 
++_CIPHER_KEYWORDS = (
++    "ssl_ciphers", "sslciphers", "ciphersuite", "ciphers", "cipherstring",
++    "cipher_string", "ssl-default-bind-ciphers", "ssl-ciphers",
++)
++_SSH_KEYWORDS = ("kexalgorithms", "macs", "hostkeyalgorithms", "ciphers")
++_PROTOCOL_KEYWORDS = (
++    "ssl_protocols", "sslprotocol", "sslprotocols", "minprotocol",
++    "maxprotocol", "protocol", "sslminimumprotocol",
++    "ssl-min-ver", "ssl-max-ver", "ssl_min_protocol_version",
++    "ssl_max_protocol_version", "minprotocolversion", "maxprotocolversion",
++)
++
++# Tokens starting with "!" or "-" disable an algorithm (OpenSSL cipher-list
++# deletion, Apache "SSLProtocol all -TLSv1"), so they cannot be findings.
++_TOKEN = re.compile(r"[^\s:,;\"']+")
++
++
++def _enabled_text(line: str) -> str:
++    def keep(match: re.Match[str]) -> str:
++        token = match.group(0)
++        return " " * len(token) if token[:1] in "!-" else token
++
++    return _TOKEN.sub(keep, line)
++
++
++def _add(hits: list[tuple[AlgorithmInfo, int, str]], key: str, number: int,
++         stripped: str, seen: set[str]) -> None:
++    if key in seen:
++        return
++    info = registry.lookup(key)
++    if info:
++        seen.add(key)
++        hits.append((info, number, stripped))
++
+ 
+ def _line_hits(line: str, number: int, stripped: str) -> list[tuple[AlgorithmInfo, int, str]]:
+     lowered = line.lower()
+     hits: list[tuple[AlgorithmInfo, int, str]] = []
++    seen: set[str] = set()
+ 
+     # A disabled algorithm is remediation, not a finding.
+     if "disabledalgorithms" in lowered or "legacyalgorithms" in lowered:
+@@ -56,30 +90,26 @@ def _line_hits(line: str, number: int, stripped: str) -> list[tuple[AlgorithmInf
+             if info:
+                 hits.append((info, number, stripped))
+ 
+-    if "ssl_protocols" in lowered or "sslprotocol" in lowered or "minprotocol" in lowered:
+-        for match in _PROTOCOL_RE.finditer(line):
+-            if match.start() > 0 and line[match.start() - 1] == "-":
+-                continue
+-            key = PROTOCOL_KEYS.get(match.group(1).lower())
+-            info = registry.lookup(key) if key else None
+-            if info:
+-                hits.append((info, number, stripped))
++    enabled = _enabled_text(lowered)
+ 
+-    if "ssl_ciphers" in lowered or "ciphersuite" in lowered or "ciphers" in lowered or "ssl-default-bind-ciphers" in lowered:
+-        for token, key in WEAK_CIPHER_TOKENS.items():
+-            if token in lowered:
+-                info = registry.lookup(key)
+-                if info:
+-                    hits.append((info, number, stripped))
+-                break
+-
+-    if "kexalgorithms" in lowered or "macs" in lowered or "ciphers" in lowered:
+-        for token, key in WEAK_SSH_TOKENS.items():
+-            if token in lowered:
+-                info = registry.lookup(key)
+-                if info:
+-                    hits.append((info, number, stripped))
+-                break
++    if any(keyword in lowered for keyword in _PROTOCOL_KEYWORDS):
++        for match in _PROTOCOL_RE.finditer(enabled):
++            key = PROTOCOL_KEYS.get(match.group(1).lower())
++            if key:
++                _add(hits, key, number, stripped, seen)
++
++    if any(keyword in lowered for keyword in _CIPHER_KEYWORDS):
++        for pattern, key in _WEAK_CIPHER_PATTERNS:
++            if pattern.search(enabled):
++                _add(hits, key, number, stripped, seen)
++
++    if any(keyword in lowered for keyword in _SSH_KEYWORDS):
++        for pattern, key in _WEAK_SSH_PATTERNS:
++            if pattern.search(enabled):
++                _add(hits, key, number, stripped, seen)
++        for pattern, key in _WEAK_CIPHER_PATTERNS:
++            if pattern.search(enabled):
++                _add(hits, key, number, stripped, seen)
+     return hits
+ 
+ 
+@@ -99,10 +129,20 @@ def looks_like_config(path: str, text: str) -> bool:
+         return True
+     if lowered.endswith(("sshd_config", "ssh_config", "java.security")):
+         return True
++    if lowered.endswith(("openssl.cnf", "openssl.conf")):
++        return True
+     if lowered.endswith((".properties", ".cfg", ".cnf")) and (
+         "jdk.tls" in text or "crypto.policy" in text
+     ):
+         return True
+-    if lowered.endswith(".conf") and ("ssl_" in text or "sslprotocol" in text.lower()):
++    if lowered.endswith((".conf", ".cnf")) and (
++        "ssl_" in text
++        or "sslprotocol" in text.lower()
++        or "minprotocol" in text.lower()
++        or "cipherstring" in text.lower()
++        or "cipher_string" in text.lower()
++        or "openssl_conf" in text.lower()
++        or "ssl_conf" in text.lower()
++    ):
+         return True
+     return False
+diff --git a/pqreadiness/detect/patterns.py b/pqreadiness/detect/patterns.py
+index fa0ac65..1bcc18f 100644
+--- a/pqreadiness/detect/patterns.py
++++ b/pqreadiness/detect/patterns.py
+@@ -182,7 +182,7 @@ def _rustcrypto_type(match: re.Match[str]) -> list[AlgorithmInfo]:
+ def _cipher_name(match: re.Match[str]) -> list[AlgorithmInfo]:
+     spec = match.group(1).lower()
+     found: list[AlgorithmInfo] = []
+-    if "3des" in spec or "desede" in spec:
++    if "3des" in spec or "desede" in spec or "ede3" in spec or "tripledes" in spec:
+         found.append(registry.lookup("3des"))
+     elif "rc2" in spec:
+         found.append(registry.lookup("rc2"))
+@@ -424,7 +424,12 @@ RULES: list[tuple[frozenset[str], re.Pattern[str], Resolver]] = [
+     ),
+     (
+         frozenset({"go"}),
+-        re.compile(r'\b(aes|des|rc4)\.New(?:Cipher|CipherGCM|CipherCBC|TripleDESCipher)\b'),
++        re.compile(r'\bdes\.NewTripleDESCipher\b'),
++        lambda m: [a for a in (registry.lookup("3des"),) if a],
++    ),
++    (
++        frozenset({"go"}),
++        re.compile(r'\b(aes|des|rc4)\.New(?:Cipher|CipherGCM|CipherCBC)\b'),
+         lambda m: [a for a in (algorithm_by_name(m.group(1)),) if a],
+     ),
+     (
+@@ -460,6 +465,11 @@ RULES: list[tuple[frozenset[str], re.Pattern[str], Resolver]] = [
+         re.compile(r'createCipheriv?\(\s*[\'"]([^\'"]+)'),
+         _cipher_name,
+     ),
++    (
++        frozenset({"js", "ts", "jsx", "tsx"}),
++        re.compile(r'(?:minVersion|maxVersion|secureProtocol)\s*[:=]\s*[\'"](TLSv1(?:[._]\d)?|SSLv3)(?:_method)?[\'"]'),
++        _protocol_name,
++    ),
+     (
+         frozenset({"js", "ts", "jsx", "tsx"}),
+         re.compile(r'algorithm:\s*[\'"](RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|HS256|HS384|HS512|EdDSA)'),
+@@ -472,9 +482,17 @@ RULES: list[tuple[frozenset[str], re.Pattern[str], Resolver]] = [
+     ),
+     (
+         frozenset({"c", "h", "cc", "cpp", "hpp"}),
+-        re.compile(r'\b(SSLv3|TLSv1|TLSv1_1)_method\('),
++        re.compile(r'\b(SSLv3|TLSv1|TLSv1_1)_(?:client_|server_)?method\('),
+         _protocol_name,
+     ),
++    (
++        frozenset({"c", "h", "cc", "cpp", "hpp"}),
++        re.compile(r'\b(SSL3_VERSION|SSL2_VERSION|TLS1_VERSION|TLS1_1_VERSION)\b'),
++        lambda m: [a for a in (registry.lookup({
++            "SSL3_VERSION": "sslv3", "SSL2_VERSION": "sslv3",
++            "TLS1_VERSION": "tlsv1.0", "TLS1_1_VERSION": "tlsv1.1",
++        }[m.group(1)]),) if a],
++    ),
+     (
+         frozenset({"c", "h", "cc", "cpp", "hpp"}),
+         re.compile(r'\bRSA_generate_key(_ex)?\('),
+@@ -482,8 +500,18 @@ RULES: list[tuple[frozenset[str], re.Pattern[str], Resolver]] = [
+     ),
+     (
+         frozenset({"c", "h", "cc", "cpp", "hpp"}),
+-        re.compile(r'\b(DES_|RC4_)'),
+-        lambda m: [registry.lookup("des") if m.group(1) == "DES_" else registry.lookup("rc4")],
++        re.compile(r'\b(?:EVP_des_ede[23]?\w*|DES_ede[23]\w*|DES3_\w+)\b'),
++        lambda m: [registry.lookup("3des")],
++    ),
++    (
++        frozenset({"c", "h", "cc", "cpp", "hpp"}),
++        re.compile(r'\b(?:EVP_des(?!_ede)\w*|DES_(?!ede[23])\w+)\b'),
++        lambda m: [registry.lookup("des")],
++    ),
++    (
++        frozenset({"c", "h", "cc", "cpp", "hpp"}),
++        re.compile(r'\b(?:EVP_rc4\w*|RC4_\w+)\b'),
++        lambda m: [registry.lookup("rc4")],
+     ),
+     (
+         frozenset({"php", "rb", "pl"}),
+@@ -577,9 +605,99 @@ RULES: list[tuple[frozenset[str], re.Pattern[str], Resolver]] = [
+     ),
+     (
+         frozenset({"rs"}),
+-        re.compile(r'\b(sha1|md5)::(?:Sha1|Md5|Digest)\b'),
++        re.compile(r'\b(sha1|md5)::(?:Sha1|Md5|Digest|compute|new|digest)\b'),
++        lambda m: [a for a in (algorithm_by_name(m.group(1)),) if a],
++    ),
++    (
++        frozenset({"rs"}),
++        re.compile(r'\b(?:TdesEde3|TdesEde|DesEde3|Tdes|des::Tdes\w*)\b'),
++        lambda m: [a for a in (registry.lookup("3des"),) if a],
++    ),
++    (
++        frozenset({"rs"}),
++        re.compile(r'\bdes::Des\b|\bDes::new\b|\buse\s+des::[^\n]*\bDes\b'),
++        lambda m: [a for a in (registry.lookup("des"),) if a],
++    ),
++    (
++        frozenset({"rs"}),
++        re.compile(r'\brc4::Rc4\b|\bRc4::new\b|\buse\s+rc4::Rc4\b'),
++        lambda m: [a for a in (registry.lookup("rc4"),) if a],
++    ),
++    (
++        frozenset({"cs"}),
++        re.compile(
++            r'\b(MD5|SHA1)(?:CryptoServiceProvider|Managed|Cng)?\s*\.\s*Create\b'
++            r'|\bnew\s+(MD5|SHA1)(?:CryptoServiceProvider|Managed|Cng)?\s*\('
++            r'|\b(HMACMD5|HMACSHA1)\b'
++        ),
++        lambda m: [a for a in (algorithm_by_name(
++            {"HMACMD5": "md5", "HMACSHA1": "sha1"}.get(m.group(3) or "", m.group(1) or m.group(2) or "")
++        ),) if a],
++    ),
++    (
++        frozenset({"cs"}),
++        re.compile(r'\bTripleDES(?:CryptoServiceProvider|Cng)?\b|\bnew\s+TripleDES\b'),
++        lambda m: [a for a in (registry.lookup("3des"),) if a],
++    ),
++    (
++        frozenset({"cs"}),
++        re.compile(
++            r'\bDESCryptoServiceProvider\b|\bDES(?:CryptoServiceProvider|Cng)?\s*\.\s*Create\b'
++            r'|\bnew\s+DES(?:CryptoServiceProvider|Cng)?\s*\('
++        ),
++        lambda m: [a for a in (registry.lookup("des"),) if a],
++    ),
++    (
++        frozenset({"cs"}),
++        re.compile(r'\bRC2(?:CryptoServiceProvider|Cng)?\s*\.\s*Create\b|\bnew\s+RC2(?:CryptoServiceProvider|Cng)?\s*\(|\bRC2CryptoServiceProvider\b'),
++        lambda m: [a for a in (registry.lookup("rc2"),) if a],
++    ),
++    (
++        frozenset({"cs"}),
++        re.compile(r'\b(?:SecurityProtocolType|SslProtocols)\.(Tls|Tls11|Ssl3)\b'),
++        lambda m: [a for a in (registry.lookup(
++            {"Tls": "tlsv1.0", "Tls11": "tlsv1.1", "Ssl3": "sslv3"}[m.group(1)]
++        ),) if a],
++    ),
++    (
++        frozenset({"php"}),
++        re.compile(r'\bhash(?:_hmac|_init)?\s*\(\s*[\'"](md5|sha1)[\'"]|\bopenssl_digest\s*\(\s*[^,]+,\s*[\'"](md5|sha1)[\'"]'),
++        lambda m: [a for a in (algorithm_by_name(m.group(1) or m.group(2)),) if a],
++    ),
++    (
++        frozenset({"php"}),
++        re.compile(r'\bopenssl_encrypt\s*\(\s*[^,]+,\s*[\'"]([^\'"]+)[\'"]'),
++        _cipher_name,
++    ),
++    (
++        frozenset({"rb"}),
++        re.compile(r'\bDigest::(MD5|SHA1)\b|\bOpenSSL::Digest\.new\(\s*[\'"](md5|sha1)[\'"]'),
++        lambda m: [a for a in (algorithm_by_name(m.group(1) or m.group(2)),) if a],
++    ),
++    (
++        frozenset({"rb"}),
++        re.compile(r'\bOpenSSL::Cipher(?:\.new)?\s*\(\s*[\'"]([^\'"]+)[\'"]'),
++        _cipher_name,
++    ),
++    (
++        frozenset({"swift"}),
++        re.compile(r'\bInsecure\.(MD5|SHA1)\b'),
+         lambda m: [a for a in (algorithm_by_name(m.group(1)),) if a],
+     ),
++    (
++        frozenset({"swift"}),
++        re.compile(r'\bkCCAlgorithm(3DES|DES|RC4)\b'),
++        lambda m: [a for a in (registry.lookup(
++            {"3DES": "3des", "DES": "des", "RC4": "rc4"}[m.group(1)]
++        ),) if a],
++    ),
++    (
++        frozenset({"swift"}),
++        re.compile(r'\btls_protocol_version_(TLSv1[01])\b|\bSSLProtocol\.(sslProtocol3)\b'),
++        lambda m: [a for a in (registry.lookup(
++            {"TLSv10": "tlsv1.0", "TLSv11": "tlsv1.1", "sslProtocol3": "sslv3"}[m.group(1) or m.group(2)]
++        ),) if a],
++    ),
+     (
+         frozenset({"rs"}),
+         re.compile(r'\b(RSA_PKCS1|RSA_PSS|ECDSA_P\d+)\w*\b'),
+diff --git a/pqreadiness/detect/python_ast.py b/pqreadiness/detect/python_ast.py
+index 57b2428..e8af911 100644
+--- a/pqreadiness/detect/python_ast.py
++++ b/pqreadiness/detect/python_ast.py
+@@ -19,6 +19,7 @@ CURVES = {
+ 
+ PROTOCOL_ATTRS = {
+     "PROTOCOL_SSLv3": "sslv3",
++    "PROTOCOL_TLS": "tls-min-version-weak",
+     "PROTOCOL_TLSv1": "tlsv1.0",
+     "PROTOCOL_TLSv1_1": "tlsv1.1",
+     "PROTOCOL_TLSv1_2": "tlsv1.2",
+@@ -281,6 +282,23 @@ def _rule_call(dotted: str, call: ast.Call, source: ast.AST) -> list[AlgorithmIn
+             return _hash_asset(name) if name else []
+         return _hash_asset(tail)
+ 
++    if "hmac" in lowered and tail == "new":
++        digest = _kwarg(call, "digestmod")
++        if digest is None and len(call.args) >= 3:
++            digest = call.args[2]
++        name = getattr(digest, "attr", None) or getattr(digest, "id", None)
++        if isinstance(name, str) and name.lower() in {"md5", "sha1"}:
++            return _hash_asset(name.lower())
++        return []
++    if "hmac" in lowered and tail == "digest" and len(call.args) >= 3:
++        arg = call.args[2]
++        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
++            return _hash_asset(arg.value.lower())
++        return []
++
++    if tail in {"MD5", "SHA1"} and "hashes" in lowered:
++        return _hash_asset(tail.lower())
++
+     if lowered.endswith("rsa.generate_private_key") or "cryptography" in lowered and tail == "generate_private_key" and "rsa" in lowered:
+         bits = _kwarg_int(call, ("key_size", "public_exponent_size"))
+         return [registry.rsa_info(bits)]
+@@ -426,6 +444,11 @@ def scan_python(path: str, text: str) -> list[tuple[AlgorithmInfo, int, str]]:
+                 info = registry.lookup(key)
+                 if info:
+                     emit(info, node)
++            if dotted and dotted.startswith("ssl.TLSVersion."):
++                key = {"TLSv1": "tlsv1.0", "TLSv1_1": "tlsv1.1"}.get(node.attr)
++                info = registry.lookup(key) if key else None
++                if info:
++                    emit(info, node)
+             if dotted:
+                 for info in _libcrypto_symbol(dotted):
+                     emit(info, node)
+diff --git a/pqreadiness/detect/tls.py b/pqreadiness/detect/tls.py
+index 7d01f25..fcb93b8 100644
+--- a/pqreadiness/detect/tls.py
++++ b/pqreadiness/detect/tls.py
+@@ -1,7 +1,9 @@
+ from __future__ import annotations
+ 
++import re
+ import socket
+ import ssl
++import warnings
+ from dataclasses import dataclass
+ 
+ from .. import registry
+@@ -17,6 +19,18 @@ VERSIONS = {
+     "SSLv2": "sslv3",
+ }
+ 
++_TLS_VERSION_PAIRS = (
++    ("TLSv1", "TLSv1"),
++    ("TLSv1.1", "TLSv1_1"),
++    ("TLSv1.2", "TLSv1_2"),
++    ("TLSv1.3", "TLSv1_3"),
++)
++TLS_VERSIONS = tuple(
++    (label, getattr(ssl.TLSVersion, attr))
++    for label, attr in _TLS_VERSION_PAIRS
++    if hasattr(ssl, "TLSVersion") and hasattr(ssl.TLSVersion, attr)
++)
++
+ 
+ @dataclass
+ class TlsObservation:
+@@ -28,10 +42,9 @@ class TlsObservation:
+     error: str | None = None
+ 
+ 
+-def probe(host: str, port: int = 443, timeout: float = 5.0,
+-          context: ssl.SSLContext | None = None) -> TlsObservation:
++def _probe_with_context(host: str, port: int, timeout: float,
++                        context: ssl.SSLContext) -> TlsObservation:
+     observation = TlsObservation(host=host, port=port)
+-    context = context or ssl.create_default_context()
+     try:
+         with socket.create_connection((host, port), timeout=timeout) as raw:
+             with context.wrap_socket(raw, server_hostname=host) as tls_socket:
+@@ -46,6 +59,63 @@ def probe(host: str, port: int = 443, timeout: float = 5.0,
+     return observation
+ 
+ 
++def probe(host: str, port: int = 443, timeout: float = 5.0,
++          context: ssl.SSLContext | None = None) -> TlsObservation:
++    return _probe_with_context(host, port, timeout, context or ssl.create_default_context())
++
++
++def _version_context(version: ssl.TLSVersion, verify: bool) -> ssl.SSLContext:
++    if verify:
++        context = ssl.create_default_context()
++    else:
++        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
++        context.check_hostname = False
++        context.verify_mode = ssl.CERT_NONE
++    with warnings.catch_warnings():
++        warnings.simplefilter("ignore", DeprecationWarning)
++        context.minimum_version = version
++        context.maximum_version = version
++    try:
++        # OpenSSL 3 refuses TLS 1.0/1.1 at the default security level.
++        context.set_ciphers("ALL:@SECLEVEL=0")
++    except ssl.SSLError:
++        pass
++    return context
++
++
++def probe_versions(host: str, port: int = 443, timeout: float = 5.0,
++                   verify: bool = True,
++                   versions: list[ssl.TLSVersion] | None = None) -> list[TlsObservation]:
++    """Probe each TLS version separately and return every version that negotiated."""
++    try:
++        with socket.create_connection((host, port), timeout=timeout):
++            pass
++    except OSError as exc:
++        return [TlsObservation(host=host, port=port, error=f"{type(exc).__name__}: {exc}")]
++    pairs = TLS_VERSIONS if versions is None else [
++        ("", value) for value in versions if value is not None
++    ]
++    successes: list[TlsObservation] = []
++    failures: list[tuple[str, str]] = []
++    for label, value in pairs:
++        context = _version_context(value, verify)
++        observation = _probe_with_context(host, port, timeout, context)
++        if observation.error:
++            failures.append((label or observation.version or str(value), observation.error))
++        else:
++            successes.append(observation)
++    if successes:
++        return successes
++    if not failures:
++        return [TlsObservation(host=host, port=port, error="no TLS version could be probed")]
++    messages = {message for _, message in failures}
++    if len(messages) == 1:
++        error = next(iter(messages))
++    else:
++        error = "; ".join(f"{label}: {message}" for label, message in failures)
++    return [TlsObservation(host=host, port=port, error=error)]
++
++
+ def _cbc_asset(size: str | None) -> AlgorithmInfo:
+     label = f"AES-{size}-CBC" if size else "AES-CBC"
+     return AlgorithmInfo(
+@@ -59,30 +129,45 @@ def _cbc_asset(size: str | None) -> AlgorithmInfo:
+     )
+ 
+ 
++_AES_SIZE = re.compile(r"AES[_-]?(128|256)")
++
++
+ def _cipher_assets(cipher: str) -> list[AlgorithmInfo]:
+     suite = cipher.upper()
+     assets: list[AlgorithmInfo] = []
+-    if "3DES" in suite or "DES-CBC3" in suite:
++    if "3DES" in suite or "DES-CBC3" in suite or "DES_CBC3" in suite or "TDEA" in suite:
+         assets.append(registry.lookup("3des"))
+     elif "DES" in suite:
+         assets.append(registry.lookup("des"))
+     if "RC4" in suite:
+         assets.append(registry.lookup("rc4"))
+-    if "NULL" in suite or "EXPORT" in suite:
+-        assets.append(registry.lookup("des"))
+-    if "AES" in suite:
+-        size = "256" if "AES256" in suite else "128" if "AES128" in suite else None
+-        if "GCM" in suite or "CCM" in suite:
++    if "RC2" in suite:
++        assets.append(registry.lookup("rc2"))
++    if "NULL" in suite:
++        assets.append(registry.lookup("null-cipher"))
++    match = _AES_SIZE.search(suite)
++    if match:
++        size = match.group(1)
++        if any(mode in suite for mode in ("GCM", "CCM", "OCB")):
+             assets.append(registry.parameterized("aes", size))
+-        elif "CBC" in suite:
++        else:
+             assets.append(_cbc_asset(size))
+     if "CHACHA20" in suite:
+         assets.append(registry.lookup("chacha20"))
+-    if suite.startswith("ECDHE"):
++    if "ECDHE" in suite:
+         assets.append(registry.lookup("ecdh"))
+-    elif suite.startswith("DHE"):
++    elif suite.startswith("EDH") or "DHE" in suite:
+         assets.append(registry.lookup("dh"))
+-    elif suite.startswith("TLS_RSA") or "RSA_WITH" in suite:
++    elif suite.startswith(("ADH", "AECDH")) or "ANON" in suite:
++        anonymous_ecdh = suite.startswith("AECDH") or "ECDH_ANON" in suite
++        assets.append(registry.lookup("ecdh" if anonymous_ecdh else "dh"))
++    elif "RSA" in suite:
++        assets.append(registry.lookup("rsa"))
++    elif (
++        not suite.startswith(("TLS_", "SSL_", "ECDHE", "DHE", "EDH"))
++        and not any(word in suite for word in ("PSK", "SRP", "ANON"))
++        and re.search(r"AES|DES|RC4|RC2|CHACHA|IDEA|SEED|CAMELLIA", suite)
++    ):
+         assets.append(registry.lookup("rsa"))
+     return [asset for asset in assets if asset]
+ 
+@@ -108,7 +193,8 @@ def certificate_assets(cert: CertificateInfo) -> list[AlgorithmInfo]:
+     return [asset for asset in assets if asset]
+ 
+ 
+-def analyse(observation: TlsObservation, result: ScanResult) -> None:
++def analyse(observation: TlsObservation, result: ScanResult,
++            *, include_certificate: bool = True) -> None:
+     if observation.error:
+         result.errors.append(f"{observation.host}:{observation.port}: {observation.error}")
+         return
+@@ -127,7 +213,7 @@ def analyse(observation: TlsObservation, result: ScanResult) -> None:
+                                    evidence=f"negotiated cipher suite {observation.cipher}",
+                                    host=observation.host, port=observation.port))
+ 
+-    if observation.certificate:
++    if include_certificate and observation.certificate:
+         cert = observation.certificate
+         for info in certificate_assets(cert):
+             detail = f"certificate signature {cert.signature_algorithm}, public key {cert.public_key_algorithm}"
+@@ -136,9 +222,19 @@ def analyse(observation: TlsObservation, result: ScanResult) -> None:
+ 
+ 
+ def probe_endpoints(endpoints: list[tuple[str, int]], result: ScanResult,
+-                    timeout: float = 5.0) -> ScanResult:
++                    timeout: float = 5.0, verify: bool = True) -> ScanResult:
+     for host, port in endpoints:
+-        observation = probe(host, port, timeout)
+-        analyse(observation, result)
++        observations = probe_versions(host, port, timeout, verify=verify)
++        if observations and observations[0].error:
++            result.errors.append(
++                f"{host}:{port}: {observations[0].error}"
++            )
++        else:
++            seen_certificate = False
++            for observation in observations:
++                has_certificate = observation.certificate is not None
++                analyse(observation, result,
++                        include_certificate=has_certificate and not seen_certificate)
++                seen_certificate = seen_certificate or has_certificate
+         result.scanned_endpoints += 1
+     return result
+diff --git a/pqreadiness/ecosystems.py b/pqreadiness/ecosystems.py
+index 9709a1d..6c5e3ce 100644
+--- a/pqreadiness/ecosystems.py
++++ b/pqreadiness/ecosystems.py
+@@ -37,6 +37,32 @@ MANIFEST_TO_OSV = {
+ OSV_TO_MANIFEST = {osv: name for name, osv in MANIFEST_TO_OSV.items()}
+ ECOSYSTEMS = tuple(MANIFEST_TO_OSV.values())
+ 
++# NVD CPE product names carry their own ecosystem vocabulary (pypi, rust, go,
++# rubygems, php). Map every spelling to the manifest ecosystem name so the
++# offline snapshot and manifest dependencies compare in one namespace.
++ECOSYSTEM_ALIASES = {
++    "pypi": "pip",
++    "pip": "pip",
++    "rust": "cargo",
++    "crates.io": "cargo",
++    "cargo": "cargo",
++    "go": "golang",
++    "golang": "golang",
++    "rubygems": "gem",
++    "gem": "gem",
++    "php": "composer",
++    "packagist": "composer",
++    "composer": "composer",
++    "maven": "maven",
++    "npm": "npm",
++    "nuget": "nuget",
++}
++
++
++def normalize_ecosystem(name: str | None) -> str:
++    value = (name or "").strip().lower()
++    return ECOSYSTEM_ALIASES.get(value, value)
++
+ POST_RELEASE = {"post", "rev", "r"}
+ # PEP 440 orders the spelled-out stages: .dev < a/alpha < b/beta < rc < release < post
+ STAGE_RANK = {"dev": -5, "a": -4, "alpha": -4, "b": -3, "beta": -3,
+@@ -178,7 +204,7 @@ def _advisory(item: dict) -> Advisory:
+         cvss=item.get("cvss"),
+         url=item.get("url") or "",
+         published=item.get("published") or "",
+-        ranges=tuple(item.get("ranges") or ()),
++        ranges=tuple(prune_ranges(item.get("ranges") or ())),
+         versions=tuple(item.get("versions") or ()),
+         aliases=tuple(item.get("aliases") or ()),
+     )
+@@ -203,6 +229,88 @@ def inside(events, version: str) -> bool:
+     return affected
+ 
+ 
++def _windows(events) -> tuple | None:
++    """Vulnerable (lower, closing kind, upper) windows of one OSV range.
++
++    Mirrors ``inside``: ``introduced`` opens a window, ``fixed``/``limit`` close
++    it exclusively and ``last_affected`` inclusively; an open window has no
++    upper bound. ``None`` means the events are not a shape this understands.
++    """
++    windows: list[tuple] = []
++    opened = False
++    lower = ""
++    for pair in events:
++        try:
++            kind, value = pair
++        except (TypeError, ValueError):
++            return None
++        if kind == "introduced":
++            if not opened:
++                lower, opened = value, True
++            elif compare(value, lower) < 0:
++                lower = value
++        elif kind in {"fixed", "last_affected", "limit"}:
++            if opened:
++                windows.append((lower, kind, value))
++                opened = False
++        else:
++            return None
++    if opened:
++        windows.append((lower, None, None))
++    return tuple(windows)
++
++
++def _window_covered(window: tuple, cover: tuple) -> bool:
++    lower, closing, upper = window
++    cover_lower, cover_closing, cover_upper = cover
++    if compare(cover_lower, lower) > 0:
++        return False
++    if closing is None:
++        return cover_closing is None
++    if cover_closing is None:
++        return True
++    order = compare(upper, cover_upper)
++    if order != 0:
++        return order < 0
++    if closing == cover_closing:
++        return True
++    return cover_closing == "last_affected"
++
++
++def _covered(windows: tuple, cover: tuple) -> bool:
++    return all(any(_window_covered(window, other) for other in cover)
++               for window in windows)
++
++
++def prune_ranges(ranges) -> list:
++    """Drop duplicate OSV ranges and ranges whose versions another range covers.
++
++    Merging a CVE row with its registry rows unions every record's ranges; a
++    combined row often repeats each single-window range it already contains.
++    Version matching gives the same answer without the redundant copies.
++    """
++    kept: list = []
++    known: list = []
++    for item in ranges:
++        windows = _windows(item)
++        if not windows:
++            kept.append(item)
++            known.append(None)
++            continue
++        if any(other is not None and _covered(windows, other) for other in known):
++            continue
++        survivors, survivor_windows = [], []
++        for prior, prior_windows in zip(kept, known):
++            if prior_windows is not None and _covered(prior_windows, windows):
++                continue
++            survivors.append(prior)
++            survivor_windows.append(prior_windows)
++        survivors.append(item)
++        survivor_windows.append(windows)
++        kept, known = survivors, survivor_windows
++    return kept
++
++
+ def compare(left: str, right: str) -> int:
+     """-1/0/1 over the version syntaxes the registries use.
+ 
+diff --git a/pqreadiness/finding.py b/pqreadiness/finding.py
+index b5691f0..22f0e6b 100644
+--- a/pqreadiness/finding.py
++++ b/pqreadiness/finding.py
+@@ -30,7 +30,7 @@ from __future__ import annotations
+ from dataclasses import dataclass, field, replace
+ from typing import Any, Iterable, Mapping
+ 
+-from . import verify
++from . import redact, verify
+ from .context import category, risk_text
+ from .identity import finding_id
+ from .registry import BUG_KEYS
+@@ -279,7 +279,7 @@ class Finding:
+             "file": self.file,
+             "line_start": self.line_start,
+             "line_end": self.line_end,
+-            "evidence": self.evidence,
++            "evidence": redact.mask_secrets(self.evidence),
+             "related_locations": [item.to_dict() for item in self.related_locations],
+             "data_flow": self.data_flow.to_dict(),
+             "attack_preconditions": list(self.attack_preconditions),
+@@ -303,6 +303,8 @@ class Finding:
+         fresh = from_crypto_asset(asset)
+         for name in FIELDS:
+             setattr(self, name, getattr(fresh, name))
++        if getattr(asset, "evidence", None):
++            asset.evidence = redact.mask_secrets(asset.evidence)
+         self.legacy_asset = asset
+         return self
+ 
+@@ -326,8 +328,20 @@ def from_crypto_asset(asset, *, confidence: Any = None,
+     records = list(verification) if verification is not None else \
+         list(getattr(asset, "validation", ()) or ())
+     problem = "implementation_bug" if info.key in BUG_KEYS else category(asset)
++    evidence = redact.mask_secrets(asset.evidence) if asset.evidence else asset.evidence
++    if evidence == asset.evidence:
++        record_id = asset.id
++    else:
++        record_id = finding_id(
++            surface=asset.surface,
++            location=asset.location,
++            algorithm=info.label,
++            parameter="" if info.parameter is None else str(info.parameter),
++            evidence=evidence,
++            extra=getattr(asset, "reach_entry", "") or "",
++        )
+     record = Finding(
+-        id=asset.id,
++        id=record_id,
+         rule_id=info.key,
+         title=info.label,
+         category=problem,
+@@ -337,7 +351,7 @@ def from_crypto_asset(asset, *, confidence: Any = None,
+         file=asset.location,
+         line_start=line,
+         line_end=line,
+-        evidence=asset.evidence,
++        evidence=evidence,
+         related_locations=_related_locations(paths),
+         data_flow=_data_flow(asset, reach, paths),
+         attack_preconditions=[],
+@@ -458,7 +472,7 @@ def from_xmodule(path: Mapping[str, Any], *, id: str = "",
+         conf = confidence
+     material = str(path.get("material", ""))
+     location = str(sink.get("file", ""))
+-    evidence = str(path.get("reason", "") or material)
++    evidence = redact.mask_secrets(str(path.get("reason", "") or material))
+     line = sink.get("line")
+     record_id = id or finding_id(
+         surface="xmodule", location=location, algorithm=rule_id,
+@@ -525,7 +539,8 @@ def from_hypothesis(hypothesis, *, validation: Iterable[Mapping[str, Any]] | Non
+         function="", channel="", role="location",
+     ) for item in locations[1:]]
+     evidence_items = list(getattr(hypothesis, "evidence", ()) or ())
+-    snippet = str(evidence_items[0].get("snippet", "")) if evidence_items else ""
++    snippet = redact.mask_secrets(
++        str(evidence_items[0].get("snippet", ""))) if evidence_items else ""
+     location = str(first.get("file", ""))
+     line = first.get("line")
+     hyp_id = str(getattr(hypothesis, "hypothesis_id", "") or "")
+@@ -594,9 +609,10 @@ def from_semantic(rule_id: str, *, title: str, category: str,
+     flow = data_flow if data_flow is not None else DataFlow()
+     step_list = [dict(item) for item in steps]
+     related = _related_locations(({"steps": step_list},)) if step_list else []
++    text = redact.mask_secrets(evidence or message)
+     record_id = finding_id(
+         surface="semantic", location=location, algorithm=rule_id,
+-        parameter=function or "", evidence=evidence or message)
++        parameter=function or "", evidence=text)
+     record = Finding(
+         id=record_id,
+         rule_id=rule_id,
+@@ -608,7 +624,7 @@ def from_semantic(rule_id: str, *, title: str, category: str,
+         file=location,
+         line_start=line,
+         line_end=line,
+-        evidence=evidence or message,
++        evidence=text,
+         related_locations=related,
+         data_flow=flow,
+         attack_preconditions=[],
+diff --git a/pqreadiness/identity.py b/pqreadiness/identity.py
+index 9068732..fb76843 100644
+--- a/pqreadiness/identity.py
++++ b/pqreadiness/identity.py
+@@ -8,6 +8,13 @@ algorithm, its parameter and a normalised snippet of the call site are.
+ Two different uses of the same algorithm in the same file stay distinct because
+ the snippet differs; the same use after an edit above it keeps its id because
+ the snippet does not carry line numbers.
++
++Secret-shaped substrings are masked by ``redact.mask_secrets`` *before* the
++fingerprint is taken, and every adapter feeds the masked text both to
++``finding_id`` and to the stored ``evidence`` field.  The identity therefore
++agrees with what is serialised: masking is deterministic, so a secret and its
++masked form never produce two different ids for the same call site, and no id
++depends on a value that must never appear in a report.
+ """
+ from __future__ import annotations
+ 
+diff --git a/pqreadiness/llm/client.py b/pqreadiness/llm/client.py
+index 442c4f7..2905167 100644
+--- a/pqreadiness/llm/client.py
++++ b/pqreadiness/llm/client.py
+@@ -1,8 +1,13 @@
+ from __future__ import annotations
+ 
++import http.client
++import ipaddress
+ import json
+ import os
++import socket
++import ssl
+ import urllib.error
++import urllib.parse
+ import urllib.request
+ from dataclasses import dataclass, field
+ from typing import Any, Protocol, runtime_checkable
+@@ -23,6 +28,193 @@ class LLMError(RuntimeError):
+         self.status = status
+ 
+ 
++def _is_loopback_ip(value: str) -> bool:
++    try:
++        ip = ipaddress.ip_address(value)
++    except ValueError:
++        return False
++    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
++        ip = ip.ipv4_mapped
++    return ip.is_loopback
++
++
++def _looks_like_numeric_host(host: str) -> bool:
++    """Decimal, hex, octal or truncated IP spellings: ambiguous, never local."""
++    lowered = host.lower().rstrip(".")
++    if not lowered:
++        return True
++    if lowered.startswith("0x") or host.endswith("."):
++        return True
++    labels = lowered.split(".")
++    if all(label and all(ch in "0123456789" for ch in label) for label in labels):
++        return True
++    return any(label.startswith("0x") for label in labels)
++
++
++def _parse_endpoint(url: str) -> tuple[str, int] | None:
++    raw = url or ""
++    if not raw or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in raw):
++        return None
++    try:
++        parts = urllib.parse.urlsplit(raw)
++    except ValueError:
++        return None
++    if parts.scheme.lower() not in {"http", "https"}:
++        return None
++    if parts.username is not None or parts.password is not None or "@" in parts.netloc:
++        return None
++    try:
++        port = parts.port
++    except ValueError:
++        return None
++    host = parts.hostname
++    if not host or any(ch.isspace() for ch in host):
++        return None
++    if port is None:
++        port = 443 if parts.scheme.lower() == "https" else 80
++    return host, port
++
++
++def _resolve_local_targets(url: str) -> list[tuple]:
++    """Return validated loopback socket addresses for ``url`` or raise LLMError.
++
++    Every resolved address must be loopback; a DNS failure, an ambiguous host
++    spelling or a malformed URL is treated as an external endpoint (fail closed).
++    """
++    parsed = _parse_endpoint(url)
++    if parsed is None:
++        raise LLMError("model endpoint URL cannot be classified; external consent is required",
++                       retryable=False)
++    host, port = parsed
++    try:
++        literal = ipaddress.ip_address(host)
++    except ValueError:
++        literal = None
++    if literal is not None:
++        clean_host = str(literal)
++        if not _is_loopback_ip(clean_host):
++            raise LLMError("external model endpoint requires explicit consent", retryable=False)
++        if isinstance(literal, ipaddress.IPv6Address):
++            infos = [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", (clean_host, port, 0, 0))]
++        else:
++            infos = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (clean_host, port))]
++    else:
++        if _looks_like_numeric_host(host):
++            raise LLMError("ambiguous numeric model endpoint; external consent is required",
++                           retryable=False)
++        try:
++            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
++        except (OSError, UnicodeError, ValueError) as exc:
++            raise LLMError("model endpoint hostname cannot be resolved; external consent "
++                           "is required", retryable=False) from exc
++    if not infos:
++        raise LLMError("model endpoint hostname cannot be resolved; external consent "
++                       "is required", retryable=False)
++    for info in infos:
++        sockaddr = info[4]
++        address = str(sockaddr[0]).split("%", 1)[0] if sockaddr else ""
++        if not _is_loopback_ip(address):
++            raise LLMError("model endpoint resolves to a non-local address; external "
++                           "consent is required", retryable=False)
++    return list(infos)
++
++
++def is_local_endpoint(url: str) -> bool:
++    """True only when every address of a well-formed http(s) URL is loopback."""
++    try:
++        _resolve_local_targets(url)
++    except Exception:  # noqa: BLE001 - any doubt means external
++        return False
++    return True
++
++
++class _RedirectRefusedHandler(urllib.request.HTTPRedirectHandler):
++    """Refuse every HTTP redirect: the POST body and key never follow a 3xx."""
++
++    def _refuse(self, req, fp, code, msg, headers):
++        try:
++            fp.close()
++        except Exception:  # noqa: BLE001 - best effort close
++            pass
++        raise LLMError(
++            f"model endpoint returned HTTP {code} redirect; redirects are refused",
++            retryable=False, status=code)
++
++    http_error_301 = _refuse
++    http_error_302 = _refuse
++    http_error_303 = _refuse
++    http_error_307 = _refuse
++    http_error_308 = _refuse
++
++
++def _connect_pinned(infos: list[tuple], timeout, source_address=None) -> socket.socket:
++    last: OSError | None = None
++    for family, socktype, proto, _canonname, sockaddr in infos:
++        sock = socket.socket(family, socktype, proto)
++        try:
++            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT and timeout is not None:
++                sock.settimeout(timeout)
++            if source_address:
++                sock.bind(source_address)
++            sock.connect(sockaddr)
++            peer = str(sock.getpeername()[0]).split("%", 1)[0]
++            if not _is_loopback_ip(peer):
++                raise OSError("connected peer is not a loopback address")
++            return sock
++        except OSError as exc:
++            last = exc
++            sock.close()
++    raise last or OSError("no validated loopback address to connect to")
++
++
++def _pinned_handlers(infos: list[tuple], ssl_context: ssl.SSLContext | None = None):
++    class _HTTPConnection(http.client.HTTPConnection):
++        def connect(self):
++            self.sock = _connect_pinned(infos, self.timeout, self.source_address)
++
++    class _HTTPSConnection(http.client.HTTPSConnection):
++        def connect(self):
++            sock = _connect_pinned(infos, self.timeout, self.source_address)
++            server_hostname = self._tunnel_host or self.host
++            try:
++                self.sock = self._context.wrap_socket(sock, server_hostname=server_hostname)
++            except Exception:
++                sock.close()
++                raise
++
++    class _HTTPHandler(urllib.request.HTTPHandler):
++        def __init__(self):
++            super().__init__()
++
++        def http_open(self, req):
++            return self.do_open(_HTTPConnection, req)
++
++    class _HTTPSHandler(urllib.request.HTTPSHandler):
++        def __init__(self, context=None):
++            super().__init__(context=context if context is not None else ssl_context)
++
++        def https_open(self, req):
++            return self.do_open(_HTTPSConnection, req, context=self._context,
++                                check_hostname=self._check_hostname)
++
++    return _HTTPHandler(), _HTTPSHandler()
++
++
++def _opener_for(base_url: str, allow_external: bool,
++                ssl_context: ssl.SSLContext | None = None) -> urllib.request.OpenerDirector:
++    handlers: list[Any] = [_RedirectRefusedHandler(), urllib.request.ProxyHandler({})]
++    if not allow_external:
++        handlers.extend(_pinned_handlers(_resolve_local_targets(base_url), ssl_context))
++    elif ssl_context is not None:
++        handlers.append(urllib.request.HTTPSHandler(context=ssl_context))
++    return urllib.request.build_opener(*handlers)
++
++
++def _open_url(request: urllib.request.Request, *, timeout: float,
++              opener: urllib.request.OpenerDirector):
++    return opener.open(request, timeout=timeout)
++
++
+ @runtime_checkable
+ class LLMClient(Protocol):
+     model: str
+@@ -51,11 +243,13 @@ class OpenAICompatibleClient:
+     timeout: float = TIMEOUT
+     structured_output: bool = False
+     max_output_tokens: int | None = None
++    ssl_context: ssl.SSLContext | None = field(default=None, repr=False)
+     last_usage: dict[str, int] | None = field(default=None, repr=False)
+ 
+     def _request(self, system: str, prompt: str,
+                  response_format: dict[str, Any] | None,
+-                 max_tokens: int | None = None) -> str:
++                 max_tokens: int | None = None,
++                 allow_external: bool = False) -> str:
+         if not self.api_key:
+             raise LLMError("PQREADINESS_LLM_API_KEY is not set", retryable=False)
+         body: dict[str, Any] = {
+@@ -73,19 +267,25 @@ class OpenAICompatibleClient:
+             body["max_tokens"] = limit
+         if response_format is not None:
+             body["response_format"] = response_format
+-        request = urllib.request.Request(
+-            f"{self.base_url.rstrip('/')}/chat/completions",
+-            data=json.dumps(body).encode(),
+-            headers={
+-                "Content-Type": "application/json",
+-                "Authorization": f"Bearer {self.api_key}",
+-            },
+-            method="POST",
+-        )
+         self.last_usage = None
++        opener = _opener_for(self.base_url, allow_external, self.ssl_context)
++        try:
++            request = urllib.request.Request(
++                f"{self.base_url.rstrip('/')}/chat/completions",
++                data=json.dumps(body).encode(),
++                headers={
++                    "Content-Type": "application/json",
++                    "Authorization": f"Bearer {self.api_key}",
++                },
++                method="POST",
++            )
++        except ValueError as exc:
++            raise LLMError(f"invalid model endpoint URL: {exc}", retryable=False) from exc
+         try:
+-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
++            with _open_url(request, timeout=self.timeout, opener=opener) as response:
+                 payload = json.loads(response.read().decode("utf-8"))
++        except LLMError:
++            raise
+         except urllib.error.HTTPError as exc:
+             retryable = exc.code == 429 or exc.code >= 500
+             retry_after = None
+@@ -95,8 +295,13 @@ class OpenAICompatibleClient:
+                     retry_after = float(header)
+                 except ValueError:
+                     retry_after = None
++            if 300 <= exc.code < 400:
++                message = (f"model endpoint returned HTTP {exc.code} redirect; "
++                           "redirects are refused")
++            else:
++                message = f"model endpoint returned {exc.code}"
+             raise LLMError(
+-                f"model endpoint returned {exc.code}",
++                message,
+                 retryable=retryable,
+                 retry_after=retry_after, status=exc.code,
+             ) from exc
+@@ -117,14 +322,17 @@ class OpenAICompatibleClient:
+                            retryable=False) from exc
+ 
+     def complete(self, system: str, prompt: str,
+-                 max_tokens: int | None = None) -> str:
++                 max_tokens: int | None = None, *,
++                 allow_external: bool = False) -> str:
+         response_format = {"type": "json_object"} if self.structured_output else None
+-        return self._request(system, prompt, response_format, max_tokens)
++        return self._request(system, prompt, response_format, max_tokens,
++                             allow_external=allow_external)
+ 
+     def complete_structured(self, system: str, prompt: str,
+                             schema: dict[str, Any] | None = None,
+                             name: str = "response",
+-                            max_tokens: int | None = None) -> str:
++                            max_tokens: int | None = None, *,
++                            allow_external: bool = False) -> str:
+         if schema is not None:
+             response_format = {
+                 "type": "json_schema",
+@@ -132,7 +340,8 @@ class OpenAICompatibleClient:
+             }
+         else:
+             response_format = {"type": "json_object"}
+-        return self._request(system, prompt, response_format, max_tokens)
++        return self._request(system, prompt, response_format, max_tokens,
++                             allow_external=allow_external)
+ 
+ 
+ def _env_float(name: str, default: float) -> float:
+diff --git a/pqreadiness/llm/discovery.py b/pqreadiness/llm/discovery.py
+index 399ca50..8c00772 100644
+--- a/pqreadiness/llm/discovery.py
++++ b/pqreadiness/llm/discovery.py
+@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass, field
+ from pathlib import Path
+ from typing import Any, Callable
+ 
+-from .client import LLMClient, LLMError
++from .client import LLMClient, LLMError, is_local_endpoint
+ from .context import ContextPack
+ from .hypothesis import HYPOTHESIS_SCHEMA, Outcome, validate_hypothesis
+ 
+@@ -298,12 +298,19 @@ class ModeResult:
+ 
+ 
+ def is_local_client(client: LLMClient) -> bool:
+-    flag = getattr(client, "is_local", None)
+-    if flag is not None:
+-        return bool(flag)
+-    base_url = str(getattr(client, "base_url", "") or "")
+-    host = base_url.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0].lower()
+-    return host in {"localhost", "127.0.0.1", "[::1]", "::1", "0.0.0.0"}
++    """True only for a well-formed http(s) base_url whose every address is loopback.
++
++    The ``is_local`` attribute is never trusted on its own: an endpoint that
++    cannot be verified (missing or malformed ``base_url``, DNS failure, any
++    non-loopback answer) is treated as external (fail closed).
++    """
++    base_url = getattr(client, "base_url", "")
++    if not isinstance(base_url, str) or not base_url.strip():
++        return False
++    try:
++        return is_local_endpoint(base_url)
++    except Exception:  # noqa: BLE001 - consent must fail closed
++        return False
+ 
+ 
+ def _strip_fence(text: str) -> str:
+@@ -370,7 +377,8 @@ def _complete_with_retry(client: LLMClient, system: str, prompt: str, retries: i
+                          sleep: Callable[[float], None] = time.sleep,
+                          schema: dict | None = None, schema_name: str = "response",
+                          structured: bool = False, max_tries: int | None = None,
+-                         max_output_tokens: int | None = None) -> tuple[str, int]:
++                         max_output_tokens: int | None = None,
++                         allow_external: bool = False) -> tuple[str, int]:
+     retries = max(0, min(int(retries), MAX_RETRIES))
+     tries = retries + 1
+     if max_tries is not None:
+@@ -389,9 +397,12 @@ def _complete_with_retry(client: LLMClient, system: str, prompt: str, retries: i
+             else:
+                 call = client.complete
+                 args = (system, prompt)
++            extra: dict[str, Any] = {}
++            if _accepts_keyword(call, "allow_external"):
++                extra["allow_external"] = allow_external
+             if max_output_tokens is not None and _accepts_keyword(call, "max_tokens"):
+-                return call(*args, max_tokens=max_output_tokens), attempts
+-            return call(*args), attempts
++                extra["max_tokens"] = max_output_tokens
++            return call(*args, **extra), attempts
+         except LLMError as exc:
+             last = exc
+             if not getattr(exc, "retryable", True) or attempt + 1 >= tries:
+@@ -485,7 +496,8 @@ def run_mode(mode: str, context: ContextPack, client: LLMClient, *,
+             client, system, prompt, retries, backoff=retry_backoff, sleep=sleep,
+             schema=schema, schema_name=f"{mode}_reply", structured=structured,
+             max_tries=max_tries,
+-            max_output_tokens=max(1, settings.max_tokens - tokens))
++            max_output_tokens=max(1, settings.max_tokens - tokens),
++            allow_external=allow_external)
+     except LLMError as exc:
+         entry.status = "error"
+         entry.error = str(exc)
+diff --git a/pqreadiness/llm/evals.py b/pqreadiness/llm/evals.py
+index 219d33b..abd8030 100644
+--- a/pqreadiness/llm/evals.py
++++ b/pqreadiness/llm/evals.py
+@@ -132,7 +132,7 @@ class ReplayClient:
+     they are returned in the recorded order, one per call.
+     """
+ 
+-    is_local = True
++    base_url = "http://127.0.0.1:11434/v1"
+     structured_output = False
+ 
+     def __init__(self, replies: dict[tuple[str, int | None], str | list[str]],
+diff --git a/pqreadiness/llm/explain.py b/pqreadiness/llm/explain.py
+index d23a3e4..8f38c64 100644
+--- a/pqreadiness/llm/explain.py
++++ b/pqreadiness/llm/explain.py
+@@ -5,7 +5,9 @@ from dataclasses import dataclass
+ from functools import lru_cache
+ 
+ from ..corpus import Citation, citations_for_algorithm, format_citation
++from ..redact import mask_secrets
+ from .client import LLMClient, LLMError
++from .discovery import _accepts_keyword, is_local_client
+ 
+ SYSTEM_PROMPT = (
+     "You review cryptography findings for a post-quantum migration. "
+@@ -128,8 +130,29 @@ def rule_explanations(findings, history=None) -> list[Explanation]:
+     return [rule_explanation(finding, history_for(finding, history)) for finding in findings]
+ 
+ 
++def _external_call_allowed(client: LLMClient, allow_external: bool) -> tuple[bool, str]:
++    """Fail-closed consent check: an external model endpoint needs explicit consent.
++
++    A local endpoint (or an unknown/undecidable check) never returns ``True``
++    here by accident: when the check itself errors, the call is refused.
++    """
++    if client is None or allow_external:
++        return True, ""
++    try:
++        local = is_local_client(client)
++    except Exception as exc:  # noqa: BLE001 - consent must fail closed
++        return False, f"llm: cannot classify model endpoint ({exc}), refusing to send evidence"
++    if local:
++        return True, ""
++    return False, ("llm: external model endpoint requires explicit consent "
++                   "(--llm-allow-external), falling back to rule-based explanations")
++
++
+ def llm_explanations(findings, client: LLMClient,
+-                     history=None) -> tuple[list[Explanation], list[str]]:
++                     history=None, allow_external: bool = False) -> tuple[list[Explanation], list[str]]:
++    allowed, consent_error = _external_call_allowed(client, allow_external)
++    if not allowed:
++        return [], [consent_error]
+     payload = [
+         {
+             "key": finding.key,
+@@ -139,8 +162,8 @@ def llm_explanations(findings, client: LLMClient,
+             "location": finding.location,
+             "line": finding.line,
+             "replacement": finding.replacement,
+-            "evidence": finding.evidence,
+-            "history": list(history_for(finding, history)),
++            "evidence": mask_secrets(finding.evidence),
++            "history": [mask_secrets(snippet) for snippet in history_for(finding, history)],
+             "references": [
+                 {"document": citation.label(), "quote": citation.quote, "url": citation.url}
+                 for citation in citations_of(finding.algorithm)
+@@ -150,7 +173,11 @@ def llm_explanations(findings, client: LLMClient,
+     ]
+     errors: list[str] = []
+     try:
+-        raw = client.complete(SYSTEM_PROMPT, json.dumps(payload, ensure_ascii=False))
++        prompt = json.dumps(payload, ensure_ascii=False)
++        if _accepts_keyword(client.complete, "allow_external"):
++            raw = client.complete(SYSTEM_PROMPT, prompt, allow_external=allow_external)
++        else:
++            raw = client.complete(SYSTEM_PROMPT, prompt)
+     except LLMError as exc:
+         return [], [f"llm: {exc}"]
+     try:
+@@ -185,11 +212,11 @@ def llm_explanations(findings, client: LLMClient,
+ 
+ 
+ def explain(findings, client: LLMClient | None = None,
+-            history=None) -> tuple[list[Explanation], list[str]]:
++            history=None, allow_external: bool = False) -> tuple[list[Explanation], list[str]]:
+     findings = list(findings)
+     if client is None:
+         return rule_explanations(findings, history), []
+-    explained, errors = llm_explanations(findings, client, history)
++    explained, errors = llm_explanations(findings, client, history, allow_external=allow_external)
+     covered = {item.key for item in explained}
+     for finding in findings:
+         if finding.key not in covered:
+diff --git a/pqreadiness/manifests.py b/pqreadiness/manifests.py
+index b7446bb..ab71df6 100644
+--- a/pqreadiness/manifests.py
++++ b/pqreadiness/manifests.py
+@@ -26,15 +26,23 @@ MANIFEST_NAMES = {
+     "constraints.txt": "pip",
+     "pyproject.toml": "pip",
+     "Pipfile": "pip",
++    "Pipfile.lock": "pip",
++    "poetry.lock": "pip",
+     "setup.py": "pip",
+     "setup.cfg": "pip",
+     "package.json": "npm",
++    "package-lock.json": "npm",
++    "yarn.lock": "npm",
+     "go.mod": "golang",
++    "go.sum": "golang",
+     "pom.xml": "maven",
+     "Gemfile": "gem",
++    "Gemfile.lock": "gem",
+     "composer.json": "composer",
++    "composer.lock": "composer",
+     "Cargo.toml": "cargo",
+     "Cargo.lock": "cargo",
++    "packages.lock.json": "nuget",
+ }
+ 
+ SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", "build", "dist",
+@@ -50,7 +58,8 @@ TOML_BARE_RE = re.compile(r'^\s*([A-Za-z0-9_.\-]+)\s*=\s*"([~^>=]|==)?\s*([0-9][
+                           re.MULTILINE)
+ TOML_DEP_LEAVES = {"dependencies", "dev-dependencies", "build-dependencies",
+                    "dev-packages", "test-dependencies"}
+-GO_RE = re.compile(r"^\s*([\w.\-/]+\.[\w.\-/]+)\s+v([0-9][\w.\-+]*)", re.MULTILINE)
++GO_RE = re.compile(r"^\s*(?:require\s+)?([\w.\-/]+\.[\w.\-/]+)\s+v([0-9][\w.\-+]*)", re.MULTILINE)
++GO_SUM_RE = re.compile(r"^(\S+)\s+v([0-9][^\s/]+)(\S*)\s+h1:", re.MULTILINE)
+ GEM_RE = re.compile(r"""^\s*gem\s+["']([^"']+)["']\s*,\s*["'][~>=<]*\s*([0-9][\w.\-]*)""", re.MULTILINE)
+ POM_RE = re.compile(r"<dependency>(.*?)</dependency>", re.DOTALL)
+ XML_TAG_RE = re.compile(r"<(\w+)>\s*([^<]+?)\s*</\1>")
+@@ -227,7 +236,7 @@ def _setup_cfg(text: str, location: str) -> list[Dependency]:
+ NPM_DEV_SECTIONS = {"devDependencies", "require-dev", "dev_dependencies"}
+ 
+ 
+-def _npm(text: str, location: str) -> list[Dependency]:
++def _npm(text: str, location: str, ecosystem: str = "npm") -> list[Dependency]:
+     try:
+         data = json.loads(text)
+     except ValueError:
+@@ -245,7 +254,7 @@ def _npm(text: str, location: str) -> list[Dependency]:
+             raw = str(spec).strip()
+             version = re.sub(r"^[~^>=<\s]*", "", raw).split(" ")[0]
+             if re.match(r"^[0-9]", version):
+-                found.append(Dependency(name, version, "npm", location,
++                found.append(Dependency(name, version, ecosystem, location,
+                                         exact=not raw[:1] in "~^><",
+                                         scope=scope))
+     return found
+@@ -272,10 +281,14 @@ def _pom(text: str, location: str) -> list[Dependency]:
+     found = []
+     for block in POM_RE.finditer(text):
+         values = {tag: value for tag, value in XML_TAG_RE.findall(block.group(1))}
+-        name = values.get("artifactId")
++        artifact = values.get("artifactId")
+         version = values.get("version")
+-        if not name or not version or not re.match(r"^[0-9]", version):
++        if not artifact or not version or not re.match(r"^[0-9]", version):
+             continue
++        group = values.get("groupId", "").strip()
++        # OSV keys Maven advisories as group:artifact, so the bare artifactId
++        # would never match (bcprov-jdk15on vs org.bouncycastle:bcprov-jdk15on).
++        name = f"{group}:{artifact}" if group else artifact
+         scope = "dev" if values.get("scope", "").strip() == "test" else "runtime"
+         found.append(Dependency(name, version, "maven", location,
+                                 _line_of(text, block.start()), scope=scope))
+@@ -336,21 +349,230 @@ def _cargo_toml(text: str, location: str) -> list[Dependency]:
+     return found
+ 
+ 
++def _go_sum(text: str, location: str) -> list[Dependency]:
++    found = []
++    seen: set[tuple[str, str]] = set()
++    for match in GO_SUM_RE.finditer(text):
++        if match.group(3).startswith("/go.mod"):
++            continue
++        key = (match.group(1), match.group(2))
++        if key in seen:
++            continue
++        seen.add(key)
++        found.append(Dependency(match.group(1), match.group(2), "golang", location,
++                                _line_of(text, match.start()), exact=True, scope="lock"))
++    return found
++
++
++def _npm_lock(text: str, location: str) -> list[Dependency]:
++    try:
++        data = json.loads(text)
++    except ValueError:
++        return []
++    if not isinstance(data, dict):
++        return []
++    found: list[Dependency] = []
++    packages = data.get("packages")
++    if isinstance(packages, dict):
++        for key, meta in packages.items():
++            if not key or not isinstance(meta, dict):
++                continue
++            name = meta.get("name") or key.rsplit("node_modules/", 1)[-1]
++            version = str(meta.get("version", "")).strip()
++            if not name or not re.match(r"^[0-9]", version):
++                continue
++            scope = "dev" if meta.get("dev") or meta.get("devOptional") else "runtime"
++            found.append(Dependency(str(name), version, "npm", location,
++                                    exact=True, scope=scope))
++        return found
++
++    def walk(block: object, inherited: str) -> None:
++        if not isinstance(block, dict):
++            return
++        for name, meta in block.items():
++            if not isinstance(meta, dict):
++                continue
++            version = str(meta.get("version", "")).strip()
++            scope = "dev" if meta.get("dev") else inherited
++            if re.match(r"^[0-9]", version):
++                found.append(Dependency(str(name), version, "npm", location,
++                                        exact=True, scope=scope))
++            walk(meta.get("dependencies"), scope)
++
++    walk(data.get("dependencies"), "runtime")
++    return found
++
++
++YARN_VERSION_RE = re.compile(r'^\s+version:?\s+"?([^"\s]+)"?\s*$')
++
++
++def _yarn_name(spec: str) -> str:
++    spec = spec.strip().strip('"\'')
++    if not spec:
++        return ""
++    if spec.startswith("@"):
++        index = spec.find("@", 1)
++        return spec[:index] if index > 0 else spec
++    return spec.split("@", 1)[0]
++
++
++def _yarn_lock(text: str, location: str) -> list[Dependency]:
++    found: list[Dependency] = []
++    pending = ""
++    header_line = 0
++    for number, line in enumerate(text.splitlines(), start=1):
++        if not line.strip() or line.lstrip().startswith("#"):
++            continue
++        if not line.startswith((" ", "\t")):
++            pending = line.strip().rstrip(":")
++            header_line = number
++            continue
++        if not pending:
++            continue
++        match = YARN_VERSION_RE.match(line)
++        if not match:
++            continue
++        version = match.group(1)
++        first = pending.split(",")[0]
++        name = _yarn_name(first)
++        if name and re.match(r"^[0-9]", version):
++            found.append(Dependency(name, version, "npm", location, header_line,
++                                    exact=True, scope="lock"))
++        pending = ""
++    return found
++
++
++POETRY_PACKAGE_RE = re.compile(r"\[\[package\]\]")
++
++
++def _poetry_lock(text: str, location: str) -> list[Dependency]:
++    found: list[Dependency] = []
++    matches = list(POETRY_PACKAGE_RE.finditer(text))
++    for index, match in enumerate(matches):
++        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
++        fields = dict(CARGO_FIELD_RE.findall(text[match.end():end]))
++        name, version = fields.get("name"), fields.get("version")
++        if not name or not version or not re.match(r"^[0-9]", version):
++            continue
++        found.append(Dependency(name, version, "pip", location,
++                                _line_of(text, match.start()), exact=True, scope="lock"))
++    return found
++
++
++def _pipfile_lock(text: str, location: str) -> list[Dependency]:
++    try:
++        data = json.loads(text)
++    except ValueError:
++        return []
++    if not isinstance(data, dict):
++        return []
++    found: list[Dependency] = []
++    for section, scope in (("default", "runtime"), ("develop", "dev")):
++        block = data.get(section)
++        if not isinstance(block, dict):
++            continue
++        for name, meta in block.items():
++            if name == "_meta":
++                continue
++            if isinstance(meta, dict):
++                raw = str(meta.get("version", ""))
++            elif isinstance(meta, str):
++                raw = meta
++            else:
++                continue
++            match = re.match(r"^==\s*([0-9][\w.\-+]*)", raw.strip())
++            if match:
++                found.append(Dependency(str(name), match.group(1), "pip", location,
++                                        exact=True, scope=scope))
++    return found
++
++
++GEM_LOCK_SPEC_RE = re.compile(r"^ {4}([A-Za-z0-9_.\-]+) \(([^\s)]+)")
++GEM_PLATFORM_RE = re.compile(r"-(?:x86_64|x86|arm64|aarch64|java|universal|mingw|mswin|ucrt).*$")
++
++
++def _gem_lock(text: str, location: str) -> list[Dependency]:
++    found: list[Dependency] = []
++    for number, line in enumerate(text.splitlines(), start=1):
++        match = GEM_LOCK_SPEC_RE.match(line)
++        if not match:
++            continue
++        version = GEM_PLATFORM_RE.sub("", match.group(2))
++        if re.match(r"^[0-9]", version):
++            found.append(Dependency(match.group(1), version, "gem", location, number,
++                                    exact=True, scope="lock"))
++    return found
++
++
++def _composer_lock(text: str, location: str) -> list[Dependency]:
++    try:
++        data = json.loads(text)
++    except ValueError:
++        return []
++    if not isinstance(data, dict):
++        return []
++    found: list[Dependency] = []
++    for section, scope in (("packages", "runtime"), ("packages-dev", "dev")):
++        block = data.get(section)
++        if not isinstance(block, list):
++            continue
++        for item in block:
++            if not isinstance(item, dict):
++                continue
++            name = item.get("name")
++            version = str(item.get("version", "")).strip().lstrip("vV")
++            if name and re.match(r"^[0-9]", version):
++                found.append(Dependency(str(name), version, "composer", location,
++                                        exact=True, scope=scope))
++    return found
++
++
++def _packages_lock(text: str, location: str) -> list[Dependency]:
++    try:
++        data = json.loads(text)
++    except ValueError:
++        return []
++    if not isinstance(data, dict):
++        return []
++    found: list[Dependency] = []
++    dependencies = data.get("dependencies")
++    if isinstance(dependencies, dict):
++        for block in dependencies.values():
++            if not isinstance(block, dict):
++                continue
++            for name, meta in block.items():
++                if not isinstance(meta, dict):
++                    continue
++                version = str(meta.get("resolved", "")).strip()
++                if re.match(r"^[0-9]", version):
++                    found.append(Dependency(str(name), version, "nuget", location,
++                                            exact=True, scope="lock"))
++    return found
++
++
+ PARSERS = {
+     "requirements.txt": _pip,
+     "requirements-dev.txt": partial(_pip, scope="dev"),
+     "constraints.txt": _pip,
+     "Pipfile": _pip_toml,
++    "Pipfile.lock": _pipfile_lock,
++    "poetry.lock": _poetry_lock,
+     "pyproject.toml": _pip_toml,
+     "setup.py": _setup_py,
+     "setup.cfg": _setup_cfg,
+     "package.json": _npm,
++    "package-lock.json": _npm_lock,
++    "yarn.lock": _yarn_lock,
+     "go.mod": _go,
++    "go.sum": _go_sum,
+     "pom.xml": _pom,
+     "Gemfile": _gem,
+-    "composer.json": _npm,
++    "Gemfile.lock": _gem_lock,
++    "composer.json": partial(_npm, ecosystem="composer"),
++    "composer.lock": _composer_lock,
+     "Cargo.toml": _cargo_toml,
+     "Cargo.lock": _cargo_lock,
++    "packages.lock.json": _packages_lock,
+ }
+ 
+ 
+@@ -378,39 +600,59 @@ def manifest_files(root: str | Path, *, exclude=()) -> list[Path]:
+     return files
+ 
+ 
++LOCK_FILES = {
++    "Cargo.lock", "package-lock.json", "yarn.lock", "poetry.lock", "Pipfile.lock",
++    "go.sum", "Gemfile.lock", "composer.lock", "packages.lock.json",
++}
++
++
+ def scan_path(root: str | Path, *, limit: int = 2000, exclude=()) -> list[Dependency]:
+     """Read every manifest under root; duplicates by (name, version) collapse."""
+     root_path = Path(root)
+     files = manifest_files(root_path, exclude=exclude)
+     base = root_path.parent if root_path.is_file() else root_path
++    go_mod_dirs = {path.parent for path in files if path.name == "go.mod"}
+     seen: set[tuple[str, str]] = set()
+-    cargo: dict[str, int] = {}
++    merged: dict[tuple[str, str], int] = {}
++    from_lock: set[int] = set()
+     found: list[Dependency] = []
+     for path in files:
++        if path.name == "go.sum" and path.parent in go_mod_dirs:
++            # go.sum keeps hashes of every version ever downloaded; go.mod
++            # lists the versions the build actually requires.
++            continue
++        is_lock = path.name in LOCK_FILES
+         try:
+             text = path.read_text(encoding="utf-8", errors="replace")
+         except OSError:
+             continue
+         for dep in parse(path.name, text, str(path.relative_to(base))):
+             key = (dep.name.lower(), dep.version)
+-            if dep.ecosystem == "cargo":
+-                # Cargo.lock pins the version Cargo.toml only constrains, and
+-                # only Cargo.toml knows dev or runtime; the two are merged by
+-                # name before the duplicate check, since the versions differ.
+-                index = cargo.get(dep.name.lower())
+-                if index is not None:
+-                    current = found[index]
+-                    if dep.exact and not current.exact:
+-                        seen.discard((current.name.lower(), current.version))
+-                        found[index] = replace(dep, scope=current.scope)
+-                        seen.add(key)
+-                    elif current.scope == "lock" and dep.scope != "lock":
++            mkey = (dep.ecosystem, dep.name.lower())
++            index = merged.get(mkey)
++            if index is not None:
++                current = found[index]
++                # A lock file pins the version a manifest only constrains;
++                # only the manifest knows runtime/dev, so the two are merged
++                # by ecosystem+name before the duplicate check.
++                if is_lock and index not in from_lock:
++                    seen.discard((current.name.lower(), current.version))
++                    scope = current.scope if current.scope != "lock" else dep.scope
++                    found[index] = replace(dep, scope=scope)
++                    from_lock.add(index)
++                    seen.add(key)
++                    continue
++                if not is_lock and index in from_lock:
++                    if dep.scope != "lock":
+                         found[index] = replace(current, scope=dep.scope)
+                     continue
+-                cargo[dep.name.lower()] = len(found)
+             if key in seen:
+                 continue
+             seen.add(key)
++            if index is None:
++                merged[mkey] = len(found)
++                if is_lock:
++                    from_lock.add(len(found))
+             found.append(dep)
+             if len(found) >= limit:
+                 return found
+diff --git a/pqreadiness/models.py b/pqreadiness/models.py
+index ef2d54e..b7fc570 100644
+--- a/pqreadiness/models.py
++++ b/pqreadiness/models.py
+@@ -204,6 +204,11 @@ class ScanResult:
+             fresh = from_crypto_asset(asset)
+             for name in FIELDS:
+                 current = getattr(record, name)
++                if name == "evidence" and isinstance(current, str) and current:
++                    masked = redact.mask_secrets(current)
++                    if masked != current:
++                        setattr(record, name, masked)
++                        current = masked
+                 if name not in owned:
+                     if current != baseline.get(name):
+                         owned.add(name)
+@@ -231,6 +236,8 @@ class ScanResult:
+         }
+         rebuilt = []
+         for asset in value:
++            if asset.evidence:
++                asset.evidence = redact.mask_secrets(asset.evidence)
+             record = existing.pop(id(asset), None)
+             if record is None:
+                 record = from_crypto_asset(asset)
+@@ -263,6 +270,11 @@ class ScanResult:
+         """Add a Finding produced by an adapter; ``assets`` follows it."""
+         if asset is not None:
+             record.legacy_asset = asset
++        legacy = getattr(record, "legacy_asset", None)
++        if legacy is not None and legacy.evidence:
++            legacy.evidence = redact.mask_secrets(legacy.evidence)
++        if record.evidence:
++            record.evidence = redact.mask_secrets(record.evidence)
+         self._remember(record)
+         self._findings.append(record)
+ 
+diff --git a/pqreadiness/redact.py b/pqreadiness/redact.py
+index 0c4aae2..4fb5a9d 100644
+--- a/pqreadiness/redact.py
++++ b/pqreadiness/redact.py
+@@ -11,10 +11,25 @@ HINT = re.compile(
+     r"seed|mnemonic|credential|bearer)"
+ )
+ 
+-_CANDIDATE = re.compile(r"[A-Za-z0-9_+=.-]{20,}")
++_CANDIDATE = re.compile(r"[A-Za-z0-9_+=./-]{20,}")
+ _HEX = re.compile(r"[0-9a-fA-F]+")
+ _DIGITS = re.compile(r"[0-9]+")
+ 
++# Well-known credential formats are unambiguous secrets: they are masked even
++# when the line does not mention a secret keyword.
++_TOKEN_PATTERNS = [
++    re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b"),
++    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
++    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
++    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
++    re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b"),
++    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)", re.S),
++]
++
++
++def _mask_literal(text: str) -> str:
++    return f"<masked {len(text)} chars>"
++
+ 
+ def _looks_like_secret(token: str) -> bool:
+     if _HEX.fullmatch(token):
+@@ -26,7 +41,7 @@ def _looks_like_secret(token: str) -> bool:
+     digit = any(char.isdigit() for char in token)
+     if upper and lower and digit:
+         return True
+-    return upper and lower and ("+" in token or "=" in token)
++    return upper and lower and ("+" in token or "=" in token or "/" in token)
+ 
+ 
+ def _mask(token: str) -> str:
+@@ -41,7 +56,13 @@ def _mask_line(line: str) -> str:
+ 
+ 
+ def mask_secrets(text: str) -> str:
+-    """Replace key-shaped tokens on lines that mention a secret; keep the first 4 chars."""
++    """Replace key-shaped tokens on lines that mention a secret; keep the first 4 chars.
++
++    Well-known credential formats (GitHub, AWS, Slack, OpenAI-style keys and
++    PEM private-key blocks) are masked unconditionally, keyword or not.
++    """
+     if not text:
+         return text
++    for pattern in _TOKEN_PATTERNS:
++        text = pattern.sub(lambda m: _mask_literal(m.group(0)), text)
+     return "".join(_mask_line(line) for line in text.splitlines(keepends=True))
+diff --git a/pqreadiness/registry.py b/pqreadiness/registry.py
+index 99754f9..6853ec6 100644
+--- a/pqreadiness/registry.py
++++ b/pqreadiness/registry.py
+@@ -174,6 +174,12 @@ ALGORITHMS: dict[str, AlgorithmInfo] = {
+         note="RFC 2268; 64-bit block, effectively 40–64-bit keys. Not DES, so not reported as DES.",
+     ),
+     "rc4": _a("rc4", "RC4", "symmetric", "stream-cipher", "critical", "AES-256-GCM", deprecated=True),
++    "null-cipher": _a(
++        "null-cipher", "NULL cipher", "symmetric", "stream-cipher", "critical",
++        "AEAD suite (AES-GCM or ChaCha20-Poly1305) over TLS 1.2+ or TLS 1.3",
++        deprecated=True,
++        note="A NULL encryption suite sends the TLS record in clear: no confidentiality at all.",
++    ),
+     "blowfish": _a(
+         "blowfish", "Blowfish", "symmetric", "block-cipher", "high",
+         "AES-256-GCM",
+diff --git a/pqreadiness/rulepack.py b/pqreadiness/rulepack.py
+index c8e7f45..730ec01 100644
+--- a/pqreadiness/rulepack.py
++++ b/pqreadiness/rulepack.py
+@@ -22,7 +22,7 @@ from typing import Any
+ 
+ from . import __version__
+ 
+-RULE_PACK_VERSION = "2026.12.1"
++RULE_PACK_VERSION = "2026.12.2"
+ 
+ 
+ def canonical_json(value: Any) -> str:
+diff --git a/scripts/build_corpus_citations.py b/scripts/build_corpus_citations.py
+index f890c36..26d64b9 100644
+--- a/scripts/build_corpus_citations.py
++++ b/scripts/build_corpus_citations.py
+@@ -39,6 +39,11 @@ CRYPTO = re.compile(
+     re.IGNORECASE,
+ )
+ SENTENCE = re.compile(r"(?<=[.!?])(?=[)\"']?\s+[A-Z0-9(\"'])")
++# «(see Sec. 2.2)» — точка сокращения, а не конец предложения.
++ABBREVIATION = re.compile(
++    r"(?:\bSec|\bNo|\bFig|\bRef|\bEq|\betc|\be\.g|\bi\.e|\bvs|\bCh|\bpp|\bp|\bpara|\bArt|\bVol|\bApp)\.$",
++    re.IGNORECASE,
++)
+ SPACES = re.compile(r"\s+")
+ MAX_SENTENCES = 6
+ MAX_SENTENCE_CHARS = 400
+@@ -85,7 +90,14 @@ def section_sentences(section: dict) -> list[str]:
+     if not text:
+         return []
+     kept: list[str] = []
+-    for sentence in SENTENCE.split(text):
++    sentences: list[str] = []
++    for part in SENTENCE.split(text):
++        part = part.strip()
++        if sentences and ABBREVIATION.search(sentences[-1]):
++            sentences[-1] = f"{sentences[-1]} {part}"
++        else:
++            sentences.append(part)
++    for sentence in sentences:
+         sentence = sentence.strip()
+         # «algorithm.) SHA-256 …»: закрывающая скобка принадлежит прошлому предложению
+         while sentence[:1] in (")", '"', "'"):
+diff --git a/scripts/build_crypto_corpus_v2.py b/scripts/build_crypto_corpus_v2.py
+index fdbba59..b335167 100644
+--- a/scripts/build_crypto_corpus_v2.py
++++ b/scripts/build_crypto_corpus_v2.py
+@@ -797,6 +797,10 @@ def _replace_tokens(doc: dict, fix: dict) -> int:
+                 if block.get("type") == "table":
+                     block["rows"] = [[cell.replace(broken, fixed) for cell in row]
+                                      for row in block.get("rows") or []]
++                elif block.get("type") == "list":
++                    block["items"] = [item.replace(broken, fixed)
++                                      if isinstance(item, str) else item
++                                      for item in block.get("items") or []]
+                 elif block.get("text"):
+                     block["text"] = block["text"].replace(broken, fixed)
+         doc["text"] = (doc.get("text") or "").replace(broken, fixed)
+diff --git a/scripts/collect_crypto_corpus.py b/scripts/collect_crypto_corpus.py
+index c91e192..584cb05 100644
+--- a/scripts/collect_crypto_corpus.py
++++ b/scripts/collect_crypto_corpus.py
+@@ -174,7 +174,9 @@ NIST_FIXED = [
+     ("fips-198-1", "FIPS 198-1", "The Keyed-Hash Message Authentication Code (HMAC)", NIST_PDF + "FIPS/NIST.FIPS.198-1.pdf"),
+     ("fips-202", "FIPS 202", "SHA-3 Standard: Permutation-Based Hash and Extendable-Output Functions", NIST_PDF + "FIPS/NIST.FIPS.202.pdf"),
+     ("sp-800-131a-r2", "SP 800-131A Rev.2", "Transitioning the Use of Cryptographic Algorithms and Key Lengths", NIST_PDF + "SpecialPublications/NIST.SP.800-131Ar2.pdf"),
++    ("sp-800-131a-r3", "SP 800-131A Rev.3 (Initial Public Draft)", "Transitioning the Use of Cryptographic Algorithms and Key Lengths", NIST_PDF + "SpecialPublications/NIST.SP.800-131Ar3.ipd.pdf"),
+     ("sp-800-57-pt1-r5", "SP 800-57 Part 1 Rev.5", "Recommendation for Key Management", NIST_PDF + "SpecialPublications/NIST.SP.800-57pt1r5.pdf"),
++    ("sp-800-57-pt1-r6", "SP 800-57 Part 1 Rev.6 (Initial Public Draft)", "Recommendation for Key Management", NIST_PDF + "SpecialPublications/NIST.SP.800-57pt1r6.ipd.pdf"),
+     ("sp-800-52-r2", "SP 800-52 Rev.2", "Guidelines for the Selection, Configuration, and Use of TLS Implementations", NIST_PDF + "SpecialPublications/NIST.SP.800-52r2.pdf"),
+     ("sp-800-67-r2", "SP 800-67 Rev.2", "Recommendation for the Triple Data Encryption Algorithm (TDEA) Block Cipher", NIST_PDF + "SpecialPublications/NIST.SP.800-67r2.pdf"),
+     ("sp-800-38d", "SP 800-38D", "Recommendation for Block Cipher Modes of Operation: GCM and GMAC", NIST_PDF + "Legacy/SP/nistspecialpublication800-38d.pdf"),
+@@ -191,6 +193,7 @@ NIST_FIXED = [
+     ("sp-800-56c-r2", "SP 800-56C Rev.2", "Key-Derivation Methods in Key-Establishment Schemes", NIST_PDF + "SpecialPublications/NIST.SP.800-56Cr2.pdf"),
+     ("ir-8547", "NIST IR 8547", "Transition to Post-Quantum Cryptography Standards", NIST_PDF + "ir/2026/NIST.IR.8547.pdf"),
+     ("fips-140-3", "FIPS 140-3", "Security Requirements for Cryptographic Modules", NIST_PDF + "FIPS/NIST.FIPS.140-3.pdf"),
++    ("fips-140-2", "FIPS 140-2", "Security Requirements for Cryptographic Modules", NIST_PDF + "FIPS/NIST.FIPS.140-2.pdf"),
+     ("sp-800-227", "SP 800-227", "Recommendations for Key-Encapsulation Mechanisms", NIST_PDF + "SpecialPublications/NIST.SP.800-227.pdf"),
+     ("sp-800-208", "SP 800-208", "Recommendation for Stateful Hash-Based Signature Schemes", NIST_PDF + "SpecialPublications/NIST.SP.800-208.pdf"),
+     ("sp-800-186", "SP 800-186", "Recommendations for Discrete Logarithm-based Cryptography: Elliptic Curve Domain Parameters", NIST_PDF + "SpecialPublications/NIST.SP.800-186.pdf"),
+@@ -353,7 +356,7 @@ TOPICS = {
+     "sha1": r"\bsha-?1\b",
+     "sha2": r"\bsha-?2(?:56|24|84|12)?\b",
+     "sha3": r"\bsha-?3\b|\bkeccak\b",
+-    "des": r"\b3des\b|triple[ -]des|\bdes\b(?=[^.]{0,40}(?:cipher|encrypt|block))",
++    "des": r"\b3des\b|triple[ -]des|\btdea\b|triple data encryption|\bdes\b(?=[^.]{0,40}(?:cipher|encrypt|block))",
+     "rc4": r"(?<![\w-])rc4\b|\barc4\b",
+     "aes": r"\baes\b",
+     "camellia": r"\bcamellia\b",
+diff --git a/scripts/fetch_osv.py b/scripts/fetch_osv.py
+index b4e27b4..9eaf3bb 100644
+--- a/scripts/fetch_osv.py
++++ b/scripts/fetch_osv.py
+@@ -132,6 +132,20 @@ def merge_aliases(items: list[dict]) -> list[dict]:
+     for cluster in clusters:
+         records = sorted(cluster["records"], key=_preference)
+         chosen = dict(records[0])
++        # Every record in the cluster is the same vulnerability; a registry row
++        # often lists only one affected window (and the CVE row the first one),
++        # so the merged advisory keeps the union of all ranges and versions.
++        ranges: list = []
++        versions: list[str] = []
++        for record in records:
++            for value in record.get("ranges") or ():
++                if value not in ranges:
++                    ranges.append(value)
++            for value in record.get("versions") or ():
++                if value not in versions:
++                    versions.append(value)
++        chosen["ranges"] = ecosystems.prune_ranges(ranges)
++        chosen["versions"] = versions
+         # An issue is best cited by its CVE number; the registry ids stay as aliases.
+         cves = sorted(ident for ident in cluster["ids"] if ident.startswith("CVE-"))
+         if cves:
+@@ -191,15 +205,10 @@ def build(ecosystem: str, archive: Path) -> dict:
+                     "versions": versions,
+                 })
+                 count += 1
+-    # One record can name the same package twice; keep the first of each id.
++    # One record can name the same package twice; merge_aliases unions the
++    # ranges of records with the same id instead of dropping the later ones.
+     for key, items in packages.items():
+-        seen, unique = set(), []
+-        for item in items:
+-            if item["id"] in seen:
+-                continue
+-            seen.add(item["id"])
+-            unique.append(item)
+-        packages[key] = merge_aliases(unique)
++        packages[key] = merge_aliases(items)
+     return {
+         "ecosystem": ecosystem,
+         "source": f"{BUCKET}/{ecosystem}/all.zip",
+diff --git a/tests/corpus/benchmark-expected.json b/tests/corpus/benchmark-expected.json
+index c49918a..36e2fa2 100644
+--- a/tests/corpus/benchmark-expected.json
++++ b/tests/corpus/benchmark-expected.json
+@@ -73,6 +73,12 @@
+       "algorithm": "md5",
+       "line": 4
+     },
++    {
++      "id": "PQ-e4b576dad9e9e3f7",
++      "file": "python/cryptography_weak.py",
++      "algorithm": "md5",
++      "line": 5
++    },
+     {
+       "id": "PQ-fd96c96a3a1cb69f",
+       "file": "python/hashlib_weak.py",
+diff --git a/tests/test_benchmark_dataset.py b/tests/test_benchmark_dataset.py
+index 7b3dc8e..75a2e37 100644
+--- a/tests/test_benchmark_dataset.py
++++ b/tests/test_benchmark_dataset.py
+@@ -71,6 +71,8 @@ def test_committed_benchmark_dataset_and_report_are_reproducible():
+         "tp": 6, "fp": 0, "fn": 0, "tn": 1}
+     assert matrix["python"]["hashlib"]["counts"] == {
+         "tp": 2, "fp": 0, "fn": 0, "tn": 2}
++    assert matrix["python"]["cryptography"]["counts"] == {
++        "tp": 1, "fp": 0, "fn": 0, "tn": 1}
+     for language, library in (("c++", "OpenSSL"), ("c++", "mbedTLS"),
+                               ("go", "crypto"), ("javascript", "node"),
+                               ("python", "pycryptodome"),
+@@ -78,9 +80,8 @@ def test_committed_benchmark_dataset_and_report_are_reproducible():
+                               ("typescript", "node")):
+         assert matrix[language][library]["counts"]["tp"] > 0
+         assert matrix[language][library]["counts"]["tn"] > 0
+-    assert committed["excluded_cases"] == 1
+-    assert committed["unsupported"][0]["file"] == "python/cryptography_weak.py"
+-    assert committed["unsupported"][0]["expected"] is True
++    assert committed["excluded_cases"] == 0
++    assert committed["unsupported"] == []
+     assert committed["limitations"]
+     text = (ROOT / "benchmarks" / "report.md").read_text(encoding="utf-8")
+     assert "## TP/FP matrix by language and library" in text
+diff --git a/tests/test_corpus_citations.py b/tests/test_corpus_citations.py
+index e1abc54..714f523 100644
+--- a/tests/test_corpus_citations.py
++++ b/tests/test_corpus_citations.py
+@@ -231,3 +231,37 @@ def test_ed25519_quote_is_about_the_quantum_break_not_key_separation(tmp_path):
+     assert found[0].doc_id == "rfc-9814"
+     assert "break" in found[0].quote.lower()
+     assert "MUST NOT be used with ECDSA" not in found[0].quote
++
++
++def test_nist_retirement_sentences_are_citable(tmp_path):
++    corpus_path = tmp_path / "corpus.jsonl.gz"
++    line = json.dumps({
++        "id": "nist-sp-800-131a-r3",
++        "title": "Transitioning the Use of Cryptographic Algorithms and Key Lengths",
++        "url": "https://csrc.nist.gov/pubs/sp/800/131/a/r3/ipd",
++        "kind": "nist",
++        "source": "nist",
++        "sections": [{
++            "heading": "Abstract",
++            "level": 1,
++            "blocks": [{"type": "para", "text": (
++                "This revision updates the transition guidance and includes the retirement "
++                "of the ECB mode as a confidentiality mode of operation (see Sec. 2.2) and "
++                "a schedule for the retirement of SHA-1 and the 224-bit hash functions."
++            )}],
++        }],
++    })
++    with gzip.open(corpus_path, "wt", encoding="utf-8") as handle:
++        handle.write(line + "\n")
++    out = tmp_path / "citations.json.gz"
++    with gzip.open(out, "wt", encoding="utf-8") as handle:
++        json.dump(_builder().build(corpus_path), handle, ensure_ascii=False)
++    corpus._load.cache_clear()
++
++    ecb = citations_for_algorithm("ECB", limit=1, path=out)
++    assert ecb and ecb[0].doc_id == "nist-sp-800-131a-r3"
++    assert "retirement of the ECB" in ecb[0].quote
++    assert "Sec. 2.2" in ecb[0].quote  # «Sec.» не режет предложение
++    sha = citations_for_algorithm("SHA-1", limit=1, path=out)
++    assert sha and sha[0].doc_id == "nist-sp-800-131a-r3"
++    assert "SHA-1" in sha[0].quote
+diff --git a/tests/test_crypto_corpus.py b/tests/test_crypto_corpus.py
+index 8d73fab..e4cfb48 100644
+--- a/tests/test_crypto_corpus.py
++++ b/tests/test_crypto_corpus.py
+@@ -1,6 +1,7 @@
+ import csv
+ import gzip
+ import json
++import re
+ import sys
+ from pathlib import Path
+ 
+@@ -258,6 +259,22 @@ def test_text_fixes_already_applied():
+     assert "befa{4}{fa}{4}" not in text
+ 
+ 
++def test_corpus_has_no_replacement_or_control_chars():
++    root = Path(__file__).resolve().parents[1] / "data/crypto-corpus"
++    control = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
++    for name in ("corpus-v2.jsonl.gz", "corpus-v2.rfc.jsonl.gz"):
++        with gzip.open(root / name, "rt", encoding="utf-8") as handle:
++            for doc in map(json.loads, handle):
++                values = [doc.get("text") or ""]
++                for section in v2.walk_sections(doc.get("sections") or []):
++                    for block in section.get("blocks") or []:
++                        values.append(v2.block_text(block))
++                        values.extend(i for i in block.get("items") or [] if isinstance(i, str))
++                        values.extend(c for row in block.get("rows") or [] for c in row)
++                bad = [v for v in values if "\ufffd" in v or control.search(v)]
++                assert not bad, f"{name}:{doc['id']}: {bad[0][:80]!r}"
++
++
+ def test_apply_text_fixes_is_idempotent_and_loud_on_drift(tmp_path):
+     fixes = [{
+         "doc": "d", "after": "Значения:", "count": 2, "expect_last": ") 0 ( 1 H",
+@@ -293,6 +310,22 @@ def test_apply_text_fixes_is_idempotent_and_loud_on_drift(tmp_path):
+         raise AssertionError("изменившийся разбор должен падать, а не проходить молча")
+ 
+ 
++def test_replace_fix_updates_list_items(tmp_path):
++    fixes_path = tmp_path / "text-fixes.json"
++    fixes_path.write_text(json.dumps([{
++        "doc": "d", "replace": [["\ufffd ", "❑ "]],
++    }], ensure_ascii=False), encoding="utf-8")
++    doc = {
++        "id": "d",
++        "text": "* \ufffd пункт",
++        "sections": [{"blocks": [{"type": "list", "ordered": False, "items": ["\ufffd пункт"]}]}],
++    }
++    assert v2.apply_text_fixes([doc], fixes_path) == 1
++    assert doc["sections"][0]["blocks"][0]["items"] == ["❑ пункт"]
++    assert doc["text"] == "* ❑ пункт"
++    assert v2.apply_text_fixes([doc], fixes_path) == 0
++
++
+ def test_normalize_latex_keeps_valid_latex():
+     for latex in (
+         "\\times _ { T _ { q } }",
+diff --git a/tests/test_ecosystems.py b/tests/test_ecosystems.py
+index 2c3f159..cb5ba97 100644
+--- a/tests/test_ecosystems.py
++++ b/tests/test_ecosystems.py
+@@ -130,7 +130,18 @@ def test_cargo_merge_keeps_all_ranges_and_aliases_for_same_id():
+     assert len(advisories) == 1
+     advisory = advisories[0]
+     assert advisory.id == "CVE-2024-7884"
+-    assert len(advisory.ranges) == 2
++    assert len(advisory.ranges) == 1
++    assert [list(event) for event in advisory.ranges[0]] == [
++        ["introduced", "0.8.0"], ["fixed", "0.8.2"],
++        ["introduced", "0.9.0-0"], ["fixed", "0.9.3"],
++        ["introduced", "0.10.0-0"], ["fixed", "0.10.1"],
++        ["introduced", "0.11.0-0"], ["fixed", "0.11.6"],
++        ["introduced", "0.12.0-0"], ["fixed", "0.12.2"],
++        ["introduced", "0.13.0-0"], ["fixed", "0.13.5"],
++        ["introduced", "0.14.0-0"], ["fixed", "0.14.1"],
++        ["introduced", "0.15.0-0"], ["fixed", "0.15.1"],
++        ["introduced", "0.16.0-0"], ["fixed", "0.16.0"],
++    ]
+     assert {"GHSA-rwq6-crjg-9cpw", "RUSTSEC-2024-0372"} <= set(advisory.aliases)
+     for version in ("0.8.1", "0.10.0", "0.15.0"):
+         found = ecosystems.findings([Dependency("ic_cdk", version, "cargo", "Cargo.lock", 1)])
+@@ -138,6 +149,39 @@ def test_cargo_merge_keeps_all_ranges_and_aliases_for_same_id():
+     assert not ecosystems.findings([Dependency("ic-cdk", "0.8.2", "cargo", "Cargo.lock", 1)])
+ 
+ 
++def test_prune_ranges_drops_duplicates_and_covered_ranges():
++    single = [["introduced", "1.0"], ["fixed", "2.0"]]
++    wider = [["introduced", "0.9.0-0"], ["fixed", "2.0"]]
++    other = [["introduced", "3.0"], ["fixed", "4.0"]]
++    assert ecosystems.prune_ranges([single, single]) == [single]
++    assert ecosystems.prune_ranges([single, wider]) == [wider]
++    assert ecosystems.prune_ranges([wider, single]) == [wider]
++    assert ecosystems.prune_ranges([single, other]) == [single, other]
++    # last_affected includes its upper version; fixed at the same version does not.
++    inclusive = [["introduced", "1.0"], ["last_affected", "2.0"]]
++    exclusive = [["introduced", "1.0"], ["fixed", "2.0"]]
++    assert ecosystems.prune_ranges([inclusive, exclusive]) == [inclusive]
++    assert ecosystems.prune_ranges([exclusive, inclusive]) == [inclusive]
++
++
++def test_merge_of_duplicate_records_keeps_every_range_and_alias(monkeypatch):
++    monkeypatch.setitem(ecosystems._index_cache, "crates.io", {
++        "merge-probe": [
++            {"id": "CVE-0000-0001", "aliases": ["GHSA-aaaa"],
++             "ranges": [[["introduced", "1.0.0"], ["fixed", "1.1.0"]]],
++             "versions": ["1.0.0"]},
++            {"id": "CVE-0000-0001", "aliases": ["RUSTSEC-bbbb"],
++             "ranges": [[["introduced", "2.0.0"], ["fixed", "2.1.0"]]],
++             "versions": ["2.0.0"]},
++        ],
++    })
++    advisories = ecosystems.advisories("merge-probe", "cargo")
++    assert len(advisories) == 1
++    assert len(advisories[0].ranges) == 2
++    assert set(advisories[0].aliases) == {"GHSA-aaaa", "RUSTSEC-bbbb"}
++    assert set(advisories[0].versions) == {"1.0.0", "2.0.0"}
++
++
+ def test_shipped_base_flags_an_old_crate():
+     """The shipped OSV slice answers a real question, not a placeholder."""
+     old = ecosystems.findings([Dependency("rsa", "0.9.6", "cargo", "Cargo.toml", 3)])
+@@ -252,3 +296,14 @@ def test_a_floor_dependency_is_still_checked_and_labelled():
+     assert found, "нижняя граница тоже сверяется с базой"
+     assert floor.label == "rsa ≥ 0.9.6"
+     assert floor.exact is False and floor.label.startswith("rsa ≥ ")
++
++
++def test_normalize_ecosystem_aliases():
++    assert ecosystems.normalize_ecosystem("PyPI") == "pip"
++    assert ecosystems.normalize_ecosystem("crates.io") == "cargo"
++    assert ecosystems.normalize_ecosystem("Rust") == "cargo"
++    assert ecosystems.normalize_ecosystem("Go") == "golang"
++    assert ecosystems.normalize_ecosystem("RubyGems") == "gem"
++    assert ecosystems.normalize_ecosystem("Packagist") == "composer"
++    assert ecosystems.normalize_ecosystem("NuGet") == "nuget"
++    assert ecosystems.normalize_ecosystem("") == ""
+diff --git a/tests/test_finding_model.py b/tests/test_finding_model.py
+index c7cb868..b1f3f6f 100644
+--- a/tests/test_finding_model.py
++++ b/tests/test_finding_model.py
+@@ -14,7 +14,9 @@ from pqreadiness.finding import (
+     Location, apply_verification, finding, from_crypto_asset, from_dependency,
+     from_hypothesis, from_verification, from_xmodule, language_of,
+ )
++from pqreadiness.identity import finding_id
+ from pqreadiness.llm.hypothesis import Hypothesis
++from pqreadiness.redact import mask_secrets
+ from pqreadiness.models import AlgorithmInfo, CryptoAsset, ScanResult
+ from pqreadiness.registry import lookup
+ from pqreadiness.score import score
+@@ -537,3 +539,165 @@ def test_scan_json_is_built_from_findings_not_asset_positions():
+     assert extra_entry["location"] == "app.py"
+     assert extra_entry["algorithm"] == extra.algorithm
+     assert extra_entry["finding"] == extra.to_dict()
++
++
++def test_add_finding_masks_secret_shaped_evidence():
++    # AUD-04, per the reviewer's P2: the adapter path (semantic.add_finding)
++    # masks evidence before the record is created, and the finding id is taken
++    # from the masked text, so the secret never lands on the finding at all.
++    secret = "gh" + "p_" + "a" * 36
++    record = from_hypothesis(
++        _hypothesis(evidence=[{"file": "app.py", "line": 7,
++                               "snippet": f'token = "{secret}"'}],
++                    status="verified"),
++        validation=[{"outcome": "reproduced", "name": "t"}])
++    assert secret not in record.evidence
++    assert "<masked" in record.evidence
++    result = ScanResult()
++    result.add_finding(record)
++    assert secret not in record.evidence
++    assert "<masked" in record.evidence
++
++
++def test_hypothesis_id_is_taken_from_masked_evidence():
++    # AUD-04 P2: the identity fingerprint must agree with the stored (masked)
++    # evidence, not with the raw secret; masking is deterministic, so the id
++    # equals the one computed from the masked form.
++    secret = "gh" + "p_" + "a" * 36
++    record = from_hypothesis(
++        _hypothesis(evidence=[{"file": "app.py", "line": 7,
++                               "snippet": f'token = "{secret}"'}],
++                    status="verified"),
++        validation=[{"outcome": "reproduced", "name": "t"}])
++    expected = finding_id(surface="llm", location="app.py",
++                          algorithm="H-1", parameter="randomness",
++                          evidence='token = "<masked 40 chars>"')
++    assert record.id == expected
++    assert finding_id(surface="llm", location="app.py",
++                      algorithm="H-1", parameter="randomness",
++                      evidence=f'token = "{secret}"') != record.id
++
++
++def test_mask_secrets_covers_slash_containing_secrets():
++    # AUD-04 P2: a 40-char base64 secret key containing '/' (AWS secret
++    # access keys are base64 and may contain '/'), must be masked.
++    aws = "AbC" + "d" * 16 + "/" + "Ef" + "g" * 18
++    assert len(aws) == 40 and "/" in aws
++    masked = mask_secrets(f"aws_secret_access_key = {aws}")
++    assert aws not in masked
++    assert "<masked 40 chars>" in masked
++    # Plain words, paths and code stay readable.
++    assert "src/pqreadiness/detect/source.py" in mask_secrets(
++        "see src/pqreadiness/detect/source.py for the walker")
++
++
++def test_assets_setter_masks_secret_shaped_evidence():
++    # AUD-04: the legacy ``assets`` entry point must not bypass masking.
++    secret = "gh" + "p_" + "a" * 36
++    asset = _asset(lookup("md5"), location="a.py", line=1, evidence=secret)
++    result = ScanResult()
++    result.assets = [asset]
++    assert secret not in result.findings[0].evidence
++    assert "<masked" in result.findings[0].evidence
++
++
++def _secret_line(secret: str) -> str:
++    return f'token = "{secret}"'
++
++
++def test_sync_masks_legacy_asset_evidence_after_mutation():
++    # AUD-04: mutating the legacy asset after add() must not bypass masking
++    # when findings are read again.
++    secret = "gh" + "p_" + "a" * 36
++    asset = _asset(lookup("md5"), location="a.py", line=4, evidence="digest = md5(data)")
++    result = ScanResult()
++    result.add(asset)
++    record = result.findings[0]
++    asset.evidence = _secret_line(secret)
++    synced = result.findings[0]
++    assert secret not in synced.evidence
++    assert synced.evidence == 'token = "<masked 40 chars>"'
++    assert secret not in record.evidence
++    assert secret not in result.assets[0].evidence
++    # context, location and severity survive; only the literal is masked
++    assert synced.file == "a.py" and synced.line_start == 4
++    assert synced.severity == record.severity
++
++
++def test_add_finding_masks_preattached_legacy_asset():
++    # AUD-04: add_finding() must mask a legacy_asset the record already carries.
++    secret = "gh" + "p_" + "a" * 36
++    asset = _asset(lookup("md5"), location="a.py", line=2, evidence=_secret_line(secret))
++    record = from_crypto_asset(asset)
++    assert record.legacy_asset is asset
++    assert secret in asset.evidence  # the adapter does not mutate its input asset
++    result = ScanResult()
++    result.add_finding(record)
++    assert secret not in asset.evidence
++    assert secret not in result.findings[0].evidence
++    assert secret not in result.assets[0].evidence
++    assert result.findings[0].evidence == 'token = "<masked 40 chars>"'
++
++
++def test_refresh_from_crypto_asset_masks_evidence():
++    # AUD-04: re-reading a mutated legacy asset must not retain raw evidence
++    # either on the finding or on the attached legacy asset.
++    secret = "gh" + "p_" + "a" * 36
++    asset = _asset(lookup("md5"), location="a.py", line=2, evidence="digest = md5(data)")
++    record = from_crypto_asset(asset)
++    asset.evidence = _secret_line(secret)
++    record.refresh_from_crypto_asset(asset)
++    assert secret not in record.evidence
++    assert secret not in record.legacy_asset.evidence
++    assert secret not in json.dumps(record.to_dict())
++    assert record.evidence == 'token = "<masked 40 chars>"'
++
++
++def test_assets_setter_masks_existing_mutated_asset():
++    # AUD-04: the assets setter must mask an already-known asset whose
++    # evidence was mutated after add().
++    secret = "gh" + "p_" + "a" * 36
++    asset = _asset(lookup("md5"), location="a.py", line=1, evidence="digest = md5(data)")
++    result = ScanResult()
++    result.add(asset)
++    asset.evidence = _secret_line(secret)
++    result.assets = [asset]
++    assert secret not in asset.evidence
++    assert secret not in result.assets[0].evidence
++    assert secret not in result.findings[0].evidence
++
++
++def test_report_serialization_never_contains_synthetic_secret_after_asset_mutation():
++    # AUD-04: after legacy-asset mutation, no Finding field, JSON document or
++    # rendered report contains the secret.
++    from pqreadiness import reporting
++
++    secret = "gh" + "p_" + "a" * 36
++    asset = _asset(lookup("md5"), location="a.py", line=1, evidence="digest = md5(data)")
++    result = ScanResult()
++    result.add(asset)
++    asset.evidence = _secret_line(secret)
++    result.findings[0].evidence = _secret_line(secret)  # direct Finding edit
++    findings = result.findings
++    scan = canonical_scan(result, score(result, []), target="x")
++    cards = reporting.build_cards(result)
++    payload = "\n".join([
++        json.dumps([item.to_dict() for item in findings]),
++        json.dumps(scan),
++        json.dumps(reporting.export_cards(cards)),
++        reporting.cards_markdown(cards),
++        reporting.cards_html(cards),
++        *[item.evidence for item in findings],
++        *[item.evidence for item in result.assets],
++    ])
++    assert secret not in payload
++    assert '<masked 40 chars>' in payload
++
++
++def test_non_secret_evidence_and_id_are_unchanged_by_masking():
++    # AUD-04: ordinary evidence keeps its exact text and the asset-derived id.
++    asset = _asset(lookup("md5"), location="a.py", line=3, evidence="digest = md5(data)")
++    record = from_crypto_asset(asset)
++    assert record.evidence == "digest = md5(data)"
++    assert record.id == asset.id
++    assert record.to_dict()["evidence"] == "digest = md5(data)"
+diff --git a/tests/test_integration_smoke.py b/tests/test_integration_smoke.py
+index 793c0fe..910b17d 100644
+--- a/tests/test_integration_smoke.py
++++ b/tests/test_integration_smoke.py
+@@ -103,7 +103,7 @@ class _FakeClient:
+     """Deterministic local model stand-in: one discovery reply per scan."""
+ 
+     model = "smoke-local"
+-    is_local = True
++    base_url = "http://127.0.0.1:11434/v1"
+ 
+     def __init__(self):
+         self.calls = 0
+diff --git a/tests/test_lexer_and_redact.py b/tests/test_lexer_and_redact.py
+index dbeddd3..204f35a 100644
+--- a/tests/test_lexer_and_redact.py
++++ b/tests/test_lexer_and_redact.py
+@@ -105,3 +105,50 @@ def test_zk_test_layouts_are_skipped():
+     assert looks_like_test("testool/src/lib.rs")
+     assert looks_like_test("patch-testing/src/lib.rs")
+     assert not looks_like_test("zkevm-circuits/src/sig_circuit.rs")
++
++
++# AUD-04: well-known credential formats are masked even without a secret keyword.
++
++def _ghp():
++    return "gh" + "p_" + "a" * 36
++
++
++def _pem_head():
++    return "-----BEGIN " + "RSA PRIVATE " + "KEY-----"
++
++
++def test_prefixed_token_formats_are_masked_without_keyword():
++    secret = _ghp()
++    masked = mask_secrets(f'token = "{secret}"')
++    assert secret not in masked
++    assert "<masked" in masked
++
++
++def test_aws_and_slack_tokens_are_masked():
++    aws = "AK" + "IA" + "IOSFODNN7EXAMPLE"
++    slack = "xox" + "b-" + "123456789012-abcdefghijklmnop"
++    assert aws not in mask_secrets(f"id = {aws}")
++    assert slack not in mask_secrets(f'token = "{slack}"')
++
++
++def test_openai_style_key_is_masked():
++    key = "sk-" + "x" * 40
++    assert key not in mask_secrets(f'api_key = "{key}"')
++
++
++def test_private_key_block_is_masked_without_keyword():
++    head = _pem_head()
++    tail = "MIIE" + "vQIBADANBgkqhkiG9w0BAQEFAASC" + "A" * 32
++    masked = mask_secrets(f"data: {head}{tail}")
++    assert tail not in masked
++    assert head not in masked
++
++
++def test_masking_is_idempotent():
++    once = mask_secrets(f'token = "{_ghp()}"')
++    assert mask_secrets(once) == once
++
++
++def test_ordinary_hashes_stay_readable():
++    line = 'h = hashlib.sha256(b"data")'
++    assert mask_secrets(line) == line
+diff --git a/tests/test_llm.py b/tests/test_llm.py
+index 6fb12d7..3a91c5f 100644
+--- a/tests/test_llm.py
++++ b/tests/test_llm.py
+@@ -65,7 +65,7 @@ def test_llm_path_uses_model_reply():
+     client = FakeClient(json.dumps([
+         {"key": finding().key, "summary": "MD5 collisions are practical.", "patch": "sha256.Sum256(data)"}
+     ]))
+-    items, errors = explain([finding()], client)
++    items, errors = explain([finding()], client, allow_external=True)
+     assert errors == []
+     assert items[0].source == "llm:fake-1"
+     assert "practical" in items[0].summary
+@@ -76,27 +76,27 @@ def test_unknown_keys_are_dropped_and_rules_fill_gaps():
+     client = FakeClient(json.dumps([
+         {"key": "ghost|file|1|source", "summary": "invented", "patch": "x"},
+     ]))
+-    items, errors = explain([finding()], client)
++    items, errors = explain([finding()], client, allow_external=True)
+     assert len(items) == 1
+     assert items[0].source == "rule"
+     assert any("not covered" in message for message in errors)
+ 
+ 
+ def test_invalid_json_falls_back():
+-    items, errors = explain([finding()], FakeClient("not json at all"))
++    items, errors = explain([finding()], FakeClient("not json at all"), allow_external=True)
+     assert items[0].source == "rule"
+     assert any("not JSON" in message for message in errors)
+ 
+ 
+ def test_llm_error_falls_back():
+-    items, errors = explain([finding()], FakeClient(LLMError("boom")))
++    items, errors = explain([finding()], FakeClient(LLMError("boom")), allow_external=True)
+     assert items[0].source == "rule"
+     assert errors == ["llm: boom"]
+ 
+ 
+ def test_fenced_json_is_accepted():
+     reply = "```json\n" + json.dumps([{"key": finding().key, "summary": "s", "patch": "p"}]) + "\n```"
+-    items, errors = explain([finding()], FakeClient(reply))
++    items, errors = explain([finding()], FakeClient(reply), allow_external=True)
+     assert errors == []
+     assert items[0].source == "llm:fake-1"
+ 
+@@ -108,6 +108,82 @@ def test_client_requires_key(monkeypatch):
+         OpenAICompatibleClient(api_key="").complete("s", "p")
+ 
+ 
++class LocalClient:
++    model = "local-1"
++    base_url = "http://127.0.0.1:11434/v1"
++
++    def __init__(self):
++        self.calls = []
++
++    def complete(self, system, prompt):
++        self.calls.append(prompt)
++        return "[]"
++
++
++class ExternalClient:
++    model = "external-1"
++    base_url = "http://203.0.113.10:8080/v1"
++
++    def __init__(self):
++        self.calls = []
++
++    def complete(self, system, prompt):
++        self.calls.append(prompt)
++        return "[]"
++
++
++class UndecidableClient:
++    model = "undecidable-1"
++    base_url = "not-a-url"
++
++    def __init__(self):
++        self.calls = []
++
++    def complete(self, system, prompt):
++        self.calls.append(prompt)
++        return "[]"
++
++
++def test_external_endpoint_is_refused_without_consent():
++    client = ExternalClient()
++    items, errors = explain([finding()], client)
++    assert client.calls == []
++    assert all(item.source == "rule" for item in items)
++    assert len(errors) == 1
++    assert "--llm-allow-external" in errors[0]
++
++
++def test_external_endpoint_runs_with_consent():
++    client = ExternalClient()
++    items, errors = explain([finding()], client, allow_external=True)
++    assert client.calls
++    assert errors == [] or all("consent" not in message for message in errors)
++
++
++def test_local_endpoint_needs_no_consent():
++    client = LocalClient()
++    items, errors = explain([finding()], client)
++    assert client.calls
++    assert not any("consent" in message for message in errors)
++
++
++def test_undecidable_endpoint_fails_closed():
++    client = UndecidableClient()
++    items, errors = explain([finding()], client)
++    assert client.calls == []
++    assert all(item.source == "rule" for item in items)
++    assert any("consent" in message for message in errors)
++
++
++def test_payload_evidence_is_masked_even_with_consent():
++    # Built from parts: never write a credential-shaped literal into the repo.
++    secret = "gh" + "p_" + "a" * 36
++    client = ExternalClient()
++    explain([finding(evidence=f'token = "{secret}"')], client, allow_external=True)
++    assert client.calls
++    assert secret not in client.calls[0]
++
++
+ def test_client_reads_env(monkeypatch):
+     monkeypatch.setenv("PQREADINESS_LLM_API_KEY", "test-key")
+     monkeypatch.setenv("PQREADINESS_LLM_MODEL", "test-model")
+@@ -117,7 +193,7 @@ def test_client_reads_env(monkeypatch):
+ 
+ 
+ def test_markdown_and_json_render():
+-    items, errors = explain([finding()], FakeClient("bad"))
++    items, errors = explain([finding()], FakeClient("bad"), allow_external=True)
+     markdown = to_markdown(items, errors)
+     assert "Объяснения находок" in markdown
+     assert "Предупреждения" in markdown
+diff --git a/tests/test_llm_discovery.py b/tests/test_llm_discovery.py
+index 17d5d0c..4a7c696 100644
+--- a/tests/test_llm_discovery.py
++++ b/tests/test_llm_discovery.py
+@@ -77,6 +77,8 @@ class FakeClient:
+     def __init__(self, reply="", *, is_local=True, fail_times=0):
+         self.reply = reply
+         self.is_local = is_local
++        self.base_url = ("http://127.0.0.1:11434/v1" if is_local
++                         else "http://203.0.113.10:8080/v1")
+         self.fail_times = fail_times
+         self.calls = []
+ 
+diff --git a/tests/test_manifests.py b/tests/test_manifests.py
+index 96d4393..2884e9d 100644
+--- a/tests/test_manifests.py
++++ b/tests/test_manifests.py
+@@ -274,3 +274,158 @@ def test_prerelease_suffixes_sort_before_the_release():
+     assert parse_version("3.0.0.dev0")[3] < parse_version("3.0.0rc1")[3]
+     assert affected("OpenSSL before 3.0.0 has a flaw", "3.0.0-rc1") is True
+     assert affected("OpenSSL before 3.0.0 has a flaw", "3.0.0") is False
++
++
++def test_pom_keeps_group_id_for_osv_maven_names():
++    text = (
++        "<project><dependencies>"
++        "<dependency><groupId>org.bouncycastle</groupId>"
++        "<artifactId>bcprov-jdk15on</artifactId><version>1.60</version></dependency>"
++        "<dependency><artifactId>legacy-artifact</artifactId><version>2.0.0</version></dependency>"
++        "</dependencies></project>"
++    )
++    deps = parse("pom.xml", text, "pom.xml")
++
++    assert [(d.name, d.version, d.ecosystem) for d in deps] == [
++        ("org.bouncycastle:bcprov-jdk15on", "1.60", "maven"),
++        ("legacy-artifact", "2.0.0", "maven"),
++    ]
++
++
++def test_go_mod_single_line_require():
++    deps = parse("go.mod", "module demo\nrequire golang.org/x/crypto v0.54.0\n", "go.mod")
++
++    assert [(d.name, d.version, d.ecosystem) for d in deps] == [
++        ("golang.org/x/crypto", "0.54.0", "golang")]
++
++
++def test_npm_lock_v3_and_v1_pin_exact_versions():
++    v3 = json.dumps({
++        "lockfileVersion": 3,
++        "packages": {
++            "": {"name": "demo"},
++            "node_modules/openssl": {"version": "1.0.2"},
++            "node_modules/a/node_modules/@scope/rc4": {"version": "0.1.0", "dev": True},
++        },
++    })
++    deps = parse("package-lock.json", v3, "package-lock.json")
++    assert [(d.name, d.version, d.scope) for d in deps] == [
++        ("openssl", "1.0.2", "runtime"), ("@scope/rc4", "0.1.0", "dev")]
++
++    v1 = json.dumps({
++        "lockfileVersion": 1,
++        "dependencies": {"openssl": {"version": "1.0.1", "dependencies": {
++            "nested": {"version": "2.0.0"}}}},
++    })
++    deps = parse("package-lock.json", v1, "package-lock.json")
++    assert [(d.name, d.version) for d in deps] == [("openssl", "1.0.1"), ("nested", "2.0.0")]
++
++
++def test_yarn_lock_pins_packages_and_scopes():
++    text = (
++        'lodash@^4.17.20:\n  version "4.17.21"\n\n'
++        '"@babel/core@^7.0.0", "@babel/core@^7.1.0":\n  version "7.23.0"\n'
++    )
++    deps = parse("yarn.lock", text, "yarn.lock")
++
++    assert [(d.name, d.version, d.scope) for d in deps] == [
++        ("lodash", "4.17.21", "lock"), ("@babel/core", "7.23.0", "lock")]
++
++
++def test_poetry_lock_pins_versions():
++    text = '[[package]]\nname = "cryptography"\nversion = "38.0.0"\n'
++    deps = parse("poetry.lock", text, "poetry.lock")
++
++    assert [(d.name, d.version, d.ecosystem, d.exact) for d in deps] == [
++        ("cryptography", "38.0.0", "pip", True)]
++
++
++def test_pipfile_lock_reads_default_and_develop():
++    text = json.dumps({
++        "default": {"pyopenssl": {"version": "==22.0.0"}},
++        "develop": {"pytest": {"version": "==8.0.0"}},
++    })
++    deps = parse("Pipfile.lock", text, "Pipfile.lock")
++
++    assert [(d.name, d.version, d.scope) for d in deps] == [
++        ("pyopenssl", "22.0.0", "runtime"), ("pytest", "8.0.0", "dev")]
++
++
++def test_go_sum_skips_go_mod_hash_lines():
++    text = (
++        "golang.org/x/crypto v0.54.0 h1:abc=\n"
++        "golang.org/x/crypto v0.54.0/go.mod h1:def=\n"
++        "golang.org/x/crypto v0.54.0 h1:abc=\n"
++    )
++    deps = parse("go.sum", text, "go.sum")
++
++    assert [(d.name, d.version, d.ecosystem) for d in deps] == [
++        ("golang.org/x/crypto", "0.54.0", "golang")]
++
++
++def test_gemfile_lock_pins_versions_without_platform_suffix():
++    text = (
++        "GEM\n  remote: https://rubygems.org/\n  specs:\n"
++        "    nokogiri (1.15.4-x86_64-linux)\n    rails (7.0.0)\n\n"
++        "PLATFORMS\n  x86_64-linux\n"
++    )
++    deps = parse("Gemfile.lock", text, "Gemfile.lock")
++
++    assert [(d.name, d.version, d.scope) for d in deps] == [
++        ("nokogiri", "1.15.4", "lock"), ("rails", "7.0.0", "lock")]
++
++
++def test_composer_lock_reads_packages_and_dev():
++    text = json.dumps({
++        "packages": [{"name": "vendor/pkg", "version": "v1.2.3"}],
++        "packages-dev": [{"name": "vendor/dev", "version": "2.0.0"}],
++    })
++    deps = parse("composer.lock", text, "composer.lock")
++
++    assert [(d.name, d.version, d.scope) for d in deps] == [
++        ("vendor/pkg", "1.2.3", "runtime"), ("vendor/dev", "2.0.0", "dev")]
++
++
++def test_packages_lock_reads_resolved_versions():
++    text = json.dumps({"dependencies": {"net8.0": {
++        "BouncyCastle": {"type": "Direct", "resolved": "1.8.9"}}}})
++    deps = parse("packages.lock.json", text, "packages.lock.json")
++
++    assert [(d.name, d.version, d.ecosystem) for d in deps] == [
++        ("BouncyCastle", "1.8.9", "nuget")]
++
++
++def test_scan_path_npm_lock_replaces_manifest_range(tmp_path):
++    (tmp_path / "package.json").write_text(
++        json.dumps({"dependencies": {"openssl": "^1.0.2"}}), encoding="utf-8")
++    (tmp_path / "package-lock.json").write_text(json.dumps({
++        "lockfileVersion": 3,
++        "packages": {"node_modules/openssl": {"version": "1.1.1"}},
++    }), encoding="utf-8")
++
++    deps = scan_path(tmp_path)
++
++    assert [(d.name, d.version, d.exact, d.scope) for d in deps] == [
++        ("openssl", "1.1.1", True, "runtime")]
++
++
++def test_scan_path_ignores_go_sum_when_go_mod_present(tmp_path):
++    (tmp_path / "go.mod").write_text(
++        "module demo\nrequire golang.org/x/crypto v0.54.0\n", encoding="utf-8")
++    (tmp_path / "go.sum").write_text(
++        "golang.org/x/crypto v0.54.0 h1:abc=\n"
++        "golang.org/x/crypto v0.20.0 h1:old=\n", encoding="utf-8")
++
++    deps = scan_path(tmp_path)
++
++    assert [(d.name, d.version) for d in deps] == [("golang.org/x/crypto", "0.54.0")]
++
++
++def test_composer_json_uses_composer_ecosystem():
++    deps = parse(
++        "composer.json",
++        json.dumps({"require": {"guzzlehttp/guzzle": "6.5.0"}}),
++        "composer.json",
++    )
++    assert [(d.name, d.version, d.ecosystem) for d in deps] == [
++        ("guzzlehttp/guzzle", "6.5.0", "composer")]
+diff --git a/tests/test_patterns_config.py b/tests/test_patterns_config.py
+index 9b9cdec..eb57ea5 100644
+--- a/tests/test_patterns_config.py
++++ b/tests/test_patterns_config.py
+@@ -38,7 +38,7 @@ def test_go_key_generation_and_ciphers():
+     assert "RSA" in labels("rsa.GenerateKey(rand.Reader, 2048)", "go")
+     assert "ECDSA" in labels("ecdsa.GenerateKey(elliptic.P256(), rand.Reader)", "go")
+     assert "AES" in labels("aes.NewCipher(key)", "go")
+-    assert "DES" in labels("des.NewTripleDESCipher(key)", "go")
++    assert "3DES" in labels("des.NewTripleDESCipher(key)", "go")
+ 
+ 
+ def test_go_curve25519():
+@@ -319,3 +319,40 @@ def test_rust_identifier_rules():
+     assert "ECDSA" not in labels("use ethers_core::k256::sha2::{Digest, Sha256};", "rs")
+     assert "ECDSA" not in labels("use k256::digest::Digest;", "rs")
+     assert "ECDSA" in labels("use k256::ecdsa::SigningKey;", "rs")
++
++
++def test_nginx_and_apache_negated_algorithms_are_not_findings():
++    nginx = (
++        "ssl_ciphers 'HIGH:!aNULL:!MD5:!RC4:!3DES:!DES';\n"
++        "ssl_protocols TLSv1.2 TLSv1.3;\n"
++    )
++    assert config.scan_config("nginx.conf", nginx) == []
++    apache = "SSLProtocol all -SSLv3 -TLSv1 -TLSv1.1\n"
++    assert config.scan_config("httpd.conf", apache) == []
++    # A positive token on the same line is still reported.
++    found = config.scan_config("nginx.conf", "ssl_ciphers 'HIGH:RC4:!3DES';\n")
++    assert {info.label for info, _, _ in found} == {"RC4"}
++
++
++def test_haproxy_min_tls_version():
++    assert "TLS 1.0" in {
++        info.label
++        for info, _, _ in config.scan_config(
++            "haproxy.cfg", "global\n  ssl-default-bind-options ssl-min-ver TLSv1.0\n")
++    }
++    assert config.scan_config(
++        "haproxy.cfg", "global\n  ssl-default-bind-options ssl-min-ver TLSv1.2\n") == []
++
++
++def test_sshd_extended_algorithms():
++    text = (
++        "HostKeyAlgorithms ssh-rsa,ssh-ed25519\n"
++        "KexAlgorithms +diffie-hellman-group-exchange-sha1\n"
++        "Ciphers aes128-ctr\n"
++        "MACs hmac-sha2-256\n"
++    )
++    found = {info.label for info, _, _ in config.scan_config("sshd_config", text)}
++    assert {"SHA-1", "DH"} <= found
++    assert "DES" not in found and "3DES" not in found
++    dsa = config.scan_config("sshd_config", "HostKeyAlgorithms ssh-dss\n")
++    assert {info.label for info, _, _ in dsa} == {"DSA"}
+diff --git a/tests/test_phase6_llm.py b/tests/test_phase6_llm.py
+index b1ca30f..24c1a32 100644
+--- a/tests/test_phase6_llm.py
++++ b/tests/test_phase6_llm.py
+@@ -79,6 +79,8 @@ class FakeClient:
+     def __init__(self, reply="", *, fail_times=0, error=None, is_local=True):
+         self.reply = reply
+         self.is_local = is_local
++        self.base_url = ("http://127.0.0.1:11434/v1" if is_local
++                         else "http://203.0.113.10:8080/v1")
+         self.fail_times = fail_times
+         self.error = error
+         self.calls = []
+@@ -144,15 +146,16 @@ def test_client_from_env_reads_timeout_and_structured_flag(monkeypatch):
+ def test_openai_client_sends_json_schema_and_records_usage(monkeypatch):
+     captured = {}
+ 
+-    def fake_urlopen(request, timeout=None):
++    def fake_open(request, *, timeout=None, opener=None):
+         captured["body"] = json.loads(request.data.decode())
+         captured["timeout"] = timeout
+         return _http_reply('{"hypotheses": []}', {"prompt_tokens": 120, "completion_tokens": 30})
+ 
+-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
++    monkeypatch.setattr("pqreadiness.llm.client._open_url", fake_open)
+     client = OpenAICompatibleClient(api_key="test-key", timeout=7.0, structured_output=True)
+     schema = {"type": "object", "properties": {"hypotheses": {"type": "array"}}}
+-    out = client.complete_structured("sys", "prompt", schema, name="discovery_reply")
++    out = client.complete_structured("sys", "prompt", schema, name="discovery_reply",
++                                     allow_external=True)
+ 
+     assert out == '{"hypotheses": []}'
+     assert captured["timeout"] == 7.0
+@@ -162,32 +165,33 @@ def test_openai_client_sends_json_schema_and_records_usage(monkeypatch):
+     assert fmt["json_schema"]["schema"] == schema
+     assert client.last_usage == {"prompt_tokens": 120, "completion_tokens": 30}
+ 
+-    client.complete("sys", "prompt")
++    client.complete("sys", "prompt", allow_external=True)
+     assert captured["body"]["response_format"] == {"type": "json_object"}
+ 
+ 
+ @pytest.mark.parametrize("code,retryable", [(429, True), (500, True), (503, True),
+                                             (400, False), (401, False)])
+ def test_openai_client_classifies_http_errors(monkeypatch, code, retryable):
+-    def fake_urlopen(request, timeout=None):
++    def fake_open(request, *, timeout=None, opener=None):
+         raise urllib.error.HTTPError("http://x", code, "err", {"Retry-After": "2"}, None)
+ 
+-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
++    monkeypatch.setattr("pqreadiness.llm.client._open_url", fake_open)
+     client = OpenAICompatibleClient(api_key="test-key")
+     with pytest.raises(LLMError) as info:
+-        client.complete("sys", "prompt")
++        client.complete("sys", "prompt", allow_external=True)
+     assert info.value.retryable is retryable
+     assert info.value.status == code
+     assert info.value.retry_after == (2.0 if retryable else None)
+ 
+ 
+ def test_openai_client_timeout_is_retryable(monkeypatch):
+-    def fake_urlopen(request, timeout=None):
++    def fake_open(request, *, timeout=None, opener=None):
+         raise TimeoutError("timed out")
+ 
+-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
++    monkeypatch.setattr("pqreadiness.llm.client._open_url", fake_open)
+     with pytest.raises(LLMError) as info:
+-        OpenAICompatibleClient(api_key="test-key").complete("sys", "prompt")
++        OpenAICompatibleClient(api_key="test-key").complete("sys", "prompt",
++                                                            allow_external=True)
+     assert info.value.retryable is True
+ 
+ 
+diff --git a/tests/test_stage3_llm.py b/tests/test_stage3_llm.py
+index f378168..88b13ab 100644
+--- a/tests/test_stage3_llm.py
++++ b/tests/test_stage3_llm.py
+@@ -66,6 +66,8 @@ class FakeClient:
+     def __init__(self, reply="", *, is_local=True):
+         self.reply = reply
+         self.is_local = is_local
++        self.base_url = ("http://127.0.0.1:11434/v1" if is_local
++                         else "http://203.0.113.10:8080/v1")
+         self.calls = []
+ 
+     def complete(self, system: str, prompt: str) -> str:
+diff --git a/tests/test_tls.py b/tests/test_tls.py
+index a623800..c55806a 100644
+--- a/tests/test_tls.py
++++ b/tests/test_tls.py
+@@ -73,3 +73,131 @@ def test_failed_connection_is_recorded_as_error():
+     assert observation.error
+     assert result.errors
+     assert result.assets == []
++
++
++def test_probe_versions_insecure_accepts_self_signed(running_server):
++    observations = tls.probe_versions("127.0.0.1", running_server, timeout=5.0, verify=False)
++    successes = [o for o in observations if o.error is None]
++    assert {o.version for o in successes} == {"TLSv1.2", "TLSv1.3"}
++    cert = successes[0].certificate
++    assert cert is not None
++    assert cert.public_key_algorithm == "rsa"
++    assert cert.key_bits == 2048
++
++
++def test_probe_versions_verify_rejects_self_signed(running_server):
++    observations = tls.probe_versions("127.0.0.1", running_server, timeout=5.0, verify=True)
++    assert len(observations) == 1
++    assert observations[0].error
++
++
++def test_probe_endpoints_deduplicates_certificate_assets(running_server):
++    result = ScanResult()
++    tls.probe_endpoints([("127.0.0.1", running_server)], result, timeout=5.0, verify=False)
++    assert result.scanned_endpoints == 1
++    assert result.errors == []
++    labels = [a.algorithm.label for a in result.assets]
++    assert "RSA-2048" in labels
++    assert any(label.startswith("TLS 1.") for label in labels)
++    certificates = [a for a in result.assets if a.surface == "certificate"]
++    assert len(certificates) == 1
++
++
++def test_probe_endpoints_records_unreachable_endpoint():
++    result = ScanResult()
++    tls.probe_endpoints([("127.0.0.1", 9)], result, timeout=1.0, verify=False)
++    assert result.scanned_endpoints == 1
++    assert len(result.errors) == 1
++    assert result.assets == []
++
++
++def _legacy_server(pem, key):
++    import subprocess
++    import time
++
++    sock = socket.socket()
++    sock.bind(("127.0.0.1", 0))
++    port = sock.getsockname()[1]
++    sock.close()
++    try:
++        proc = subprocess.Popen(
++            ["openssl", "s_server", "-accept", f"127.0.0.1:{port}",
++             "-tls1", "-cipher", "ALL:@SECLEVEL=0",
++             "-cert", str(pem), "-key", str(key), "-quiet"],
++            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
++            stderr=subprocess.DEVNULL,
++        )
++    except OSError as exc:
++        raise RuntimeError("openssl is not available") from exc
++    deadline = time.monotonic() + 5.0
++    while time.monotonic() < deadline:
++        if proc.poll() is not None:
++            raise RuntimeError("openssl s_server does not support -tls1")
++        try:
++            socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
++            break
++        except OSError:
++            time.sleep(0.05)
++    else:
++        proc.kill()
++        raise RuntimeError("openssl s_server did not start")
++    return proc, port
++
++
++def test_probe_versions_detects_tls10(openssl_cert):
++    proc, port = _legacy_server(openssl_cert["pem"], openssl_cert["key"])
++    try:
++        observations = tls.probe_versions("127.0.0.1", port, timeout=5.0, verify=False)
++    finally:
++        proc.kill()
++        proc.wait(timeout=5)
++    assert len(observations) == 1
++    assert observations[0].error is None
++    assert observations[0].version == "TLSv1"
++    result = ScanResult()
++    tls.analyse(observations[0], result)
++    assert "TLS 1.0" in {a.algorithm.label for a in result.assets}
++
++
++def test_cipher_assets_openssl_short_names():
++    labels = {a.label for a in tls._cipher_assets("AES256-SHA")}
++    assert {"AES-256-CBC", "RSA"} <= labels
++    labels = {a.label for a in tls._cipher_assets("ECDHE-RSA-AES256-SHA")}
++    assert {"AES-256-CBC", "ECDH"} <= labels
++    assert "RSA" not in labels
++    labels = {a.label for a in tls._cipher_assets("DES-CBC3-SHA")}
++    assert {"3DES", "RSA"} <= labels
++    assert "DES" not in labels
++
++
++def test_cipher_assets_iana_and_tls13_names():
++    labels = {a.label for a in tls._cipher_assets("TLS_AES_256_GCM_SHA384")}
++    assert labels == {"AES-256"}
++    labels = {a.label for a in tls._cipher_assets("TLS_RSA_WITH_AES_128_CBC_SHA")}
++    assert {"AES-128-CBC", "RSA"} <= labels
++    labels = {a.label for a in tls._cipher_assets("TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384")}
++    assert {"AES-256", "ECDH"} <= labels
++    labels = {a.label for a in tls._cipher_assets("TLS_DHE_RSA_WITH_AES_128_GCM_SHA256")}
++    assert {"AES-128", "DH"} <= labels
++    labels = {a.label for a in tls._cipher_assets("TLS_RSA_EXPORT_WITH_RC2_CBC_40_MD5")}
++    assert {"RC2", "RSA"} <= labels
++    assert "DES" not in labels
++
++
++def test_cipher_assets_null_export_not_reported_as_des():
++    labels = {a.label for a in tls._cipher_assets("TLS_NULL_WITH_NULL_NULL")}
++    assert labels == {"NULL cipher"}
++    labels = {a.label for a in tls._cipher_assets("TLS_RSA_WITH_NULL_SHA256")}
++    assert labels == {"NULL cipher", "RSA"}
++    labels = {a.label for a in tls._cipher_assets("TLS_RSA_EXPORT_WITH_RC4_40_MD5")}
++    assert labels == {"RC4", "RSA"}
++    assert "DES" not in labels
++
++
++def test_cipher_assets_anonymous_key_exchange_is_not_rsa():
++    labels = {a.label for a in tls._cipher_assets("ADH-AES128-SHA")}
++    assert labels == {"AES-128-CBC", "DH"}
++    labels = {a.label for a in tls._cipher_assets("TLS_DH_anon_WITH_AES_256_CBC_SHA")}
++    assert labels == {"AES-256-CBC", "DH"}
++    labels = {a.label for a in tls._cipher_assets("TLS_ECDH_anon_WITH_AES_128_CBC_SHA")}
++    assert labels == {"AES-128-CBC", "ECDH"}
