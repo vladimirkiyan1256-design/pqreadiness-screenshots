@@ -1,6 +1,6 @@
 # BRANCH_DECISIONS
 
-Финальные решения по каждой ветке remote `https://github.com/vladimirkiyan1256-design/pqreadiness` (55 `refs/heads`, перепроверены `git ls-remote` 2026-12-24: совпадают с зеркалом `/tmp/pq-audit/mirror`). `main` = `49633f8`. Ничего не сливалось, не переписывалось и не удалялось; это решение и обоснование.
+Финальные решения по каждой ветке remote `https://github.com/vladimirkiyan1256-design/pqreadiness` (55 `refs/heads`, перепроверены `git ls-remote` 2026-12-24: совпадают с зеркалом `<tmp>/pq-audit/mirror`). `main` = `49633f8`. Ничего не сливалось, не переписывалось и не удалялось; это решение и обоснование.
 
 Значения: **Integrate** (слить в main), **Integrate after fixes** (слить после снятия блокеров), **Already included** (уже входит в main или в PR #65 — отдельный merge не нужен), **Partial cherry-pick** (перенести часть), **Reject** (отклонить), **Archive** (закрыть/архивировать ветку без merge).
 Столбец «Шаг B» — в какой шаг сценария B (последовательные PR, см. `INTEGRATION_PLAN.md`) ветка входит впервые: 1=`fc2fd2b`, 2=`0e339c1`, 3=`379b48c`, 4=`6b50ed1`, 5=`774dd17`, 6=`7159caf`.
@@ -98,6 +98,6 @@
 
 - Голова `7159caf`, база `main` (`49633f8` — строгий предок, fast-forward, конфликтов нет). 273 коммита, 168 файлов, +46511/−537.
 - В чистом checkout `7159caf`: `1 failed, 1748 passed, 63 skipped` (`test_benchmark_configs_enable_pdf`, блокер B1); `scripts/check_reports.py` — 12 расхождений 24 vs 23 (B2); CI run `51574967205` — `scan` failure.
-- После локальных исправлений B1/B2 (рабочее дерево, не закоммичены): `tests/test_stage6_reporting.py` — 11 passed, exit 0; `check_reports.py` в чистом клоне `/tmp/regen` — exit 0, «8 файлов, 41 находок», excluded 27; полный pytest в чистом клоне `/tmp/regen` (7159caf + B1/B2, без посторонних правок) — 1749 passed, 63 skipped, exit 0; в `/vercel/sandbox/repo` — 1750 passed, 63 skipped, exit 0 (на один тест больше из-за незакоммиченной правки `tests/test_xmodule_graph.py`).
+- После локальных исправлений B1/B2 (рабочее дерево, не закоммичены): `tests/test_stage6_reporting.py` — 11 passed, exit 0; `check_reports.py` в чистом клоне `<tmp>/regen` — exit 0, «8 файлов, 41 находок», excluded 27; полный pytest в чистом клоне `<tmp>/regen` (7159caf + B1/B2, без посторонних правок) — 1749 passed, 63 skipped, exit 0; в `<repo>` — 1750 passed, 63 skipped, exit 0 (на один тест больше из-за незакоммиченной правки `tests/test_xmodule_graph.py`).
 - Изменение теста (B1): путь к конфигам заменён с untracked `benchmark/bounty-2026-12/configs/` на tracked `tests/fixtures/benchmark_configs/`; 4 fixtures добавлены; контракт сохранён (`len(configs) == 4`, `--pdf` в `flags` и `command` каждого), проверки не удалены и не ослаблены.
 - Посторонние незакоммиченные правки в рабочем дереве (`pqreadiness/xmodule/graph.py`, `tests/test_xmodule_graph.py`, `.mlai/CONVENTIONS.md`) в PR #65 не включать.

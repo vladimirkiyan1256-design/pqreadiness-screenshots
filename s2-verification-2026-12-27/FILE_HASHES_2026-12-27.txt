@@ -6,7 +6,7 @@ Diff files (in this directory):
   S2_TESTS_DIFF_4e6d37f.diff  67354 bytes  sha256 e0b906f486c8f5e1c5cfbd24811eaa7e2db4685984e8bd6748fc0fcb96e5ae70  [6 files under tests/: conftest.py + 4 tracked test files + new test_report_history_registry.py; git apply OK on clean 4e6d37f]
   S2_FULL_DIFF_HEAD.diff  393416 bytes  sha256 b96571b7b7f05852963ef8da315a8c79cffeb40dc7d945936be717c22ea06e02  [earlier tracked-only diff, 21 files: lacks untracked registry and test_report_history_registry.py]
 
-Per-file sha256: local working tree vs clean 4e6d37f + full diff (git apply) vs Instabox test clone /tmp/pqr-s2-check-20261227-d
+Per-file sha256: local working tree vs clean 4e6d37f + full diff (git apply) vs Instabox test clone <tmp>/pqr-s2-check-20261227-d
 status         local==apply local==clone sha256(local)                                                      path
 M              yes          NO           5800b5839608f7037eff151a1632f60eccd4842e6c850c21023786de7acd52cb  .github/workflows/crypto-readiness.yml
 M              yes          NO           129f03d297919d617f8c1c6728ac105e58274a37af8101ef4d8576d94f23c2de  .mlai/CONVENTIONS.md

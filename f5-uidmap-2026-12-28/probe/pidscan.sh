@@ -1,7 +1,7 @@
 #!/bin/bash
 set -u
-BASE=/tmp/pqr-f5-check
-inner_code=/tmp/pqr-audit-p2-20261228/inner_code.py
+BASE=<tmp>/pqr-f5-check
+inner_code=<tmp>/pqr-audit-p2-20261228/inner_code.py
 scan() {
   echo "-- outer scan of processes running inner_code.py --"
   for p in /proc/[0-9]*; do

@@ -1,13 +1,13 @@
 # BRANCH_AUDIT
 
-Read-only аудит содержимого веток. Код, ветки, PR и `pqreadiness-out/` в репозитории не изменялись; все проверки выполнялись в копиях `/tmp/pq-audit/*`.
+Read-only аудит содержимого веток. Код, ветки, PR и `pqreadiness-out/` в репозитории не изменялись; все проверки выполнялись в копиях `<tmp>/pq-audit/*`.
 
 ## 1. Методика и окружение
 
-- Зеркало remote: `git clone --mirror https://github.com/vladimirkiyan1256-design/pqreadiness.git /tmp/pq-audit/mirror`.
+- Зеркало remote: `git clone --mirror https://github.com/vladimirkiyan1256-design/pqreadiness.git <tmp>/pq-audit/mirror`.
 - `main` = `49633f8a879384337abcc40682b173998ece16b1`; PR #65 head = `7159caf3be497365efe31ad2d9406fc38ad55dc9`; PR #64 head = `774dd1794eae4e1d9776a64684bb58df0b4fa27b`.
-- Рабочие копии: `git archive <ref> | tar -x` в `/tmp/pq-audit/wt/<name>` (без `.git`, без editable-install); для `check_reports.py` — отдельный git-клон `/tmp/pq-audit/check-tip` с `origin` = GitHub URL и заблокированным fallback на editable install (`PYTHONPATH=<checkout>:/tmp/audit-cleanpath`).
-- Интерпретатор: `/vercel/sandbox/repo/.venv/bin/python` (Python 3.11.2), `PYTHONDONTWRITEBYTECODE=1`, `pytest -q -p no:cacheprovider`.
+- Рабочие копии: `git archive <ref> | tar -x` в `<tmp>/pq-audit/wt/<name>` (без `.git`, без editable-install); для `check_reports.py` — отдельный git-клон `<tmp>/pq-audit/check-tip` с `origin` = GitHub URL и заблокированным fallback на editable install (`PYTHONPATH=<checkout>:<tmp>/audit-cleanpath`).
+- Интерпретатор: `<repo>/.venv/bin/python` (Python 3.11.2), `PYTHONDONTWRITEBYTECODE=1`, `pytest -q -p no:cacheprovider`.
 - GitHub API: 65 PR (`/pulls?state=all`), check-runs и аннотации job'ов для #64/#65.
 
 ## 2. Базовый и групповой прогон тестов (чистые checkout'ы, без editable fallback)
@@ -85,7 +85,7 @@ PR #64: CI run `51371982035` (`pull_request`, head `774dd17`) — job «scan» `
 ## 4. Сквозные находки
 
 1. **Идентификаторы находок стабильны.** 15 ID находок `main` — подмножество 41 ID на `7159caf`; множества ID одинаковы у `integration/proof-merge-v4`, `feat/detector-backlog` и `feat/stage6-dependency-reporting` (41 шт.). Self-scan: score 100.0/A (main) → 83.5/B (tip), находки 15 → 41 (37 info/weak_primitive, 4 medium/implementation_bug; 5 подавлено baseline).
-2. **Отчёты на PR #65 не воспроизводятся в чистом checkout.** В чистом клоне `7159caf` с `origin`=GitHub URL `python scripts/check_reports.py` возвращает exit 1: 12 расхождений, основное — `scope.files.excluded: в репозитории 24, в свежем прогоне 23` (остальные — производные). Причина: при генерации отчётов в рабочем дереве присутствовал неотслеживаемый `examples/pqreadiness-out/report.html`, матчащийся дефолтным exclude (проверено: разница множеств исключённых файлов — ровно этот файл); в чистом клоне его нет. Дополнительно в закоммиченном `pqreadiness-out/scan.json` `scope.base.path` содержит абсолютный путь окружения разработки (`/vercel/sandbox/repo/pqreadiness/data/cve-nvd-full.json.gz`). PR body #65 утверждает «`check_reports.py`: 8 файлов, 41 находка, соответствуют генератору» — в чистом checkout это неверно.
+2. **Отчёты на PR #65 не воспроизводятся в чистом checkout.** В чистом клоне `7159caf` с `origin`=GitHub URL `python scripts/check_reports.py` возвращает exit 1: 12 расхождений, основное — `scope.files.excluded: в репозитории 24, в свежем прогоне 23` (остальные — производные). Причина: при генерации отчётов в рабочем дереве присутствовал неотслеживаемый `examples/pqreadiness-out/report.html`, матчащийся дефолтным exclude (проверено: разница множеств исключённых файлов — ровно этот файл); в чистом клоне его нет. Дополнительно в закоммиченном `pqreadiness-out/scan.json` `scope.base.path` содержит абсолютный путь окружения разработки (`<repo>/pqreadiness/data/cve-nvd-full.json.gz`). PR body #65 утверждает «`check_reports.py`: 8 файлов, 41 находка, соответствуют генератору» — в чистом checkout это неверно.
 3. **PR #65 body утверждает `1750 passed, 63 skipped`; фактически в чистом checkout `1 failed, 1748 passed, 63 skipped`** (`test_benchmark_configs_enable_pdf`). Локальный прогон в рабочем дереве с untracked `benchmark/bounty-2026-12/configs/*.yaml` (4 файла) дал бы 1750 passed — тест зависит от untracked-файлов.
 4. **Документация устарела:** `docs/MASTER_COMPLETION_AUDIT.md` на `7159caf` пишет «Всего PR 43 … Merged: #1–#12, #14, #36–#43 … Открытых PR нет»; фактически PR 65 (40 merged, 23 closed unmerged, 2 open), merged в `integration` — #36–#56, #58–#63, открыты #64/#65. Файл обновлялся последний раз в `docs/audit-actualization` (2026-12-18), позже не актуализировался.
 5. **Публичные интерфейсы:** новых подкоманд/опций `scan` относительно `main` нет; новые ключи `scan.json` (см. §C), новые модули `reporting.py`, `verification/engine.py`, `xmodule/languages.py`, `xmodule/integration.py`, `llm/*`. `pyproject.toml` не менялся — новых Python-зависимостей нет. Workflow `.github/workflows/crypto-readiness.yml` (+101/−3): toolchains/bwrap, `workflow_dispatch` входы LLM, CodeQL v4, аннотации pytest; CI теперь требует `harness.available()` (bubblewrap) и toolchains в job.
@@ -93,7 +93,7 @@ PR #64: CI run `51371982035` (`pull_request`, head `774dd17`) — job «scan» `
 7. **Дубли и пересечения файлов:** `pqreadiness/cli.py` менялся в 19 инкрементах, `tests/test_misuse.py` — в 16, `detect/misuse.py` и `registry.py` — в 15, `README.md` — в 13, `MASTER_COMPLETION_AUDIT.md` — в 11, `harness.py` — в 10. Конфликтов нет, потому что стек линейный (родитель каждого следующего — предыдущий), но ревью чего-либо, кроме PR #65 целиком, требует аккуратной последовательности (см. DEPENDENCY_GRAPH.md).
 8. **Документация в ветках `docs/section1..3`** (PR #15–#17, closed unmerged): `docs/component-inventory.md`, `docs/architecture-contract.md`, `docs/detector-coverage.md` впоследствии переписаны/расширены в стеке; refs на remote остались, но уникальной ценности не несут (contents differ from tip: 124→57, 76→171, и т.д.).
 9. **PR #57** (`docs/master-audit-refresh`, head `dd79977`) — ветка удалена, коммит не входит в PR #65; его единственный файл `docs/MASTER_COMPLETION_AUDIT.md` позже обновлён в стеке.
-10. **Рабочее дерево `/vercel/sandbox/repo`** (не входит в аудит, не трогалось): HEAD `7159caf`, modified `.mlai/CONVENTIONS.md`, `pqreadiness/xmodule/graph.py`, `tests/test_xmodule_graph.py`; untracked `SP1_*.md`, `benchmark/`, `docs/AUDIT_BACKLOG.md`, `docs/audit-50e51d4*`, `docs/benchmark/`, `examples/pqreadiness-out/`. Снапшот до/после совпал (`WORKING_TREE_UNCHANGED`).
+10. **Рабочее дерево `<repo>`** (не входит в аудит, не трогалось): HEAD `7159caf`, modified `.mlai/CONVENTIONS.md`, `pqreadiness/xmodule/graph.py`, `tests/test_xmodule_graph.py`; untracked `SP1_*.md`, `benchmark/`, `docs/AUDIT_BACKLOG.md`, `docs/audit-50e51d4*`, `docs/benchmark/`, `examples/pqreadiness-out/`. Снапшот до/после совпал (`WORKING_TREE_UNCHANGED`).
 
 ## 5. Оценка рисков по веткам
 
@@ -117,7 +117,7 @@ PR #64: CI run `51371982035` (`pull_request`, head `774dd17`) — job «scan» `
 PR #65 (`feat/stage6-dependency-reporting`, head `7159caf`, база `main` `49633f8`, fast-forward, 273 коммита, 168 файлов, +46511/−537) проверялся тем же набором, что и прочие ветки (§2–§4): полный pytest, `check_reports.py`, формат `pqreadiness-out/*`, self-scan, топология, секреты, зависимости, CI-статус. Результаты:
 
 - В чистом checkout `7159caf`: `1 failed, 1748 passed, 63 skipped` — `tests/test_stage6_reporting.py::test_benchmark_configs_enable_pdf` (B1); `check_reports.py` — 12 расхождений (B2).
-- После локальных исправлений B1/B2 (в рабочем дереве, не закоммичены): полный pytest — **1750 passed, 63 skipped in 153.52s, exit 0**; `check_reports.py` в чистом клоне `/tmp/regen` (GitHub origin, полная история) — **exit 0, «8 файлов, 41 находок»**; в рабочем дереве — exit 1 (27 vs 28) из-за untracked `examples/pqreadiness-out/report.html` (в чистый клон не попадает).
+- После локальных исправлений B1/B2 (в рабочем дереве, не закоммичены): полный pytest — **1750 passed, 63 skipped in 153.52s, exit 0**; `check_reports.py` в чистом клоне `<tmp>/regen` (GitHub origin, полная история) — **exit 0, «8 файлов, 41 находок»**; в рабочем дереве — exit 1 (27 vs 28) из-за untracked `examples/pqreadiness-out/report.html` (в чистый клон не попадает).
 - Изменение теста (B1): путь к конфигам заменён с untracked `benchmark/bounty-2026-12/configs/` на tracked `tests/fixtures/benchmark_configs/`; 4 fixtures добавлены в репозиторий; контракт теста сохранён (`len(configs) == 4`, `--pdf` в `flags` и `command` каждого); ни одна проверка не удалена и не ослаблена.
 - Содержательные находки PR #64/#65 (trust boundary, seccomp/BPF, prlimit, backlog suppression) остаются как в §4; новых не выявлено.
 - Решения по всем веткам: `BRANCH_DECISIONS.md`; порядок интеграции: `MAIN_INTEGRATION_CHECKLIST.md`.
@@ -139,10 +139,10 @@ PR #65 (`feat/stage6-dependency-reporting`, head `7159caf`, база `main` `496
 | Проверка | Результат |
 |---|---|
 | `git ls-remote origin` vs зеркало | 55 heads + pull refs совпадают; `main` `49633f8`, PR #65 `7159caf` |
-| Полный pytest в `/vercel/sandbox/repo` (рабочее дерево с незакоммиченными B1/B2 + посторонним тестом) | **1750 passed, 63 skipped in 153.52s, exit 0** |
+| Полный pytest в `<repo>` (рабочее дерево с незакоммиченными B1/B2 + посторонним тестом) | **1750 passed, 63 skipped in 153.52s, exit 0** |
 | `pytest tests/test_stage6_reporting.py` | **11 passed, exit 0** |
-| `scripts/check_reports.py` в чистом клоне `/tmp/regen` (B1/B2, полная история, GitHub origin) | **exit 0, «8 файлов, 41 находок», excluded 27** |
-| Полный pytest в чистом клоне `/tmp/regen` (7159caf + B1/B2, без посторонних правок) | **1749 passed, 63 skipped in 151.89s, exit 0** |
+| `scripts/check_reports.py` в чистом клоне `<tmp>/regen` (B1/B2, полная история, GitHub origin) | **exit 0, «8 файлов, 41 находок», excluded 27** |
+| Полный pytest в чистом клоне `<tmp>/regen` (7159caf + B1/B2, без посторонних правок) | **1749 passed, 63 skipped in 151.89s, exit 0** |
 | `scripts/check_reports.py` в рабочем дереве | exit 1: 27 vs 28 — untracked `examples/pqreadiness-out/report.html` |
 | check-runs GitHub: `fc2fd2b`, `0e339c1`, `379b48c`, `6b50ed1`, `774dd17` | `scan` = **success** |
 | check-run GitHub: `7159caf` (PR #65) | `scan` = **failure** (до исправлений B1/B2) |

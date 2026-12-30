@@ -47,7 +47,7 @@ New tests in `tests/test_report_history_registry.py` (existing tests not modifie
 
 ## 2. Tests and checks (all on the final files)
 
-Local cloud workspace (`/vercel/sandbox/repo`, `Linux 4.19.0-gvisor`, no bwrap/kotlinc/tsc):
+Local cloud workspace (`<repo>`, `Linux 4.19.0-gvisor`, no bwrap/kotlinc/tsc):
 - `tests/test_report_history_registry.py`: `28 passed in 18.67s`, exit 0.
 - Affected 9 suites: `444 passed, 86 skipped in 102.14s`, exit 0 — `LOCAL_AFFECTED_SUITES_STAGING.log`.
 - Full suite `-q -rsf --tb=short -p no:cacheprovider`: `1911 passed, 106 skipped in 215.57s`, exit 0 —
@@ -59,8 +59,8 @@ Local cloud workspace (`/vercel/sandbox/repo`, `Linux 4.19.0-gvisor`, no bwrap/k
   `pqreadiness/data/report_history_registry.json` until S2 is committed
   (`CHECK_REPORTS_CLI.stdout.txt`, `.stderr.txt`, `.exit_code.txt`).
 
-Instabox `traffic-sim-3` (`/tmp/pqr-s2-check-20261227-d`, HEAD `4e6d37fa22eb…`, synced files
-sha256-verified equal to local; bwrap 0.12.0, kernel 6.18.60-instabox, x86_64):
+Instabox `<instabox-host>` (`<tmp>/pqr-s2-check-20261227-d`, HEAD `4e6d37fa22eb…`, synced files
+sha256-verified equal to local; bwrap 0.12.0, kernel 6.18.60, x86_64):
 - Targeted rerun `tests/test_check_reports.py tests/test_report_history_registry.py tests/test_p1c_real_bwrap.py`
   with `PQR_REQUIRE_BWRAP=1`: exit 0, `112 passed in 28.28s` — `INSTABOX_TARGETED_RERUN_STAGING.log`.
 - Full suite with `PQR_REQUIRE_BWRAP=1`: exit 0, `1990 passed, 27 skipped in 388.62s` —

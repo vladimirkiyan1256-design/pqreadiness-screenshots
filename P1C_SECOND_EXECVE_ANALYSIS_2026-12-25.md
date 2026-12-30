@@ -503,7 +503,7 @@ on those numbers: require `pid > 0`, `pid == process.pid`, `uid == os.getuid()`,
 
 #### Reproduction (throwaway; run outside the repository, not committed)
 
-Run in `/tmp/p1c-cred-repro/repro.py` with `python3 -u repro.py` on this container:
+Run in `<tmp>/p1c-cred-repro/repro.py` with `python3 -u repro.py` on this container:
 `Linux 4.19.0-gvisor x86_64`, uid 1000, `CapEff: 0`, `NoNewPrivs: 1`, `Seccomp: 2`, `gcc`
 present. `unshare --pid --fork` and `unshare --user --map-root-user` both return `Operation not
 permitted`; `bwrap` is not installed. The PID values in the output are from that run.
@@ -3455,7 +3455,7 @@ static checks (2863-2930); §G (this revision-7 block 3230-3366; revision-6 sect
 historical and superseded where they differ). §H and the earlier revision-5/6 history text
 are unchanged except that note.
 
-## H. Incident: `/tmp/pqreadiness-screenshots-sync` removed 2026-12-25 19:49:26 UTC (read-only investigation)
+## H. Incident: `<tmp>/pqreadiness-screenshots-sync` removed 2026-12-25 19:49:26 UTC (read-only investigation)
 
 This section records the investigation requested after the harness final note "Also deleted in
 this run, though the request did not ask for it: pqreadiness-screenshots-sync" appeared on the
@@ -3465,7 +3465,7 @@ report.
 
 ### Exact facts from the command record
 
-- Path: `/tmp/pqreadiness-screenshots-sync` (absolute; `/tmp` is a 9p mount, not part of the
+- Path: `<tmp>/pqreadiness-screenshots-sync` (absolute; `/tmp` is a 9p mount, not part of the
   repository or any git worktree).
 - Command, recorded at 2026-12-25 19:49:30 UTC (allow decision 19:49:26 UTC; record
   `1798228268488139408#24`, effect record `#20`, epoch 1798228170.14 / 1798228166.07):
@@ -3477,7 +3477,7 @@ cd /tmp && rm -rf pqreadiness-screenshots-sync && git clone -q "https://github.c
 - Operation: `rm -rf pqreadiness-screenshots-sync` executed from `/tmp`, immediately followed
   in the same command by `git clone` into the same path. The path exists now as a fresh clone;
   its directory birth time is `2026-12-25 19:49:26.189932366 +0000`.
-- Current `/tmp/pqreadiness-screenshots-sync`: separate clone of
+- Current `<tmp>/pqreadiness-screenshots-sync`: separate clone of
   `https://github.com/vladimirkiyan1256-design/pqreadiness-screenshots.git`; branches `main`,
   `remotes/origin/main` only; `HEAD == origin/main ==
   7c6b8e5e41a02ac953e566c24a231df2c95e5dbf` ("Update second-execve analysis report to revision
@@ -3486,22 +3486,22 @@ cd /tmp && rm -rf pqreadiness-screenshots-sync && git clone -q "https://github.c
 
 ### What was deleted and what can be established
 
-- Deleted object: the single directory `/tmp/pqreadiness-screenshots-sync` and its contents,
+- Deleted object: the single directory `<tmp>/pqreadiness-screenshots-sync` and its contents,
   recursively. No other path was named in the command.
 - Whether an old directory existed at that path before 19:49:26 UTC cannot be established now:
   `/tmp` is a 9p mount with no block-device access, no open deleted handles were found, and the
   name was recreated by the clone. The searchable chat record (since ~18:05 UTC) contains no
   reference to `pqreadiness-screenshots-sync` before that command. Earlier turns used other
-  scratch clones, which still exist: `/tmp/shots-sync` (birth 01:28 UTC, HEAD `9760187`),
-  `/tmp/pqshots` (01:49 UTC, `e1791c2`), `/tmp/review-delta/screenshots` (12:57 UTC,
-  `d2fb939` → `5cfa5c1`), `/tmp/audits-repo` (18:22 UTC, `101ebc6`); `/tmp/audit-upload-check`
+  scratch clones, which still exist: `<tmp>/shots-sync` (birth 01:28 UTC, HEAD `9760187`),
+  `<tmp>/pqshots` (01:49 UTC, `e1791c2`), `<tmp>/review-delta/screenshots` (12:57 UTC,
+  `d2fb939` → `5cfa5c1`), `<tmp>/audits-repo` (18:22 UTC, `101ebc6`); `<tmp>/audit-upload-check`
   was `rm -rf` + fresh clone at 19:28 UTC for `79881c4` and explicitly removed with `rm -rf`
   at 19:29 UTC after the push — it does not exist now.
 - The harness final note is not proof that a populated directory was lost: the same note style
-  was emitted earlier for `/tmp/ord-a` and `/tmp/ord-b`, and both still exist on disk (birth
+  was emitted earlier for `<tmp>/ord-a` and `<tmp>/ord-b`, and both still exist on disk (birth
   2026-12-24 21:59 UTC). The note follows a delete command in the run, not verified data loss.
 - The old path, if it existed, was not a git worktree of the main repository (`git worktree
-  list` shows only `/vercel/sandbox/repo`, `/tmp/ci-repro`, `/tmp/pr58wt`). Its git nature
+  list` shows only `<repo>`, `<tmp>/ci-repro`, `<tmp>/pr58wt`). Its git nature
   cannot be checked now. The replacement is a separate clone with its own `.git` and remote
   `origin` = the URL above.
 - Last known remote `main` before the clone: `79881c4` (19:28:51 UTC, printed by `git log
@@ -3514,7 +3514,8 @@ cd /tmp && rm -rf pqreadiness-screenshots-sync && git clone -q "https://github.c
   files were byte-identical except `FINAL_READINESS_REAUDIT.md` (local 314 lines, sha256
   `fd0351e66b2bd9fdf4d60a00681f89143303be975dd55ad9b7e3dde6afc1a9a6`; clone 316 lines, sha256
   `4a003b5f6d24a3e5c0fe42472ce93268eff9cae1d785678fa6b00f5fc0377cf8`; the clone copy is newer
-  and this discrepancy predates the incident). No audit content is visible only in the deleted
+  and this discrepancy predates the incident; the local copy was path-normalized on
+  2026-12-30, sha256 `65a7463171b8c26d4a99f5fdc61359d15082a3187fb75a075885d3dc6ef02312`). No audit content is visible only in the deleted
   path from the current clone and local directory.
 - Recoverability: from this container, none for deleted contents (9p mount, no snapshot/block
   device access, no open fd, no Trash). The screenshots repository is safe and reproducible by
@@ -3523,15 +3524,15 @@ cd /tmp && rm -rf pqreadiness-screenshots-sync && git clone -q "https://github.c
 
 ### Safe recovery plan (not executed)
 
-1. Do nothing destructive. `/tmp/pqreadiness-screenshots-sync` currently holds a clean clone at
+1. Do nothing destructive. `<tmp>/pqreadiness-screenshots-sync` currently holds a clean clone at
    pushed HEAD `7c6b8e5`; leave it alone until the remote is re-checked.
-2. Read-only remote check: `git -C /tmp/pqreadiness-screenshots-sync fetch --prune origin &&
-   git -C /tmp/pqreadiness-screenshots-sync log --all --oneline`; session commits `9760187`,
+2. Read-only remote check: `git -C <tmp>/pqreadiness-screenshots-sync fetch --prune origin &&
+   git -C <tmp>/pqreadiness-screenshots-sync log --all --oneline`; session commits `9760187`,
    `e1791c2`, `dcef84c`, `d2fb939`, `5cfa5c1`, `101ebc6`, `79881c4`, `7c6b8e5` are on
    `origin/main`; no other branch exists.
 3. If the host/workspace provider keeps a snapshot or backup of `/tmp` from before
-   2026-12-25 19:49:26 UTC, restore only `/tmp/pqreadiness-screenshots-sync` from it to a new
-   path (for example `/tmp/recovered-pqreadiness-screenshots-sync`), then diff it against the
+   2026-12-25 19:49:26 UTC, restore only `<tmp>/pqreadiness-screenshots-sync` from it to a new
+   path (for example `<tmp>/recovered-pqreadiness-screenshots-sync`), then diff it against the
    fresh clone before copying anything; do not overwrite the current path.
 4. If no snapshot exists, accept the loss of the scratch clone: committed data is on `origin`;
    untracked files are not recoverable. Check sibling scratch clones and
@@ -3544,10 +3545,10 @@ cd /tmp && rm -rf pqreadiness-screenshots-sync && git clone -q "https://github.c
 
 - Command record `1798228268488139408#24` (19:49:30 UTC) and allow `#20` (19:49:26 UTC): exact
   command above.
-- `stat /tmp/pqreadiness-screenshots-sync`: birth `2026-12-25 19:49:26.189932366 +0000`;
+- `stat <tmp>/pqreadiness-screenshots-sync`: birth `2026-12-25 19:49:26.189932366 +0000`;
   `git status --porcelain` 0 lines; HEAD `7c6b8e5e41a02ac953e566c24a231df2c95e5dbf`; origin/main
   same.
-- `/tmp/ord-a`, `/tmp/ord-b` still exist (birth 2026-12-24 21:59 UTC): precedent for the note.
+- `<tmp>/ord-a`, `<tmp>/ord-b` still exist (birth 2026-12-24 21:59 UTC): precedent for the note.
 - After appending this section, this report differs from the clone and remote (which hold
   revision 3) until deliberately uploaded; this is the only file changed by revision 4.
 
@@ -4098,7 +4099,7 @@ P1-C is committed. Existing tests do not pin the `(0, 6)` write: the new item 12
 
 ### 9.3 prlimit64 equivalence: evidence
 
-Method (scratch script in `/tmp/rev8check/sim.py`, Python 3.11.2): extracted the constants
+Method (scratch script in `<tmp>/rev8check/sim.py`, Python 3.11.2): extracted the constants
 block and the builder block from this file, executed them, and evaluated both BPF programs
 with a small cBPF interpreter over a packed `struct seccomp_data`. The HEAD program is a
 hand transcription of `_install_child_filter()` from
@@ -4159,7 +4160,7 @@ blocking defect found in T1-T15:
 
 - `AUDIT_ARCH` references: `grep -n 'ARCH'` over the §B.6.0 builder/installer listing shows
   no remaining bare `ARCH` inside `_SECCOMP_SOURCE`.
-- Re-ran the `/tmp/rev8check/sim.py` comparison after the `AUDIT_ARCH` edit: the constants
+- Re-ran the `<tmp>/rev8check/sim.py` comparison after the `AUDIT_ARCH` edit: the constants
   and builder blocks execute with no alias, 880/880 prlimit64 cases match HEAD.
 - Item 12 edit grew §F.1 item 12 from 44 to 60 lines; the revision 8 location index (§8.6)
   stays valid for content before line 2794, and every index line after that shifts by +16

@@ -6,9 +6,9 @@ Local run this turn (3 files, real_bwrap file excluded):
 $ .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_p1c_process_isolation.py tests/test_p1c_notif.py tests/test_python_supervisor.py
 88 passed in 16.65s   EXIT:0
 
-## Instabox machine m_agqw2taf4exx6olmklnyufpzb4 (has /usr/bin/bwrap)
+## Instabox machine m_<redacted> (has /usr/bin/bwrap)
 Previous turn of this chat (2026-12-27, task "Продолжи"), verbatim stored result:
-$ cd /tmp/pqr-bwrap && PQR_REQUIRE_BWRAP=1 python3 -m pytest -q tests/test_p1c_real_bwrap.py tests/test_p1c_process_isolation.py tests/test_p1c_notif.py tests/test_python_supervisor.py
+$ cd <tmp>/pqr-bwrap && PQR_REQUIRE_BWRAP=1 python3 -m pytest -q tests/test_p1c_real_bwrap.py tests/test_p1c_process_isolation.py tests/test_p1c_notif.py tests/test_python_supervisor.py
 106 passed in 22.30s   (exit 0)
 88 local non-bwrap tests + 18 tests in tests/test_p1c_real_bwrap.py = 106; 0 skipped.
 

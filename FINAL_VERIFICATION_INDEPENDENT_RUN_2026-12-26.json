@@ -3,9 +3,9 @@
   "runId": "independent-final-verification-2026-12-26T19:15:26Z",
   "startedUtc": "2026-12-26T19:15:26Z",
   "finishedUtc": "2026-12-26T19:22:11Z",
-  "workspace": "/vercel/sandbox/repo",
+  "workspace": "<repo>",
   "gitHead": "4e6d37fa22eb81d3c4e89edc7873ff616f3b5492",
-  "cwd": "/vercel/sandbox/repo",
+  "cwd": "<repo>",
   "python3Path": "/vercel/sandbox/.venv/bin/python3",
   "python3Version": "Python 3.11.2",
   "envProvisioning": {
@@ -34,7 +34,7 @@
       "note": "bwrap is not installed on this machine; bwrap-dependent tests are among the 75 skipped."
     },
     "compileall": {
-      "command": "PYTHONPYCACHEPREFIX=/tmp/pqr-independent-pycache .venv/bin/python -m compileall -q pqreadiness tests scripts",
+      "command": "PYTHONPYCACHEPREFIX=<tmp>/pqr-independent-pycache .venv/bin/python -m compileall -q pqreadiness tests scripts",
       "exitCode": 0,
       "stderrBytes": 0
     },

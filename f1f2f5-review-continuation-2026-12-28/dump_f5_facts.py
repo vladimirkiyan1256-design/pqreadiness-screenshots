@@ -4,7 +4,7 @@ Runs outside pytest: loads tests/test_p1c_real_bwrap.py by path, extracts the
 exact probe source of test_real_bwrap_target_cannot_open_relay_proc_fds and
 re-runs it through harness.run_program, then writes run.result as JSON.
 
-Usage: python3 dump_f5_facts.py /tmp/pqr-f1f2f5 /tmp/f5_facts_<tag>.json
+Usage: python3 dump_f5_facts.py <tmp>/pqr-f1f2f5 <tmp>/f5_facts_<tag>.json
 """
 from __future__ import annotations
 

@@ -13,8 +13,8 @@ remote).
 | `git.py` | `pqreadiness/git.py` at HEAD | full file (new vs `3a2c13f`; later fix `a46204e` applied) |
 | `PROBE_test_real_bwrap_target_cannot_open_relay_proc_fds.py` | `tests/test_p1c_real_bwrap.py:1198-1310` | verbatim probe + assertions (test file sha256 `be8f081484f1de6661de31fc4c136a5a340e113976a2bf62565fed6992b75b85`) |
 | `dump_f5_facts.py` | this folder | standalone re-run helper (loads the test module by path, calls `_run_program`) |
-| `F5_PROBE_FACTS_ROOT_2026-12-28.json` | instabox `traffic-sim-3`, root run | raw probe payload captured by a pytest plugin wrapping `_expect_payload`; the test itself passed (`1 passed, 24 deselected`) |
-| `F5_PROBE_FACTS_UID1000_2026-12-28.json` | instabox `traffic-sim-3`, uid 1000 run | same, non-root; `1 passed, 24 deselected` |
+| `F5_PROBE_FACTS_ROOT_2026-12-28.json` | instabox `<instabox-host>`, root run | raw probe payload captured by a pytest plugin wrapping `_expect_payload`; the test itself passed (`1 passed, 24 deselected`) |
+| `F5_PROBE_FACTS_UID1000_2026-12-28.json` | instabox `<instabox-host>`, uid 1000 run | same, non-root; `1 passed, 24 deselected` |
 
 ## Key facts from the root run
 
@@ -31,7 +31,7 @@ remote).
 ## Provenance commands (instabox, 2026-12-28)
 
 ```
-cd /tmp/pqr-f1f2f5 && python3 -m pytest -q -p no:cacheprovider -p pqr_dumpplugin \
+cd <tmp>/pqr-f1f2f5 && python3 -m pytest -q -p no:cacheprovider -p pqr_dumpplugin \
   tests/test_p1c_real_bwrap.py -k target_cannot_open_relay_proc_fds
 # pqr_dumpplugin wraps tests' _expect_payload and dumps every run.result
 # as JSON to $F5_FACTS_OUT; root run via sudo -n env, uid1000 run plain.

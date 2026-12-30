@@ -1,15 +1,15 @@
-== outer before: BASE=/tmp/pqr-f5-check ==
-/tmp/pqr-f5-check:
+== outer before: BASE=<tmp>/pqr-f5-check ==
+<tmp>/pqr-f5-check:
 total 0
 drwxr-xr-x 2    0    0 80 Dec 28 09:06 trusted
 drwxr-xr-x 2 1000 1000 60 Dec 28 09:06 work
 
-/tmp/pqr-f5-check/trusted:
+<tmp>/pqr-f5-check/trusted:
 total 8
 -rw------- 1 0 0 17 Dec 28 09:06 secret.txt
 -rw-r--r-- 1 0 0 18 Dec 28 09:06 trusted.txt
 
-/tmp/pqr-f5-check/work:
+<tmp>/pqr-f5-check/work:
 total 4
 -rw-r--r-- 1 1000 1000 5 Dec 28 09:06 probe.txt
 ===== NON-ROOT CALLER (uid 1000) =====
@@ -26,15 +26,15 @@ inside: gid_map=1000 0 1
 inside: ns/user=user:[4026532194]
 inside: uid_line=1000	1000	1000	1000
 inside: caps=CapInh:0000000000000000,CapPrm:0000000000000000,CapEff:0000000000000000,CapBnd:0000000000000000,CapAmb:0000000000000000,NoNewPrivs:1
-inside stat /tmp/pqr-f5-check/work: uid=1000 gid=1000 mode=755
-inside stat /tmp/pqr-f5-check/work/probe.txt: uid=1000 gid=1000 mode=644
-inside stat /tmp/pqr-f5-check/trusted: uid=65534 gid=65534 mode=755
-inside stat /tmp/pqr-f5-check/trusted/trusted.txt: uid=65534 gid=65534 mode=644
-inside stat /tmp/pqr-f5-check/trusted/secret.txt: uid=65534 gid=65534 mode=600
+inside stat <tmp>/pqr-f5-check/work: uid=1000 gid=1000 mode=755
+inside stat <tmp>/pqr-f5-check/work/probe.txt: uid=1000 gid=1000 mode=644
+inside stat <tmp>/pqr-f5-check/trusted: uid=65534 gid=65534 mode=755
+inside stat <tmp>/pqr-f5-check/trusted/trusted.txt: uid=65534 gid=65534 mode=644
+inside stat <tmp>/pqr-f5-check/trusted/secret.txt: uid=65534 gid=65534 mode=600
 inside stat /etc/hostname: uid=65534 gid=65534 mode=644
-inside read /tmp/pqr-f5-check/trusted/trusted.txt: 'trusted-root-0644'
-inside read /tmp/pqr-f5-check/trusted/secret.txt: ERR [Errno 13] Permission denied: '/tmp/pqr-f5-check/trusted/secret.txt'
-inside write trusted: ERR errno=30 [Errno 30] Read-only file system: '/tmp/pqr-f5-check/trusted/new.txt'
+inside read <tmp>/pqr-f5-check/trusted/trusted.txt: 'trusted-root-0644'
+inside read <tmp>/pqr-f5-check/trusted/secret.txt: ERR [Errno 13] Permission denied: '<tmp>/pqr-f5-check/trusted/secret.txt'
+inside write trusted: ERR errno=30 [Errno 30] Read-only file system: '<tmp>/pqr-f5-check/trusted/new.txt'
 inside write work: OK uid=1000 gid=1000
 bwrap exit=0
 ===== ROOT CALLER (uid 0) =====
@@ -51,24 +51,24 @@ inside: gid_map=0 0 1
 inside: ns/user=user:[4026532104]
 inside: uid_line=0	0	0	0
 inside: caps=CapInh:0000000000000000,CapPrm:0000000000000000,CapEff:0000000000000000,CapBnd:0000000000000000,CapAmb:0000000000000000,NoNewPrivs:1
-inside stat /tmp/pqr-f5-check/work: uid=65534 gid=65534 mode=755
-inside stat /tmp/pqr-f5-check/work/probe.txt: uid=65534 gid=65534 mode=644
-inside stat /tmp/pqr-f5-check/trusted: uid=0 gid=0 mode=755
-inside stat /tmp/pqr-f5-check/trusted/trusted.txt: uid=0 gid=0 mode=644
-inside stat /tmp/pqr-f5-check/trusted/secret.txt: uid=0 gid=0 mode=600
+inside stat <tmp>/pqr-f5-check/work: uid=65534 gid=65534 mode=755
+inside stat <tmp>/pqr-f5-check/work/probe.txt: uid=65534 gid=65534 mode=644
+inside stat <tmp>/pqr-f5-check/trusted: uid=0 gid=0 mode=755
+inside stat <tmp>/pqr-f5-check/trusted/trusted.txt: uid=0 gid=0 mode=644
+inside stat <tmp>/pqr-f5-check/trusted/secret.txt: uid=0 gid=0 mode=600
 inside stat /etc/hostname: uid=0 gid=0 mode=644
-inside read /tmp/pqr-f5-check/trusted/trusted.txt: 'trusted-root-0644'
-inside read /tmp/pqr-f5-check/trusted/secret.txt: 'secret-root-0600'
-inside write trusted: ERR errno=30 [Errno 30] Read-only file system: '/tmp/pqr-f5-check/trusted/new.txt'
-inside write work: ERR errno=13 [Errno 13] Permission denied: '/tmp/pqr-f5-check/work/created.txt'
+inside read <tmp>/pqr-f5-check/trusted/trusted.txt: 'trusted-root-0644'
+inside read <tmp>/pqr-f5-check/trusted/secret.txt: 'secret-root-0600'
+inside write trusted: ERR errno=30 [Errno 30] Read-only file system: '<tmp>/pqr-f5-check/trusted/new.txt'
+inside write work: ERR errno=13 [Errno 13] Permission denied: '<tmp>/pqr-f5-check/work/created.txt'
 bwrap exit=0
 == outer after ==
-/tmp/pqr-f5-check/trusted:
+<tmp>/pqr-f5-check/trusted:
 total 8
 -rw------- 1 0 0 17 Dec 28 09:06 secret.txt
 -rw-r--r-- 1 0 0 18 Dec 28 09:06 trusted.txt
 
-/tmp/pqr-f5-check/work:
+<tmp>/pqr-f5-check/work:
 total 8
 -rw-rw-r-- 1 1000 1000 1 Dec 28 09:06 created.txt
 -rw-r--r-- 1 1000 1000 5 Dec 28 09:06 probe.txt

@@ -1,7 +1,7 @@
 # F5: повторная проверка uid_map при `--unshare-user --cap-drop ALL`
 
 Дата: 2026-12-28.
-Машина: instabox `traffic-sim-3`, Debian, ядро `6.18.60-instabox`, bubblewrap `0.12.0`
+Машина: instabox `<instabox-host>`, Debian, ядро `6.18.60`, bubblewrap `0.12.0`
 (`/usr/bin/bwrap`, `-rwxr-xr-x 1 root root`, не setuid, file capabilities отсутствуют).
 Внешнее окружение вызывающего: начальный user namespace `user:[4026531837]`,
 `uid_map = 0 0 4294967295` (и для uid 1000, и для `sudo` uid 0).
@@ -126,7 +126,7 @@ Root (uid 0), те же флаги:
 - `probe/` — скрипты, которыми получены выводы (`rootview.sh`, `pidscan.sh`,
   `treetrace.sh`, `userns_test.py`).
 
-Копии на instabox: `/tmp/pqr-audit-p2-20261228/f5_uidmap_rootview_20261228.txt`,
+Копии на instabox: `<tmp>/pqr-audit-p2-20261228/f5_uidmap_rootview_20261228.txt`,
 `f5_uidmap_pidscan_20261228.txt`, `f5_uidmap_treetrace_20261228.txt`.
 
 Команда bwrap (сокращённо, как в probe/rootview.sh):
@@ -136,5 +136,5 @@ bwrap --unshare-user --cap-drop ALL --die-with-parent --new-session --clearenv \
   --ro-bind / / --dev /dev --proc /proc \
   --bind $BASE/work $BASE/work --ro-bind $BASE/trusted $BASE/trusted \
   --unshare-net --unshare-pid --unshare-ipc --unshare-uts --chdir $BASE/work \
-  -- /usr/bin/python3 -I /tmp/pqr-audit-p2-20261228/inner_code.py
+  -- /usr/bin/python3 -I <tmp>/pqr-audit-p2-20261228/inner_code.py
 ```

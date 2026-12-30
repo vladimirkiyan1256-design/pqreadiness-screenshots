@@ -1,7 +1,7 @@
 S2 remediation — test results and commands (2026-12-27 UTC)
 HEAD: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492 (unchanged; working tree only)
 
-=== Local cloud workspace (/vercel/sandbox/repo) ===
+=== Local cloud workspace (<repo>) ===
 
 1) Full pytest suite (final code, after staging-contract follow-up)
    Command: PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -rsf --tb=short -p no:cacheprovider
@@ -56,9 +56,13 @@ HEAD: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492 (unchanged; working tree only)
    Result: 17 files in S2 diff; 0 of REPORT_PATHS touched; 0 deleted files vs 4e6d37f
    Files: S2_SOURCE_ONLY_DIFF_4e6d37f.diff, S2_SOURCE_ONLY_NAME_STATUS.txt,
           S2_SOURCE_ONLY_STAT.txt, S2_TESTS_ONLY_DIFF_4e6d37f.diff
+   Note: the same bytes (sha256 c62c86225de5942c4888163faf21934be7388b2f9a7f113030a1bafcdd3176ac)
+         exist in three evidence folders: s2-remediation-2026-12-27/S2_SOURCE_ONLY_DIFF_4e6d37f.diff,
+         s2-final-freeze-2026-12-27/FINAL_S2_SOURCE_ONLY_DIFF_4e6d37f.diff and
+         s2-verification-addendum-2026-12-27/REGENERATED_S2_SOURCE_ONLY_DIFF_4e6d37f.diff
 
 8) Registry completeness + clean detached worktree at HEAD (+ untracked registry)
-   Command: git worktree add --detach /tmp/pqr-detached-clean-20261227b 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
+   Command: git worktree add --detach <tmp>/pqr-detached-clean-20261227b 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
             cp pqreadiness/data/report_history_registry.json <worktree>/pqreadiness/data/
             python (working-tree scripts/check_reports.py against clean root)
    Exit code: 0 (script prints its own results)
@@ -82,8 +86,8 @@ HEAD: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492 (unchanged; working tree only)
    Reason: the registry file is still uncommitted (it must be committed as part of S2; this run forbids commits).
    Files: CHECK_REPORTS_CLI.stdout.txt, CHECK_REPORTS_CLI.stderr.txt (0 bytes), CHECK_REPORTS_CLI.exit_code.txt
 
-=== Instabox machine traffic-sim-3 (workspace /tmp/pqr-s2-check-20261227-d) ===
-Environment: Debian 13 (trixie), Linux 6.18.60-instabox, bwrap 0.12.0, OpenJDK 21.0.13.1,
+=== Instabox machine <instabox-host> (workspace <tmp>/pqr-s2-check-20261227-d) ===
+Environment: Debian 13 (trixie), Linux 6.18.60, bwrap 0.12.0, OpenJDK 21.0.13.1,
 kotlinc /usr/local/bin/kotlinc, node v22.23.3, tsc /usr/local/bin/tsc; HEAD 4e6d37f, 494 commits.
 
 10) Full suite with real bwrap
@@ -109,19 +113,19 @@ kotlinc /usr/local/bin/kotlinc, node v22.23.3, tsc /usr/local/bin/tsc; HEAD 4e6d
     Log: INSTABOX_BWRAP_TARGETED.log
 
 13) Synced file hashes
-    Local sha256 of the 17 S2 files (computed in /vercel/sandbox/repo):
+    Local sha256 of the 17 S2 files (computed in <repo>):
       5800b5839608f7037eff151a1632f60eccd4842e6c850c21023786de7acd52cb  .github/workflows/crypto-readiness.yml
       (full list: SHA256SUMS.txt)
     tests/test_languages.py              d85680bf9421d76092d8429741a1aa9f01134a48e8263c5372436fb785c8cf53
     tests/test_report_history_registry.py 1d48c594931242f18476acc67015a67bd92d902fd4d7f420415672e5ed8da68d
-    Remote sha256 (Instabox, printed by /tmp/sync_ib.py) matched the local values line for line.
+    Remote sha256 (Instabox, printed by <tmp>/sync_ib.py) matched the local values line for line.
 
-=== Instabox traffic-sim-3 — staging-contract follow-up (final code) ===
+=== Instabox <instabox-host> — staging-contract follow-up (final code) ===
 
 Local sha256 of the two changed files (must equal Instabox):
   5ca143a06f3b637c223a0a5219c92df04d885b7b5c21bf5272a519c011ab1f4c  scripts/check_reports.py
   508504580c5bd9fb6a71013e643e687fbf98c6c027e7c1159b67c99b1e9331fe  tests/test_report_history_registry.py
-Instabox (`/tmp/pqr-s2-check-20261227-d`, HEAD 4e6d37fa22eb…) sha256 of both files matched.
+Instabox (`<tmp>/pqr-s2-check-20261227-d`, HEAD 4e6d37fa22eb…) sha256 of both files matched.
 
 14) Targeted rerun of the changed files with real bwrap
     Command: PYTHONDONTWRITEBYTECODE=1 PQR_REQUIRE_BWRAP=1 python3 -m pytest -q -p no:cacheprovider \

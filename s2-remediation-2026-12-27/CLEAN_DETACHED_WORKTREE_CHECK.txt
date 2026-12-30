@@ -1,4 +1,4 @@
-Command: git worktree add --detach /tmp/pqr-detached-clean-20261227c 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492; cp pqreadiness/data/report_history_registry.json <worktree>/pqreadiness/data/; python (working-tree scripts/check_reports.py against clean root)
+Command: git worktree add --detach <tmp>/pqr-detached-clean-20261227c 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492; cp pqreadiness/data/report_history_registry.json <worktree>/pqreadiness/data/; python (working-tree scripts/check_reports.py against clean root)
 Preparing worktree (detached HEAD 4e6d37f)
 HEAD is now at 4e6d37f fix: verify report commit against full source SHA prefix
 HEAD: 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492

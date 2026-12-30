@@ -17,12 +17,12 @@ HEAD: `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`, ветка `feat/stage6-depend
 
 Тесты отчётности: `tests/test_check_reports.py tests/test_report_consistency.py tests/test_report_details.py tests/test_phase10_reporting.py` → `136 passed in 7.00s`, exit 0.
 
-Контрольный эксперимент — чистый клон HEAD (`git clone --no-hardlinks` в `/tmp/check-clean-clone`):
+Контрольный эксперимент — чистый клон HEAD (`git clone --no-hardlinks` в `<tmp>/check-clean-clone`):
 
 - с URL origin клона `https://github.com/vladimirkiyan1256-design/pqreadiness.git`;
 - `python scripts/check_reports.py` → exit 0: `отчёты соответствуют генератору: 8 файлов, 41 находок`.
 
-Тот же клон до замены origin (локальный путь `/vercel/sandbox/repo`) падал только на 6 строках паспорта `Источник:` — расхождений по `excluded` и `project_commit` не было. Значит, закоммиченные отчёты HEAD соответствуют чистому дереву HEAD; все 18 расхождений созданы состоянием рабочего дерева.
+Тот же клон до замены origin (локальный путь `<repo>`) падал только на 6 строках паспорта `Источник:` — расхождений по `excluded` и `project_commit` не было. Значит, закоммиченные отчёты HEAD соответствуют чистому дереву HEAD; все 18 расхождений созданы состоянием рабочего дерева.
 
 ## 2. Причина 1 — состав scan scope
 
@@ -96,7 +96,7 @@ HEAD: `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`, ветка `feat/stage6-depend
 
 ### Проверка правила в одноразовом клоне
 
-В `/tmp/check-clean-clone` поверх `4e6d37f` сделан тестовый коммит только с `pqreadiness-out/report.md` (новый HEAD `4967cf384c6b…`; коммит только в `/tmp`, не в PQReadiness). После него:
+В `<tmp>/check-clean-clone` поверх `4e6d37f` сделан тестовый коммит только с `pqreadiness-out/report.md` (новый HEAD `4967cf384c6b…`; коммит только в `/tmp`, не в PQReadiness). После него:
 
 ```
 expected_source_commit = 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
@@ -127,4 +127,4 @@ source_commit(HEAD)    = 4e6d37fa22eb81d3c4e89edc7873ff616f3b5492
 - `scripts/check_reports.py --write` не запускался; `pqreadiness-out/*` не изменялись.
 - Коммитов, push, merge, reset/clean/restore в PQReadiness не было.
 - Код и тесты не изменялись; `136 passed` относится к неизменённым тестам отчётности.
-- Временные клоны проверки находились только в `/tmp` (`/tmp/check-clean-clone`).
+- Временные клоны проверки находились только в `/tmp` (`<tmp>/check-clean-clone`).

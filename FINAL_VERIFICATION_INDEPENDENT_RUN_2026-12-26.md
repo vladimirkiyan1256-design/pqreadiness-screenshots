@@ -3,7 +3,7 @@
 - **Run ID:** `independent-final-verification-2026-12-26T19:15:26Z`
 - **Started (UTC):** 2026-12-26T19:15:26Z
 - **Finished (UTC):** 2026-12-26T19:22:11Z
-- **Workspace / cwd:** `/vercel/sandbox/repo`
+- **Workspace / cwd:** `<repo>`
 - **Git HEAD:** `4e6d37fa22eb81d3c4e89edc7873ff616f3b5492`
 - **Interpreter:** `/vercel/sandbox/.venv/bin/python3` (Python 3.11.2)
 - **Gate result:** `checksPassed: 1`, `checksFailed: 0`, `checksPassedCommands: [python3 -]`, `checksFailedCommands: []`
@@ -113,7 +113,7 @@ s....................................................................... [ 36%]
 ### compileall — exit 0
 
 Command:
-`PYTHONPYCACHEPREFIX=/tmp/pqr-independent-pycache .venv/bin/python -m compileall -q pqreadiness tests scripts`
+`PYTHONPYCACHEPREFIX=<tmp>/pqr-independent-pycache .venv/bin/python -m compileall -q pqreadiness tests scripts`
 
 Result: exit code 0, stderr empty (bytecode redirected to `/tmp`, no repo files written).
 

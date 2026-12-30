@@ -14,7 +14,7 @@ Both new diffs are `git diff --binary 4e6d37f` (with an intent-to-add temporary 
 
 ## What was actually tested (which bytes)
 
-Instabox clone `/tmp/pqr-s2-check-20261227-d` = HEAD `4e6d37f` + 12 uploaded files. Their sha256 on the clone now equals the current working tree, including `tests/test_languages.py` `67b445d55de99979ac0536e228704923ac336a1f34a72236c12a5263b726fe61` (the file edited at 16:01, before the clone upload). So the earlier `258 passed` and `20 passed, 238 deselected` runs were on the same code/test/data bytes as the current tree:
+Instabox clone `<tmp>/pqr-s2-check-20261227-d` = HEAD `4e6d37f` + 12 uploaded files. Their sha256 on the clone now equals the current working tree, including `tests/test_languages.py` `67b445d55de99979ac0536e228704923ac336a1f34a72236c12a5263b726fe61` (the file edited at 16:01, before the clone upload). So the earlier `258 passed` and `20 passed, 238 deselected` runs were on the same code/test/data bytes as the current tree:
 
 - `pqreadiness/harness.py`
 - `pqreadiness/verification/evidence.py`

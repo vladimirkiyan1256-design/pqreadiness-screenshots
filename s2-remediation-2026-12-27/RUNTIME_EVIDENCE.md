@@ -7,8 +7,8 @@ All source/test changes are in the working tree. See `TEST_RESULTS.txt` for comm
 
 | Runtime | Facts |
 |---|---|
-| Local cloud workspace (`/vercel/sandbox/repo`) | `Linux 4.19.0-gvisor`; Python 3.11.2 (`.venv`); Node v24.23.0; OpenJDK 21.0.13.1 LTS; **no `bwrap`**, no `kotlinc`, no `tsc` (`command -v` prints nothing for all three) |
-| Instabox machine `traffic-sim-3` (`m_agqw2taf4exx6olmklnyufpzb4`), workspace `/tmp/pqr-s2-check-20261227-d` | Debian GNU/Linux 13 (trixie); `Linux 6.18.60-instabox`; `/usr/bin/bwrap` **bubblewrap 0.12.0**; `/usr/bin/java` OpenJDK 21.0.13.1; `/usr/local/bin/kotlinc`; Node v22.23.3; `/usr/local/bin/tsc`; full-history clone (`git rev-list --count HEAD` = 494) at `4e6d37f`. The 17 S2 files were synced and their sha256 compared equal to local (see `TEST_RESULTS.txt`). |
+| Local cloud workspace (`<repo>`) | `Linux 4.19.0-gvisor`; Python 3.11.2 (`.venv`); Node v24.23.0; OpenJDK 21.0.13.1 LTS; **no `bwrap`**, no `kotlinc`, no `tsc` (`command -v` prints nothing for all three) |
+| Instabox machine `<instabox-host>` (`m_<redacted>`), workspace `<tmp>/pqr-s2-check-20261227-d` | Debian GNU/Linux 13 (trixie); `Linux 6.18.60`; `/usr/bin/bwrap` **bubblewrap 0.12.0**; `/usr/bin/java` OpenJDK 21.0.13.1; `/usr/local/bin/kotlinc`; Node v22.23.3; `/usr/local/bin/tsc`; full-history clone (`git rev-list --count HEAD` = 494) at `4e6d37f`. The 17 S2 files were synced and their sha256 compared equal to local (see `TEST_RESULTS.txt`). |
 
 Because the local host has no `bwrap`, every test marked `require_bwrap` skips locally with the message
 `bubblewrap OS sandbox is unavailable; dynamic probes are refused as unsupported`
@@ -16,7 +16,7 @@ Because the local host has no `bwrap`, every test marked `require_bwrap` skips l
 
 ## Real bwrap / USER_NOTIF / boundary runs (Instabox)
 
-Command (workspace `/tmp/pqr-s2-check-20261227-d`):
+Command (workspace `<tmp>/pqr-s2-check-20261227-d`):
 `PYTHONDONTWRITEBYTECODE=1 PQR_REQUIRE_BWRAP=1 python3 -m pytest -q -p no:cacheprovider tests/test_p1c_real_bwrap.py --tb=short -rf`
 Result: exit 0, `21 passed in 22.26s` — log `INSTABOX_BWRAP_TARGETED.log`.
 
@@ -40,7 +40,7 @@ exit 0, `2012 passed in 415.60s` — log `INSTABOX_FULL_PYTEST.log` (no skips; r
   (includes the 27 kotlin cases and 21 real-bwrap cases) — `INSTABOX_LANGUAGES_RERUN_STAGING.log`.
 - Local skips (no bwrap/kotlinc/tsc/csharp): 106 instances from 58 SKIPPED lines, per-file and
   per-reason table plus raw lines in `LOCAL_SKIPPED_TESTS.txt`.
-- USER_NOTIF runtime evidence is x86_64 only (kernel 6.18.60-instabox); aarch64 was not run and is
+- USER_NOTIF runtime evidence is x86_64 only (kernel 6.18.60); aarch64 was not run and is
   not proven.
 
 ### New tests in `tests/test_p1c_real_bwrap.py`
@@ -65,7 +65,7 @@ The Instabox bwrap run's log shows `21 passed`, which includes these boundary te
 ## NOT RUN (with reason)
 
 - **Creating a real S2 commit and checking `source_commit(S2) == S2` against that commit**: NOT RUN — the task forbids commits, push and ref changes. Verified structurally (`SOURCE_ONLY_PATH_CHECK.txt`: S2 diff touches 17 files, 0 of the 8 `REPORT_PATHS`, 0 deletions) and by unit tests over temporary repositories in `tests/test_report_history_registry.py` (`test_s2_precondition_*`, lines 437–514).
-- **Real bwrap/USER_NOTIF tests on the local cloud workspace**: NOT RUN locally — `bwrap` is not installed on the gVisor host (`command -v bwrap` empty; 21 tests skip with the reason above). They were run on Instabox (bubblewrap 0.12.0, kernel 6.18.60-instabox).
+- **Real bwrap/USER_NOTIF tests on the local cloud workspace**: NOT RUN locally — `bwrap` is not installed on the gVisor host (`command -v bwrap` empty; 21 tests skip with the reason above). They were run on Instabox (bubblewrap 0.12.0, kernel 6.18.60).
 - **Hosted GitHub Actions CI**: NOT RUN — the review forbids push/commit; the workflow only runs on pushed commits.
 - **aarch64 USER_NOTIF**: NOT RUN — no aarch64 host/emulator available; evidence is x86_64 only.
 - **R2 generation / report rebuild / `check_reports.py --write`**: NOT RUN — forbidden by the task (reports must not be regenerated or changed).

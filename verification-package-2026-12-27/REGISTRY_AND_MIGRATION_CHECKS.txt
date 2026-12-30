@@ -5,7 +5,7 @@ No --write and no --migrate were executed; no repository file, test, report or G
 
 ## 1. CLI check (default mode, read-only)
 
-$ cd /vercel/sandbox/repo && PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/check_reports.py
+$ cd <repo> && PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/check_reports.py
 
 живое рабочее дерево не проверялось: проверен только чистый detached worktree закоммиченного HEAD 4e6d37fa22eb (в рабочем дереве есть незакоммиченные изменения)
 проверка закоммиченного HEAD ? не прошла (1 расхождений):

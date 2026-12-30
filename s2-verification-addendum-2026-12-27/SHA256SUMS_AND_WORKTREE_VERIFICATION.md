@@ -50,6 +50,10 @@ No commit, push, ref change, or source/test edit was made; S2 remains frozen in 
 
 - Regenerated diff sha256 `c62c86225de5942c4888163faf21934be7388b2f9a7f113030a1bafcdd3176ac`,
   identical (`cmp`) to `s2-final-freeze-2026-12-27/FINAL_S2_SOURCE_ONLY_DIFF_4e6d37f.diff`.
+  The same bytes are kept in all three evidence folders:
+  `s2-remediation-2026-12-27/S2_SOURCE_ONLY_DIFF_4e6d37f.diff`,
+  `s2-final-freeze-2026-12-27/FINAL_S2_SOURCE_ONLY_DIFF_4e6d37f.diff` and
+  `s2-verification-addendum-2026-12-27/REGENERATED_S2_SOURCE_ONLY_DIFF_4e6d37f.diff`.
 - 17/17 paths match `FILE_HASHES_SHA256.txt`; 0 tracked deletions vs `4e6d37f`
   (`WORKTREE_VS_FROZEN_DIFF.txt`, `REGENERATED_S2_SOURCE_ONLY_DIFF_4e6d37f.diff`).
 

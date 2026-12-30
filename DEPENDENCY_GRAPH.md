@@ -1,6 +1,6 @@
 # DEPENDENCY_GRAPH
 
-Граф зависимостей веток, порядок Stage/Phase и пересечения изменений. Все факты получены из зеркала `/tmp/pq-audit/mirror` (`git rev-list`, `git merge-base`, `git diff --numstat`).
+Граф зависимостей веток, порядок Stage/Phase и пересечения изменений. Все факты получены из зеркала `<tmp>/pq-audit/mirror` (`git rev-list`, `git merge-base`, `git diff --numstat`).
 
 ## 1. Структура в одном взгляде
 
@@ -112,7 +112,7 @@ flowchart TD
 
 ## 6. Повторная проверка 2026-12-24
 
-Топология перепроверена по зеркалу: все 55 refs/heads на remote совпадают с `/tmp/pq-audit/mirror`; подтверждено `4a8ff4d^{tree}` == `2e39ffd^{tree}` (дерево `integration/proof-merge-v4` совпадает с коммитом `2e39ffd`, который входит в PR #65), `docs/section1..3` не являются предками `7159caf`, `dd79977` (PR #57) не входит в историю PR #65. Граф выше не изменился.
+Топология перепроверена по зеркалу: все 55 refs/heads на remote совпадают с `<tmp>/pq-audit/mirror`; подтверждено `4a8ff4d^{tree}` == `2e39ffd^{tree}` (дерево `integration/proof-merge-v4` совпадает с коммитом `2e39ffd`, который входит в PR #65), `docs/section1..3` не являются предками `7159caf`, `dd79977` (PR #57) не входит в историю PR #65. Граф выше не изменился.
 
 ## 7. Граф шагов сценария B (2026-12-24)
 

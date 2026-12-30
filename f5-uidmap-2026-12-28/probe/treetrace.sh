@@ -1,7 +1,7 @@
 #!/bin/bash
 set -u
-BASE=/tmp/pqr-f5-check
-inner_code=/tmp/pqr-audit-p2-20261228/inner_code.py
+BASE=<tmp>/pqr-f5-check
+inner_code=<tmp>/pqr-audit-p2-20261228/inner_code.py
 scan() {
   echo "-- process table during run (pid ppid comm uid ns/user uid_map_outer_view) --"
   for p in /proc/[0-9]*; do
