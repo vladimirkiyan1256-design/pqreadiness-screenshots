@@ -1,0 +1,62 @@
+{
+ "BaaRai/ARTEX": {
+  "sha": "435500e89969469a6911544cfdf1ad35f1692833",
+  "date": "2026-12-31T17:31:58Z",
+  "msg": "Merge pull request #2735 from IhateStomachProblems/fix/traffic-state-twin-envelo"
+ },
+ "openhackai/OpenHack": {
+  "sha": "31279bcc6d76ed8a1ef0aa4432a695e4d07ddb9f",
+  "date": "2026-12-28T13:21:50Z",
+  "msg": "Merge pull request #166 from openhackai/fix/redact-pentest-findings"
+ },
+ "BitterSecurity/Decepticon": {
+  "sha": "ec66df467c98ab94074140438f9bd621d251b3bc",
+  "date": "2026-12-31T17:11:50Z",
+  "msg": "docs(changelog): sync backup, cancellation and README merges (#2266)"
+ },
+ "SnailSploit/Claude-Red": {
+  "sha": "6196ba7464662de34e8744d359f175d1a7bca530",
+  "date": "2026-11-17T14:13:12Z",
+  "msg": "Merge pull request #67 from IssamSalem-ops/fix/add-missing-skill-frontmatter"
+ },
+ "zWorldDz/hexbrainai": {
+  "sha": "17efc766bbe2ef1138c411acfcfddbc9e66cdf42",
+  "date": "2026-11-14T11:03:55Z",
+  "msg": "Nightly data refresh with a database backup"
+ },
+ "hackerspider1/hexbrainai.com": {
+  "sha": "17efc766bbe2ef1138c411acfcfddbc9e66cdf42",
+  "date": "2026-11-14T11:03:55Z",
+  "msg": "Nightly data refresh with a database backup"
+ },
+ "duozokker/bridge-anything": {
+  "sha": "170c2c3903ad5d845d110ad1b58a6582841da130",
+  "date": "2026-11-20T17:57:18Z",
+  "msg": "Frame the skill around connecting your own app; publish under Artesiana"
+ },
+ "dalpan/Pretexta": {
+  "sha": "c1c4834f107ccdd4047be8a1e426251111f1f663",
+  "date": "2026-11-10T14:29:22Z",
+  "msg": "Merge pull request #26 from dalpan/chore/tagline-framework"
+ },
+ "langchain-ai/langgraph": {
+  "sha": "72319860b86fce92239489bb278d7f775cb6d9af",
+  "date": "2026-12-31T10:45:12Z",
+  "msg": "chore(deps): bump minimatch from 11.0.10 to 11.0.25 in /libs/cli/js-examples (#1"
+ },
+ "microsoft/agent-framework": {
+  "sha": "ad780750a9ef4f39efcf28c93973100c6359ea79",
+  "date": "2026-12-31T16:28:16Z",
+  "msg": "fix(dotnet:hosting-openai): omit InformationalOnly function calls and paired res"
+ },
+ "OpenHands/OpenHands": {
+  "sha": "0451ea0a9d616bdd23297fc439e4b4eed999dc8a",
+  "date": "2026-12-28T12:01:09Z",
+  "msg": "chore(deps-dev): bump postcss-prefix-selector from 2.2.1 to 2.3.0 (#21128)"
+ },
+ "OpenHands/software-agent-sdk": {
+  "sha": "de083aaac0ffa744f25bca5ff09adcd10b892a57",
+  "date": "2026-12-28T09:04:55Z",
+  "msg": "docs(verify): map maintenance 2026-12-28 (#7802)"
+ }
+}

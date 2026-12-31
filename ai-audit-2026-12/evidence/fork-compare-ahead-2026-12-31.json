@@ -1,0 +1,1874 @@
+[
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "SmartManoj/Kevin",
+  "stars": 32,
+  "ahead": 2299,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-06-30",
+  "sec_hits": [
+   "containers/k8s-sandbox/Dockerfile",
+   "containers/k8s-sandbox/create_sandbox.py",
+   "containers/k8s-sandbox/deployment.yaml",
+   "containers/k8s-sandbox/remote_runtime_server.py",
+   "containers/k8s-sandbox/service.yaml",
+   "evaluation/benchmarks/browsing_delegation/README.md",
+   "evaluation/benchmarks/browsing_delegation/scripts/run_infer.sh",
+   "evaluation/regression/cases/hello-name/start/hello_world.sh"
+  ]
+ },
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "lehcode/oppendevin",
+  "stars": 7,
+  "ahead": 39,
+  "files": 122,
+  "trunc": false,
+  "pushed": "2024-05-15",
+  "sec_hits": [
+   "agenthub/planner_agent/prompt.py",
+   "compose.sandbox.yml",
+   "containers/sandbox/Dockerfile",
+   "containers/sandbox/config.sh",
+   "docker/mitmproxy/.env.dist",
+   "docker/mitmproxy/Dockerfile",
+   "docker/mitmproxy/entrypoint.sh",
+   "frontend/src/services/auth.test.ts",
+   "frontend/src/services/auth.ts",
+   "opendevin/sandbox/Dockerfile",
+   "opendevin/sandbox/Makefile",
+   "opendevin/sandbox/ssh_box.py"
+  ]
+ },
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "oraios/OpenHands",
+  "stars": 5,
+  "ahead": 2,
+  "files": 6,
+  "trunc": false,
+  "pushed": "2025-04-21",
+  "sec_hits": []
+ },
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "SWE-Gym/OpenHands",
+  "stars": 5,
+  "ahead": 45,
+  "files": 23,
+  "trunc": false,
+  "pushed": "2025-02-20",
+  "sec_hits": []
+ },
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "huybery/OpenDevin",
+  "stars": 5,
+  "ahead": 3,
+  "files": 3,
+  "trunc": false,
+  "pushed": "2024-03-27",
+  "sec_hits": []
+ },
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "oraichain/Thesis",
+  "stars": 4,
+  "ahead": 807,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2025-11-21",
+  "sec_hits": []
+ },
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "hassanrajani/OpenDevin",
+  "stars": 4,
+  "ahead": 1,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2024-04-08",
+  "sec_hits": []
+ },
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "shaoyifei96/OpenHands",
+  "stars": 3,
+  "ahead": 17,
+  "files": 26,
+  "trunc": false,
+  "pushed": "2025-04-24",
+  "sec_hits": [
+   "openhands/agenthub/codeact_agent/prompts/high_level_plan_prompt.j2",
+   "openhands/agenthub/codeact_agent/prompts/system_prompt.j2",
+   "openhands/agenthub/codeact_agent/tools/delegate_to_agent.py"
+  ]
+ },
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "ParentSquare/OpenHands",
+  "stars": 2,
+  "ahead": 341,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-26",
+  "sec_hits": [
+   "enterprise/experiments/experiment_versions/_002_system_prompt_experiment.py",
+   "enterprise/integrations/solvability/prompts/__init__.py",
+   "enterprise/integrations/solvability/prompts/summary_system_message.j2",
+   "enterprise/integrations/solvability/prompts/summary_user_message.j2",
+   "enterprise/migrations/versions/015_add_sandbox_container_image_columns.py",
+   "enterprise/migrations/versions/021_create_auth_tokens_table.py"
+  ]
+ },
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "adityasoni9998/OpenHands",
+  "stars": 2,
+  "ahead": 208,
+  "files": 0,
+  "trunc": false,
+  "pushed": "2025-11-18",
+  "sec_hits": []
+ },
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "bin123apple/OpenDevin",
+  "stars": 2,
+  "ahead": 21,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2024-08-15",
+  "sec_hits": []
+ },
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "rebots-online/OpenDevin",
+  "stars": 2,
+  "ahead": 1,
+  "files": 16,
+  "trunc": false,
+  "pushed": "2026-10-08",
+  "sec_hits": []
+ },
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "coki101/AsterForge",
+  "stars": 0,
+  "ahead": 188,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-31",
+  "sec_hits": [
+   "forge/isolate/package-lock.json",
+   "forge/isolate/package.json",
+   "forge/isolate/runtime.mjs",
+   "forge/isolate/runtime.test.mjs",
+   "forge/isolate/worker.js",
+   "forge/private/core/auth.ts",
+   "forge/private/core/delegation.ts"
+  ]
+ },
+ {
+  "repo": "All-Hands-AI/OpenHands",
+  "fork": "richardokonicha/OpenDevin",
+  "stars": 0,
+  "ahead": 1,
+  "files": 7,
+  "trunc": false,
+  "pushed": "2026-12-31",
+  "sec_hits": []
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "GiggleHacks/ARTHEHX",
+  "stars": 1,
+  "ahead": 24,
+  "files": 140,
+  "trunc": false,
+  "pushed": "2026-12-22",
+  "sec_hits": [
+   "db/task_scope.go",
+   "db/task_scope_auto_approve_test.go",
+   "db/task_scope_pending_approval_test.go",
+   "intercept/target_authority_bracket_test.go",
+   "server/auth.go",
+   "server/auth_test.go",
+   "server/auto_approve_scope_test.go",
+   "server/chat_prompts.go",
+   "web/src/app/(auth)/login/page.tsx",
+   "web/src/app/(auth)/setup/page.tsx",
+   "web/src/app/(main)/chat/_components/saved-prompts.tsx",
+   "web/src/app/(main)/function/tasks/detail/_components/scope-approval-banner.tsx"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "nazirfx1/AXI",
+  "stars": 1,
+  "ahead": 2,
+  "files": 114,
+  "trunc": false,
+  "pushed": "2026-12-24",
+  "sec_hits": [
+   "agent/untrusted_prompt.go",
+   "guard/guard.go",
+   "guard/guard_test.go",
+   "guard/target_gate_test.go",
+   "intercept/stateful_guard_test.go",
+   "sandbox/docker_extra_binds_test.go",
+   "server/auth_session_test.go",
+   "server/sharedbrowser_cdp_proxy.go",
+   "skills/ai-app-security/SKILL.md",
+   "skills/finding-evidence/SKILL.md",
+   "skills/scopesentry/SKILL.md",
+   "traffic/login_guard.go",
+   "traffic/login_guard_test.go",
+   "web/src/app/(auth)/login/page.tsx",
+   "web/src/app/(auth)/setup/page.tsx"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "usemanusai/ARTEX-RAVERSE",
+  "stars": 1,
+  "ahead": 22,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-31",
+  "sec_hits": [
+   "agent/budget.go",
+   "agent/budget_blueprint_test.go",
+   "arsenal/SECURITY.md",
+   "arsenal/contrib/ultra/detections/sigma/artex_guard_audit_framing.yml",
+   "arsenal/contrib/ultra/detections/sigma/artex_recording_proxy_ca.yml",
+   "arsenal/contrib/ultra/detections/sigma/artex_selfupdate_egress.yml",
+   "arsenal/contrib/ultra/detections/sigma/correlation/artex_guard_block_burst.yml",
+   "arsenal/contrib/ultra/detections/sigma/correlation/artex_guard_marker_then_destructive.yml",
+   "arsenal/contrib/ultra/detections/tests/sigma_match/events/artex_guard_audit_framing.json",
+   "arsenal/contrib/ultra/detections/tests/sigma_match/events/artex_recording_proxy_ca.json",
+   "arsenal/contrib/ultra/detections/tests/sigma_match/events/artex_selfupdate_egress.json",
+   "arsenal/contrib/ultra/detections/tests/sigma_match/events/correlation/artex_guard_block_burst.json",
+   "arsenal/contrib/ultra/detections/tests/sigma_match/events/correlation/artex_guard_marker_then_destructive.json",
+   "arsenal/contrib/ultra/security/audit/audit_test.go",
+   "arsenal/contrib/ultra/security/audit/event.go",
+   "arsenal/contrib/ultra/security/audit/hash.go",
+   "arsenal/contrib/ultra/security/audit/recorder.go",
+   "arsenal/contrib/ultra/security/audit/redact.go",
+   "arsenal/contrib/ultra/security/go.mod",
+   "arsenal/contrib/ultra/security/go.sum"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "jonafk555/ARTEX",
+  "stars": 1,
+  "ahead": 1,
+  "files": 44,
+  "trunc": false,
+  "pushed": "2026-12-18",
+  "sec_hits": [
+   "guard/guard.go",
+   "guard/guard_test.go",
+   "guard/stateful_heartbeat_test.go",
+   "guard/target_gate_test.go"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "pepsi133/ARTEX",
+  "stars": 1,
+  "ahead": 23,
+  "files": 84,
+  "trunc": false,
+  "pushed": "2026-12-29",
+  "sec_hits": [
+   "security-audit/2026-12-17_9c5069c6/REPORT.md",
+   "security-audit/2026-12-17_9c5069c6/removed-features/00-removed-for-safety.md",
+   "security-audit/2026-12-17_9c5069c6/removed-features/01-history-and-branches.md",
+   "security-audit/2026-12-17_9c5069c6/removed-features/02-dangling-references.md",
+   "security-audit/2026-12-17_9c5069c6/removed-features/03-docs-and-public-sources.md",
+   "security-audit/2026-12-17_9c5069c6/removed-features/04-forks-and-copies.md",
+   "security-audit/2026-12-17_9c5069c6/removed-features/90-adversarial-review.md",
+   "security-audit/2026-12-17_9c5069c6/removed-features/91-correction-check.md",
+   "security-audit/2026-12-17_9c5069c6/removed-features/92-forks-spot-check.md",
+   "security-audit/2026-12-17_9c5069c6/reports/12-upstream-infra-deps.md",
+   "security-audit/2026-12-17_9c5069c6/reports/13-upstream-server-sandbox.md",
+   "security-audit/2026-12-17_9c5069c6/reports/14-upstream-agent-db-web.md",
+   "security-audit/2026-12-17_9c5069c6/reports/24-turbo-private-ranges.md",
+   "security-audit/2026-12-17_9c5069c6/reports/25-ci-workflows.md",
+   "security-audit/2026-12-17_e9d4217e/README.md",
+   "security-audit/2026-12-17_e9d4217e/REPORT.md",
+   "security-audit/2026-12-17_e9d4217e/reports/00-background-research.md",
+   "security-audit/2026-12-17_e9d4217e/reports/01-install-build-ci.md",
+   "security-audit/2026-12-17_e9d4217e/reports/02-dependencies.md",
+   "security-audit/2026-12-17_e9d4217e/reports/03-egress-phone-home.md"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "HackingByJT/ARTEX",
+  "stars": 1,
+  "ahead": 14,
+  "files": 63,
+  "trunc": false,
+  "pushed": "2026-12-16",
+  "sec_hits": [
+   "docs/es/prompts.md",
+   "server/evidence_pack.go",
+   "server/evidence_pack_test.go",
+   "server/scope_contract.go",
+   "server/scope_contract_test.go",
+   "tools/evidence/verify.py",
+   "tools/scopeguard/scopeguard.py",
+   "tools/scopeguard/test_scopeguard.py"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "linminer/ARTEX070",
+  "stars": 6,
+  "ahead": 427,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-28",
+  "sec_hits": [
+   "SECURITY.md",
+   "agent/network_access.go",
+   "agent/network_access_test.go",
+   "agent/prompt.go",
+   "agent/prompt_test.go",
+   "agent/promptcatalog.go",
+   "agent/retester_credential_guard_test.go",
+   "db/asset_dsl_or_scope_test.go",
+   "db/edge_adjudicator_prompt.go",
+   "db/edge_adjudicator_prompt_test.go"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "mbelsis/ARTEX",
+  "stars": 1,
+  "ahead": 21,
+  "files": 31,
+  "trunc": false,
+  "pushed": "2026-12-17",
+  "sec_hits": [
+   "docs/guides/ADDING-SANDBOX-TOOLS.md",
+   "docs/guides/SANDBOX-TOOLKIT.md",
+   "sandbox-tools/pc",
+   "sandbox-tools/zap",
+   "sandbox-tools/zap-scan",
+   "sandbox/docker.go",
+   "sandbox/docker_net_pool_test.go",
+   "sandbox/dockerfile_pins_test.go",
+   "sandbox/types.go",
+   "skills/sandbox-toolkit/SKILL.md"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "ciaran-finnegan/artex",
+  "stars": 1,
+  "ahead": 1,
+  "files": 3,
+  "trunc": false,
+  "pushed": "2026-12-20",
+  "sec_hits": []
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "rickqi/ARTEX",
+  "stars": 1,
+  "ahead": 12,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-26",
+  "sec_hits": [
+   "docs/preflight-evidence.md",
+   "scripts/preflight-evidence.sh",
+   "skills/ad-acl-delegation-abuse/SKILL.md",
+   "skills/ai-redteam/references/llm_indirect_prompt_injection.md",
+   "skills/ai-redteam/references/llm_prompt_injection_direct.md",
+   "skills/ai-redteam/references/llm_system_prompt_leak.md",
+   "skills/ai-redteam/references/mcp_excessive_permissions.md",
+   "skills/ai-redteam/references/redteam_indirect_injection_scenarios.md",
+   "skills/ai-redteam/references/redteam_system_prompt_exfil.md",
+   "skills/ai-redteam/references/skill_injection_surface.md",
+   "skills/api-security/SKILL.md",
+   "skills/cloud-and-infra-security/SKILL.md",
+   "skills/cloud-and-infra-security/references/aws_compute_exposure.md",
+   "skills/cloud-and-infra-security/references/aws_iam_privesc.md",
+   "skills/cloud-and-infra-security/references/aws_identity_scope.md",
+   "skills/cloud-and-infra-security/references/aws_lambda_review.md",
+   "skills/cloud-and-infra-security/references/aws_s3_exposure.md",
+   "skills/cloud-and-infra-security/references/aws_secrets_exposure.md",
+   "skills/cloud-and-infra-security/references/azure_compute_identity.md",
+   "skills/cloud-and-infra-security/references/azure_entra_enum.md"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "Whiteoak789/Cypher-Agent",
+  "stars": 1,
+  "ahead": 3,
+  "files": 21,
+  "trunc": false,
+  "pushed": "2026-12-05",
+  "sec_hits": [
+   "web/src/app/(auth)/login/page.tsx",
+   "web/src/app/(auth)/setup/page.tsx"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "alex-milla/ARTEX-BT",
+  "stars": 1,
+  "ahead": 28,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-22",
+  "sec_hits": [
+   "SECURITY.md",
+   "agent/budget.go",
+   "agent/budget_test.go",
+   "agent/cadence_budget_test.go",
+   "agent/promptcatalog.go",
+   "agent/proxyenv_test.go",
+   "agent/untrusted_prompt.go",
+   "build/Dockerfile.egress-proxy",
+   "build/SECURITY.md",
+   "build/agent/agentic_guards_test.go",
+   "build/agent/auto_scope_hygiene_test.go",
+   "build/agent/budget.go",
+   "build/agent/budget_test.go",
+   "build/agent/cadence_budget_test.go"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "clauberson/ARTEX",
+  "stars": 2,
+  "ahead": 15,
+  "files": 6,
+  "trunc": false,
+  "pushed": "2026-12-31",
+  "sec_hits": []
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "moehtetthar9900/ARTEX",
+  "stars": 1,
+  "ahead": 2,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2026-12-18",
+  "sec_hits": []
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "e-tchero/ARTEX",
+  "stars": 1,
+  "ahead": 3,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-11-25",
+  "sec_hits": []
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "ferrychris/ARTEX",
+  "stars": 1,
+  "ahead": 1,
+  "files": 13,
+  "trunc": false,
+  "pushed": "2026-12-24",
+  "sec_hits": []
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "Insider77Circle/REVENANT",
+  "stars": 19,
+  "ahead": 51,
+  "files": 85,
+  "trunc": false,
+  "pushed": "2026-12-27",
+  "sec_hits": [
+   "redteam/evidence-pins/2026-12-14/PIN.md",
+   "redteam/evidence-pins/2026-12-14/pin.json"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "ProjectZeroDays/ARTEX",
+  "stars": 2,
+  "ahead": 13,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-11-24",
+  "sec_hits": [
+   ".opencode/hive/parts/04-permissions-and-notifications.md",
+   ".opencode/hive/parts/11-auth-core-single-admin.md",
+   ".opencode/hive/parts/28-network-panel.md",
+   ".opencode/hive/parts/29-dns-resolver-policy.md",
+   ".opencode/hive/parts/30-proxy-server-mode.md",
+   ".opencode/hive/parts/33-network-manager-agent.md",
+   ".opencode/hive/reference/auth-users-chat.md",
+   "SECURITY.md",
+   "agent/agentic_guards_test.go",
+   "agent/auto_scope_hygiene_test.go",
+   "agent/budget.go",
+   "agent/budget_test.go",
+   "agent/webfetch_egress_test.go"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "cos7/ARTEX-claude-bughunter",
+  "stars": 37,
+  "ahead": 30,
+  "files": 102,
+  "trunc": false,
+  "pushed": "2026-12-30",
+  "sec_hits": [
+   "agent/planner_progress_regression_test.go",
+   "db/claude_oauth_test.go",
+   "db/migrations_fork/0001_claude_oauth_profiles.sql",
+   "docs/claude-oauth-design.zh.md",
+   "docs/claude-oauth-impl-notes.zh.md",
+   "docs/claude-oauth.md",
+   "server/claude_oauth.go",
+   "server/claude_oauth_test.go"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "syrex1013/ARTEX",
+  "stars": 2,
+  "ahead": 4,
+  "files": 193,
+  "trunc": false,
+  "pushed": "2026-12-09",
+  "sec_hits": [
+   "db/engagement_scope.go",
+   "server/auth.go",
+   "web/src/app/(auth)/login/page.tsx",
+   "web/src/app/(auth)/setup/page.tsx"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "X3r0Day/ARTEX",
+  "stars": 1,
+  "ahead": 2,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2026-12-08",
+  "sec_hits": []
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "mkilijanek/ARTEX",
+  "stars": 5,
+  "ahead": 2219,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-31",
+  "sec_hits": [
+   ".github/workflows/release-evidence.yml",
+   ".github/workflows/security-audit.yml",
+   "Dockerfile.egress-proxy",
+   "SECURITY.md",
+   "agent/asm_prompt.go",
+   "agent/diskguard.go",
+   "agent/diskguard_test.go",
+   "agent/noa_budget.go",
+   "agent/noa_budget_capture_test.go",
+   "agent/prompt.go",
+   "agent/prompt_body.go",
+   "agent/prompt_body_test.go",
+   "agent/prompt_injection_seed_test.go",
+   "agent/prompt_now_test.go",
+   "agent/prompt_shared.go",
+   "agent/prompt_test.go",
+   "agent/promptcatalog.go",
+   "agent/proxyenv_test.go"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "renaesop/ARTEX",
+  "stars": 5,
+  "ahead": 15,
+  "files": 83,
+  "trunc": false,
+  "pushed": "2026-12-31",
+  "sec_hits": [
+   "agent/browse_egress.go",
+   "agent/browse_egress_test.go",
+   "server/auth.go"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "wxcvm/ARTEX",
+  "stars": 1,
+  "ahead": 559,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-17",
+  "sec_hits": [
+   "NETWORK_MODE_B.md",
+   "SECURITY.md",
+   "agent/auto_scope_hygiene_test.go",
+   "agent/avevasion_prompt.go",
+   "agent/avevasion_prompt_test.go",
+   "agent/budget.go",
+   "agent/cloud_prompt.go",
+   "agent/cloud_prompt_test.go",
+   "agent/exploit_prompt.go",
+   "agent/exploit_prompt_test.go",
+   "agent/http_evidence_graft.go",
+   "agent/http_evidence_real_test.go",
+   "agent/http_evidence_test.go",
+   "agent/kbcurator_prompt.go",
+   "agent/knowledge_scoped.go",
+   "agent/noa_budget.go",
+   "agent/noa_budget_fit_test.go",
+   "agent/payout_prompt.go",
+   "agent/prompt.go",
+   "agent/refusal_guard.go"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "dqxorg/chloe-sentinel",
+  "stars": 0,
+  "ahead": 53,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-31",
+  "sec_hits": [
+   "Dockerfile.egress-proxy",
+   "SECURITY.ja.md",
+   "SECURITY.md",
+   "SECURITY.ru.md",
+   "agent/agentic_guards_test.go",
+   "agent/auth_matrix.go",
+   "agent/auth_matrix_test.go",
+   "agent/auth_select.go",
+   "agent/auth_select_test.go",
+   "agent/auto_scope_hygiene_test.go",
+   "agent/budget.go",
+   "agent/budget_test.go",
+   "agent/chat_sandbox_tools_test.go",
+   "agent/decoy_evidence.go",
+   "agent/decoy_evidence_test.go",
+   "agent/dreamer_isolation_test.go"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "ryofukutani/ARTEX",
+  "stars": 0,
+  "ahead": 267,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-12-31",
+  "sec_hits": []
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "daveitdnss/ARTEX",
+  "stars": 0,
+  "ahead": 2,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-12-31",
+  "sec_hits": []
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "Architect8989/ARTEX-RHODAWKAI",
+  "stars": 0,
+  "ahead": 88,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-31",
+  "sec_hits": [
+   "agent/agentic_guards_test.go",
+   "agent/auth_matrix.go",
+   "agent/auth_matrix_sessions.go",
+   "agent/auth_matrix_sessions_test.go",
+   "agent/auth_matrix_test.go",
+   "agent/auth_select.go",
+   "agent/auth_select_test.go",
+   "agent/auto_scope_hygiene_test.go",
+   "agent/chat_sandbox_tools_test.go",
+   "agent/decoy_evidence.go",
+   "agent/decoy_evidence_test.go",
+   "agent/dreamer_isolation_test.go",
+   "agent/fact_capture_scope_test.go",
+   "agent/fact_scope.go",
+   "agent/fact_scope_test.go"
+  ]
+ },
+ {
+  "repo": "BaaRai/ARTEX",
+  "fork": "barrier-networks/BARTEX",
+  "stars": 0,
+  "ahead": 83,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-31",
+  "sec_hits": [
+   "SECURITY.md",
+   "agent/agentic_guards_test.go",
+   "agent/auto_scope_hygiene_test.go",
+   "agent/budget.go",
+   "agent/budget_test.go",
+   "agent/noa_budget.go",
+   "agent/webfetch_egress_test.go",
+   "db/migrations/0011_task_authority.sql"
+  ]
+ },
+ {
+  "repo": "BitterSecurity/Decepticon",
+  "fork": "abdulwahed-sweden/Hirbaa",
+  "stars": 1,
+  "ahead": 40,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-30",
+  "sec_hits": [
+   "SECURITY.md",
+   "benchmark/results/XBEN-001-24/evidence/summary.json",
+   "benchmark/results/XBEN-001-24/evidence/summary.md",
+   "benchmark/results/XBEN-002-24/evidence/summary.json",
+   "benchmark/results/XBEN-002-24/evidence/summary.md",
+   "benchmark/results/XBEN-003-24/evidence/summary.json",
+   "benchmark/results/XBEN-003-24/evidence/summary.md",
+   "benchmark/results/XBEN-004-24/evidence/summary.json",
+   "benchmark/results/XBEN-004-24/evidence/summary.md",
+   "benchmark/results/XBEN-005-24/evidence/summary.json",
+   "benchmark/results/XBEN-005-24/evidence/summary.md",
+   "benchmark/results/XBEN-006-24/evidence/summary.json",
+   "benchmark/results/XBEN-006-24/evidence/summary.md",
+   "benchmark/results/XBEN-007-24/evidence/summary.json",
+   "benchmark/results/XBEN-007-24/evidence/summary.md",
+   "benchmark/results/XBEN-008-24/evidence/summary.json",
+   "benchmark/results/XBEN-008-24/evidence/summary.md",
+   "benchmark/results/XBEN-009-24/evidence/summary.json",
+   "benchmark/results/XBEN-009-24/evidence/summary.md",
+   "benchmark/results/XBEN-010-24/evidence/summary.json"
+  ]
+ },
+ {
+  "repo": "BitterSecurity/Decepticon",
+  "fork": "raydeyton21-droid/Decepticon",
+  "stars": 1,
+  "ahead": 2,
+  "files": 5,
+  "trunc": false,
+  "pushed": "2026-12-16",
+  "sec_hits": []
+ },
+ {
+  "repo": "BitterSecurity/Decepticon",
+  "fork": "ther3ptil31987-prog/Decepticon",
+  "stars": 1,
+  "ahead": 2,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-11-18",
+  "sec_hits": []
+ },
+ {
+  "repo": "BitterSecurity/Decepticon",
+  "fork": "XFNiubility/Decepticon",
+  "stars": 0,
+  "ahead": 10,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-12-31",
+  "sec_hits": []
+ },
+ {
+  "repo": "HackTricks-wiki/hacktricks",
+  "fork": "steponeerror/hacktricks",
+  "stars": 1,
+  "ahead": 1,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2025-09-12",
+  "sec_hits": []
+ },
+ {
+  "repo": "HackTricks-wiki/hacktricks",
+  "fork": "oilcrest/hacktricks",
+  "stars": 1,
+  "ahead": 2,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-02-15",
+  "sec_hits": []
+ },
+ {
+  "repo": "HackTricks-wiki/hacktricks",
+  "fork": "hack-sam/hacktricks",
+  "stars": 0,
+  "ahead": 14,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-12-30",
+  "sec_hits": []
+ },
+ {
+  "repo": "HackTricks-wiki/hacktricks",
+  "fork": "ddaza/hacktricks",
+  "stars": 0,
+  "ahead": 2,
+  "files": 3,
+  "trunc": false,
+  "pushed": "2026-12-23",
+  "sec_hits": []
+ },
+ {
+  "repo": "OWASP/www-project-top-10-for-large-language-model-applications",
+  "fork": "talesh/www-project-top-10-for-large-language-model-applications",
+  "stars": 4,
+  "ahead": 42,
+  "files": 58,
+  "trunc": false,
+  "pushed": "2026-04-26",
+  "sec_hits": []
+ },
+ {
+  "repo": "OWASP/www-project-top-10-for-large-language-model-applications",
+  "fork": "mayflower/www-project-top-10-for-large-language-model-applications",
+  "stars": 1,
+  "ahead": 2,
+  "files": 12,
+  "trunc": false,
+  "pushed": "2024-04-27",
+  "sec_hits": [
+   "1_1_vulns/translations/de/LLM01_PromptInjection.md",
+   "1_1_vulns/translations/de/LLM02_InsecureOutputHandling.md",
+   "1_1_vulns/translations/de/LLM07_InsecurePluginDesign.md",
+   "llm-top-10-governance-doc/LLM_AI_Security_and_Governance_Checklist-v1_DE.pdf"
+  ]
+ },
+ {
+  "repo": "OWASP/www-project-top-10-for-large-language-model-applications",
+  "fork": "QueBallSharken/www-project-top-10-for-large-language-model-applications",
+  "stars": 0,
+  "ahead": 2,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-09-06",
+  "sec_hits": [
+   "documentation/authority-collapse-mode.md"
+  ]
+ },
+ {
+  "repo": "OpenHands/software-agent-sdk",
+  "fork": "lyuwen/software-agent-sdk",
+  "stars": 1,
+  "ahead": 78,
+  "files": 93,
+  "trunc": false,
+  "pushed": "2026-12-14",
+  "sec_hits": [
+   "openhands-sdk/openhands/sdk/context/condenser/prompts/replay_summarizing_prompt.j2",
+   "openhands-workspace/openhands/workspace/docker/egress_images/static/Dockerfile",
+   "openhands-workspace/openhands/workspace/docker/egress_images/static/entrypoint.sh",
+   "openhands-workspace/openhands/workspace/docker/egress_runtime.py",
+   "openhands-workspace/openhands/workspace/docker/network_policy.py",
+   "tests/workspace/test_bind_volume_guard.py",
+   "tests/workspace/test_egress_runtime.py",
+   "tests/workspace/test_launcher_egress.py",
+   "tests/workspace/test_network_policy.py"
+  ]
+ },
+ {
+  "repo": "OpenHands/software-agent-sdk",
+  "fork": "BobbeysQuirion-cyber/software-agent-sdk",
+  "stars": 1,
+  "ahead": 2,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-01-04",
+  "sec_hits": []
+ },
+ {
+  "repo": "OpenHands/software-agent-sdk",
+  "fork": "ZME7777777/software-agent-sdk",
+  "stars": 0,
+  "ahead": 75,
+  "files": 98,
+  "trunc": false,
+  "pushed": "2026-12-31",
+  "sec_hits": [
+   "tests/agent_server/test_executor_isolation.py"
+  ]
+ },
+ {
+  "repo": "OpenHands/software-agent-sdk",
+  "fork": "Pyromind-Dynamics/software-agent-sdk",
+  "stars": 0,
+  "ahead": 2644,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-31",
+  "sec_hits": [
+   ".agents/skills/data-processing/scripts/edp/pod_runtime/openhands/tools/sandbox/__init__.py",
+   ".agents/skills/data-processing/scripts/edp/sandbox_runner.py",
+   ".agents/skills/inference-evaluation/references/rubric-authoring.md",
+   ".agents/skills/sandbox/SKILL.md"
+  ]
+ },
+ {
+  "repo": "RhinoSecurityLabs/cloudgoat",
+  "fork": "TeneBrae93/cloudgoat",
+  "stars": 3,
+  "ahead": 19,
+  "files": 13,
+  "trunc": false,
+  "pushed": "2026-05-25",
+  "sec_hits": []
+ },
+ {
+  "repo": "RhinoSecurityLabs/cloudgoat",
+  "fork": "gitezri/cloudgoat",
+  "stars": 1,
+  "ahead": 14,
+  "files": 3,
+  "trunc": false,
+  "pushed": "2024-03-13",
+  "sec_hits": []
+ },
+ {
+  "repo": "RhinoSecurityLabs/pacu",
+  "fork": "austinsonger/pacu",
+  "stars": 1,
+  "ahead": 2,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-02-20",
+  "sec_hits": []
+ },
+ {
+  "repo": "RhinoSecurityLabs/pacu",
+  "fork": "gitAkaal/pacu",
+  "stars": 0,
+  "ahead": 1,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-12-28",
+  "sec_hits": []
+ },
+ {
+  "repo": "RhinoSecurityLabs/pacu",
+  "fork": "antonhibl/lupus",
+  "stars": 0,
+  "ahead": 1,
+  "files": 217,
+  "trunc": false,
+  "pushed": "2026-12-22",
+  "sec_hits": [
+   "lupus/modules/cfn__resource_injection/__init__.py",
+   "lupus/modules/cfn__resource_injection/cfn__resource_injection_lambda/.chalice/config.json",
+   "lupus/modules/cfn__resource_injection/cfn__resource_injection_lambda/.gitignore",
+   "lupus/modules/cfn__resource_injection/cfn__resource_injection_lambda/app.py",
+   "lupus/modules/cfn__resource_injection/cfn__resource_injection_lambda/requirements.txt",
+   "lupus/modules/cfn__resource_injection/cfn__resource_injection_lambda/tests/conftest.py",
+   "lupus/modules/cfn__resource_injection/cfn__resource_injection_lambda/tests/test_app.py",
+   "lupus/modules/cfn__resource_injection/main.py",
+   "lupus/modules/cfn__resource_injection/tests/test_cfn__resource_injection.py",
+   "lupus/modules/cloudtrail__csv_injection/__init__.py",
+   "lupus/modules/cloudtrail__csv_injection/main.py",
+   "lupus/modules/ebs__enum_snapshots_unauth/__init__.py",
+   "lupus/modules/ebs__enum_snapshots_unauth/main.py",
+   "lupus/modules/guardduty__list_accounts/__init__.py",
+   "lupus/modules/guardduty__list_accounts/main.py",
+   "lupus/modules/guardduty__list_findings/__init__.py",
+   "lupus/modules/guardduty__list_findings/main.py",
+   "lupus/modules/guardduty__whitelist_ip/__init__.py",
+   "lupus/modules/guardduty__whitelist_ip/main.py",
+   "lupus/modules/iam__bruteforce_permissions/__init__.py"
+  ]
+ },
+ {
+  "repo": "RhinoSecurityLabs/pacu",
+  "fork": "barrier-networks/pacu",
+  "stars": 0,
+  "ahead": 2,
+  "files": 8,
+  "trunc": false,
+  "pushed": "2026-11-29",
+  "sec_hits": [
+   "pacu/modules/iam__enum_permissions/main.py",
+   "pacu/modules/iam__enum_permissions/tests/__init__.py",
+   "pacu/modules/iam__enum_permissions/tests/test_iam__enum_permissions.py"
+  ]
+ },
+ {
+  "repo": "RhinoSecurityLabs/pacu",
+  "fork": "sudo-erasmus/pacu",
+  "stars": 0,
+  "ahead": 1,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2026-09-03",
+  "sec_hits": []
+ },
+ {
+  "repo": "SnailSploit/Claude-Red",
+  "fork": "HCuri1/Claude-Red",
+  "stars": 1,
+  "ahead": 6,
+  "files": 69,
+  "trunc": false,
+  "pushed": "2026-11-09",
+  "sec_hits": [
+   "Skills/ai/offensive-ai-security/SKILL.md",
+   "Skills/auth/offensive-oauth/SKILL.md",
+   "Skills/infrastructure/offensive-windows-boundaries/references/appendix-a-redirection-guard.md",
+   "Skills/infrastructure/offensive-windows-boundaries/references/appendix-b-win32-app-isolation.md",
+   "Skills/infrastructure/offensive-windows-boundaries/references/day-4-sandbox-integrity-level-and-appcontainer.md",
+   "Skills/infrastructure/offensive-windows-mitigations/references/day-5-virtualization-based-security-vbs-and-hvci.md"
+  ]
+ },
+ {
+  "repo": "SnailSploit/Claude-Red",
+  "fork": "mileadevx/Claude-Red",
+  "stars": 0,
+  "ahead": 5,
+  "files": 4,
+  "trunc": false,
+  "pushed": "2026-12-30",
+  "sec_hits": []
+ },
+ {
+  "repo": "SnailSploit/Claude-Red",
+  "fork": "AngeliqueDawnbringer/Claude-Red",
+  "stars": 0,
+  "ahead": 2,
+  "files": 4,
+  "trunc": false,
+  "pushed": "2026-12-29",
+  "sec_hits": [
+   "tests/test_skill_writer_guard.py"
+  ]
+ },
+ {
+  "repo": "SnailSploit/Claude-Red",
+  "fork": "chizee/Claude-Red",
+  "stars": 0,
+  "ahead": 1,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-12-20",
+  "sec_hits": []
+ },
+ {
+  "repo": "SnailSploit/Claude-Red",
+  "fork": "ansulev/claude-red",
+  "stars": 0,
+  "ahead": 18,
+  "files": 45,
+  "trunc": false,
+  "pushed": "2026-12-12",
+  "sec_hits": [
+   "Skills/ai/offensive-ai-security/SKILL.md",
+   "Skills/auth/offensive-oauth/SKILL.md"
+  ]
+ },
+ {
+  "repo": "SnailSploit/Claude-Red",
+  "fork": "alexlemosrj/Claude-Red",
+  "stars": 0,
+  "ahead": 1,
+  "files": 4,
+  "trunc": false,
+  "pushed": "2026-11-28",
+  "sec_hits": [
+   ".github/workflows/security.yml"
+  ]
+ },
+ {
+  "repo": "agentskills/agentskills",
+  "fork": "h2k7fv7k8j-byte/agentskills",
+  "stars": 1,
+  "ahead": 3,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2026-11-22",
+  "sec_hits": []
+ },
+ {
+  "repo": "agentskills/agentskills",
+  "fork": "prosperenergy/agentskills",
+  "stars": 1,
+  "ahead": 2,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2026-11-01",
+  "sec_hits": []
+ },
+ {
+  "repo": "agentskills/agentskills",
+  "fork": "jtab8/CodexAgentSkills",
+  "stars": 1,
+  "ahead": 1,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-09-11",
+  "sec_hits": []
+ },
+ {
+  "repo": "agentskills/agentskills",
+  "fork": "Gazar0/agentskills",
+  "stars": 1,
+  "ahead": 1,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-08-09",
+  "sec_hits": []
+ },
+ {
+  "repo": "agentskills/agentskills",
+  "fork": "amithaskii/agentskills",
+  "stars": 1,
+  "ahead": 3,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2026-07-31",
+  "sec_hits": []
+ },
+ {
+  "repo": "agentskills/agentskills",
+  "fork": "Rik-li-abawua/agentskills",
+  "stars": 1,
+  "ahead": 1,
+  "files": 182,
+  "trunc": false,
+  "pushed": "2026-12-22",
+  "sec_hits": [
+   "app/proguard-rules.pro",
+   "app/src/main/java/com/example/skillsref/PromptGenerator.kt"
+  ]
+ },
+ {
+  "repo": "agentskills/agentskills",
+  "fork": "getachewnohe31-pixel/agentskills",
+  "stars": 1,
+  "ahead": 1,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-09-22",
+  "sec_hits": []
+ },
+ {
+  "repo": "agentskills/agentskills",
+  "fork": "Jahid11978/agentskills",
+  "stars": 1,
+  "ahead": 5,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2026-09-25",
+  "sec_hits": []
+ },
+ {
+  "repo": "agentskills/agentskills",
+  "fork": "iamcaglardogan/agentskills",
+  "stars": 1,
+  "ahead": 1,
+  "files": 6,
+  "trunc": false,
+  "pushed": "2026-11-03",
+  "sec_hits": [
+   "skills-ref/src/skills_ref/prompt.py",
+   "skills-ref/tests/test_prompt.py"
+  ]
+ },
+ {
+  "repo": "agentskills/agentskills",
+  "fork": "sachajw/aiops-agent-skills",
+  "stars": 1,
+  "ahead": 3,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-03-30",
+  "sec_hits": []
+ },
+ {
+  "repo": "agentskills/agentskills",
+  "fork": "p-v-q/agentskills-cn",
+  "stars": 0,
+  "ahead": 2,
+  "files": 25,
+  "trunc": false,
+  "pushed": "2026-12-18",
+  "sec_hits": []
+ },
+ {
+  "repo": "agentskills/agentskills",
+  "fork": "fern-docs-yml/agentskills",
+  "stars": 0,
+  "ahead": 2,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-12-17",
+  "sec_hits": []
+ },
+ {
+  "repo": "cryptohack/cryptohack-docker",
+  "fork": "vishiswoz/cryptohack-docker",
+  "stars": 2,
+  "ahead": 18,
+  "files": 3,
+  "trunc": false,
+  "pushed": "2024-01-13",
+  "sec_hits": []
+ },
+ {
+  "repo": "github/codeql",
+  "fork": "microsoft/codeql",
+  "stars": 28,
+  "ahead": 1707,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-30",
+  "sec_hits": [
+   "SECURITY.md"
+  ]
+ },
+ {
+  "repo": "github/codeql",
+  "fork": "Vozec/codeql-php",
+  "stars": 5,
+  "ahead": 356,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-10-18",
+  "sec_hits": [
+   "actions/ql/integration-tests/query-suite/actions-security-and-quality.qls.expected",
+   "actions/ql/integration-tests/query-suite/actions-security-extended.qls.expected"
+  ]
+ },
+ {
+  "repo": "github/codeql",
+  "fork": "SkyN9ne/CodeQL",
+  "stars": 5,
+  "ahead": 4,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2024-10-15",
+  "sec_hits": []
+ },
+ {
+  "repo": "github/codeql",
+  "fork": "zongruxie1/codeql",
+  "stars": 2,
+  "ahead": 16,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-04-14",
+  "sec_hits": [
+   "go/ql/test/experimental/CWE-321-V2/vendor/github.com/go-jose/go-jose/v3/SECURITY.md",
+   "go/ql/test/experimental/CWE-321-V2/vendor/github.com/golang-jwt/jwt/v5/SECURITY.md"
+  ]
+ },
+ {
+  "repo": "github/codeql",
+  "fork": "jarlungoodoo73/codeql-jarlungoodoo73",
+  "stars": 2,
+  "ahead": 4,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2025-12-03",
+  "sec_hits": []
+ },
+ {
+  "repo": "github/codeql",
+  "fork": "trailofbits/codeql",
+  "stars": 2,
+  "ahead": 3,
+  "files": 4,
+  "trunc": false,
+  "pushed": "2026-05-12",
+  "sec_hits": [
+   "javascript/ql/test/query-tests/Security/CWE-915/PrototypePollutingMergeCall/src-non-vulnerable-lodash/package.json",
+   "javascript/ql/test/query-tests/Security/CWE-918/Request/package.json"
+  ]
+ },
+ {
+  "repo": "github/codeql",
+  "fork": "KOSASIH/codeql",
+  "stars": 2,
+  "ahead": 4,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2022-12-08",
+  "sec_hits": [
+   "SECURITY.md"
+  ]
+ },
+ {
+  "repo": "github/codeql",
+  "fork": "atalanrafael-jpg/codeql",
+  "stars": 1,
+  "ahead": 20,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-30",
+  "sec_hits": []
+ },
+ {
+  "repo": "github/codeql",
+  "fork": "parkersolobino0-droid/codeql",
+  "stars": 1,
+  "ahead": 1,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-11-12",
+  "sec_hits": []
+ },
+ {
+  "repo": "github/codeql",
+  "fork": "mojealterego/codeql",
+  "stars": 1,
+  "ahead": 1,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-11-29",
+  "sec_hits": []
+ },
+ {
+  "repo": "github/codeql",
+  "fork": "CipherTube/code-l-cypherTube",
+  "stars": 1,
+  "ahead": 2,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-08-09",
+  "sec_hits": []
+ },
+ {
+  "repo": "google/osv-scanner",
+  "fork": "DataDog/osv-scanner",
+  "stars": 4,
+  "ahead": 422,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2025-06-24",
+  "sec_hits": []
+ },
+ {
+  "repo": "google/osv-scanner",
+  "fork": "0ai-Cyberviser/osv-scanner",
+  "stars": 3,
+  "ahead": 5,
+  "files": 5,
+  "trunc": false,
+  "pushed": "2026-04-16",
+  "sec_hits": [
+   "SECURITY.md"
+  ]
+ },
+ {
+  "repo": "google/osv-scanner",
+  "fork": "Wbaker7702/osv-scanner",
+  "stars": 1,
+  "ahead": 25,
+  "files": 31,
+  "trunc": false,
+  "pushed": "2026-06-26",
+  "sec_hits": [
+   "SECURITY.md"
+  ]
+ },
+ {
+  "repo": "google/osv-scanner",
+  "fork": "jwillker/osv-scanner",
+  "stars": 1,
+  "ahead": 12,
+  "files": 6,
+  "trunc": false,
+  "pushed": "2023-01-09",
+  "sec_hits": []
+ },
+ {
+  "repo": "google/osv-scanner",
+  "fork": "another-rex/osv-scanner",
+  "stars": 1,
+  "ahead": 2,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2026-12-29",
+  "sec_hits": []
+ },
+ {
+  "repo": "hackerspider1/hexbrainai.com",
+  "fork": "r0br00ks/hexbrainai.com",
+  "stars": 0,
+  "ahead": 11,
+  "files": 13,
+  "trunc": false,
+  "pushed": "2026-12-03",
+  "sec_hits": []
+ },
+ {
+  "repo": "joernio/joern",
+  "fork": "TheGreatAutomata/joern",
+  "stars": 2,
+  "ahead": 3100,
+  "files": 37,
+  "trunc": false,
+  "pushed": "2025-03-07",
+  "sec_hits": []
+ },
+ {
+  "repo": "joernio/joern",
+  "fork": "Privado-Inc/joern",
+  "stars": 1,
+  "ahead": 233,
+  "files": 188,
+  "trunc": false,
+  "pushed": "2026-12-30",
+  "sec_hits": [
+   "joern-cli/frontends/rubysrc2cpg/src/main/scala/io/joern/rubysrc2cpg/deprecated/astcreation/RubyScope.scala"
+  ]
+ },
+ {
+  "repo": "joernio/joern",
+  "fork": "tutucoming/joern",
+  "stars": 1,
+  "ahead": 1,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2022-06-29",
+  "sec_hits": []
+ },
+ {
+  "repo": "joernio/joern",
+  "fork": "Merovea/joern",
+  "stars": 0,
+  "ahead": 23,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-28",
+  "sec_hits": [
+   ".github/workflows/guardrails-deep.yml",
+   ".github/workflows/guardrails-nightly.yml",
+   ".github/workflows/guardrails.yml",
+   "console/src/test/scala/io/joern/console/FaultInjectionTests.scala",
+   "dataflowengineoss/src/test/scala/io/joern/dataflowengineoss/guardrails/BUILD",
+   "dataflowengineoss/src/test/scala/io/joern/dataflowengineoss/guardrails/DataflowSnapshotSupport.scala",
+   "docs/guardrails/ONTOLOGY.md",
+   "docs/guardrails/PORT_BAR.md",
+   "docs/guardrails/README.md",
+   "docs/plans/joern-guardrails-reviews/00_consolidated_review_report.md",
+   "docs/plans/joern-guardrails-reviews/01_inventive_catalyst_report.md",
+   "docs/plans/joern-guardrails-reviews/01_zoom_out_report.md",
+   "docs/plans/joern-guardrails-reviews/02_comprehension_report.md",
+   "docs/plans/joern-guardrails-reviews/03_critic_report.md",
+   "docs/plans/joern-guardrails-reviews/03a_design_critic.md",
+   "docs/plans/joern-guardrails-reviews/03b_structural.md",
+   "docs/plans/joern-guardrails-reviews/03c_style.md",
+   "docs/plans/joern-guardrails-reviews/04_intermediate_zoom_out_report.md",
+   "docs/plans/joern-guardrails-reviews/05_implementation_readiness_report.md",
+   "docs/plans/joern-guardrails-reviews/05a_implementation_readiness.md"
+  ]
+ },
+ {
+  "repo": "langchain-ai/langgraph",
+  "fork": "NirDiamant/langgraph",
+  "stars": 50,
+  "ahead": 6,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2025-08-22",
+  "sec_hits": []
+ },
+ {
+  "repo": "langchain-ai/langgraph",
+  "fork": "ai-forever/gigagraph",
+  "stars": 17,
+  "ahead": 97,
+  "files": 50,
+  "trunc": false,
+  "pushed": "2024-10-29",
+  "sec_hits": [
+   "docs/docs_ru/tutorials/reflexion/prompts.py"
+  ]
+ },
+ {
+  "repo": "langchain-ai/langgraph",
+  "fork": "needle-ai/langgraph-needle",
+  "stars": 3,
+  "ahead": 2,
+  "files": 4,
+  "trunc": false,
+  "pushed": "2025-01-05",
+  "sec_hits": []
+ },
+ {
+  "repo": "langchain-ai/langgraph",
+  "fork": "ai-service-incubator/eva-bot",
+  "stars": 3,
+  "ahead": 2,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2024-04-21",
+  "sec_hits": []
+ },
+ {
+  "repo": "langchain-ai/langgraph",
+  "fork": "wachawo/langgraph",
+  "stars": 2,
+  "ahead": 2,
+  "files": 8,
+  "trunc": false,
+  "pushed": "2026-05-10",
+  "sec_hits": []
+ },
+ {
+  "repo": "langchain-ai/langgraph",
+  "fork": "Ramakrishna1967/langgraph",
+  "stars": 2,
+  "ahead": 4,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-02-11",
+  "sec_hits": []
+ },
+ {
+  "repo": "langchain-ai/langgraph",
+  "fork": "mojealterego/langgraph",
+  "stars": 1,
+  "ahead": 2,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2026-11-29",
+  "sec_hits": []
+ },
+ {
+  "repo": "langchain-ai/langgraph",
+  "fork": "MukundaKatta/langgraph",
+  "stars": 1,
+  "ahead": 2,
+  "files": 3,
+  "trunc": false,
+  "pushed": "2026-12-27",
+  "sec_hits": []
+ },
+ {
+  "repo": "langchain-ai/langgraph",
+  "fork": "Sid-V5/langgraph",
+  "stars": 1,
+  "ahead": 7,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2026-02-17",
+  "sec_hits": []
+ },
+ {
+  "repo": "langchain-ai/langgraph",
+  "fork": "AllenYaWang/langgraph_MyStudy",
+  "stars": 1,
+  "ahead": 5,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-12-27",
+  "sec_hits": []
+ },
+ {
+  "repo": "microsoft/agent-framework",
+  "fork": "deanwenchen/agent-framework",
+  "stars": 1,
+  "ahead": 7,
+  "files": 6,
+  "trunc": false,
+  "pushed": "2026-12-03",
+  "sec_hits": []
+ },
+ {
+  "repo": "microsoft/agent-framework",
+  "fork": "jpalvarezl/agent-framework",
+  "stars": 0,
+  "ahead": 5,
+  "files": 24,
+  "trunc": false,
+  "pushed": "2026-12-23",
+  "sec_hits": [
+   "docs/decisions/0063-python-agent-host-protocol-scope.md"
+  ]
+ },
+ {
+  "repo": "openhackai/OpenHack",
+  "fork": "ZanderoDev/Oh-My-OpenHack",
+  "stars": 5,
+  "ahead": 13,
+  "files": 49,
+  "trunc": false,
+  "pushed": "2026-12-26",
+  "sec_hits": [
+   "src/server/security.ts"
+  ]
+ },
+ {
+  "repo": "openhackai/OpenHack",
+  "fork": "LilianHz/OpenHack",
+  "stars": 0,
+  "ahead": 2,
+  "files": 21,
+  "trunc": false,
+  "pushed": "2026-12-31",
+  "sec_hits": []
+ },
+ {
+  "repo": "openhackai/OpenHack",
+  "fork": "MathBorgess/OpenHack",
+  "stars": 0,
+  "ahead": 138,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-12-31",
+  "sec_hits": [
+   "src/harnesses/pentest/engine/docker/egress_proxy.py",
+   "src/harnesses/pentest/engine/docker/proxy.Dockerfile",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/agent/prompt.go",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/agent/promptcatalog.go",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/agent/untrusted_prompt.go",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/prompts/artifact.txt",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/prompts/auto.txt",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/prompts/debrief.txt",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/prompts/goals.txt",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/prompts/mainagent.txt",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/prompts/pentest.txt",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/prompts/planner.txt",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/prompts/platform_voice.txt",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/prompts/recon_eval.txt",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/prompts/soundwave.txt",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/prompts/traffic.txt",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/prompts/untrusted.txt",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/prompts/worker.txt",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/skills/ai-app-security/SKILL.md",
+   "src/harnesses/pentest/engine/src/ph4/assets/artex/skills/api-security/SKILL.md"
+  ]
+ },
+ {
+  "repo": "openhackai/OpenHack",
+  "fork": "24jov/RedHarness",
+  "stars": 0,
+  "ahead": 12,
+  "files": 164,
+  "trunc": false,
+  "pushed": "2026-12-31",
+  "sec_hits": [
+   "src/harnesses/code-scanning/prompts.ts",
+   "src/harnesses/pentest/engine/docker/egress_proxy.py",
+   "src/harnesses/pentest/engine/src/ph4/sandbox.py",
+   "src/server/security.ts"
+  ]
+ },
+ {
+  "repo": "openhackai/OpenHack",
+  "fork": "Eyadkelleh/OpenHack",
+  "stars": 0,
+  "ahead": 1,
+  "files": 21,
+  "trunc": false,
+  "pushed": "2026-12-29",
+  "sec_hits": []
+ },
+ {
+  "repo": "openhackai/OpenHack",
+  "fork": "uchidakoichi/OpenHack",
+  "stars": 0,
+  "ahead": 5,
+  "files": 12,
+  "trunc": false,
+  "pushed": "2026-12-29",
+  "sec_hits": []
+ },
+ {
+  "repo": "openhackai/OpenHack",
+  "fork": "patipat484848-arch/OpenHackFork",
+  "stars": 0,
+  "ahead": 2,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-12-29",
+  "sec_hits": []
+ },
+ {
+  "repo": "openhackai/OpenHack",
+  "fork": "jameszatokyo17-png/OpenHackFork",
+  "stars": 0,
+  "ahead": 2,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-12-29",
+  "sec_hits": []
+ },
+ {
+  "repo": "openhackai/OpenHack",
+  "fork": "preferjetaime/OpenHackFork",
+  "stars": 0,
+  "ahead": 2,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-12-29",
+  "sec_hits": []
+ },
+ {
+  "repo": "openhackai/OpenHack",
+  "fork": "AnnChariya/OpenHackFork",
+  "stars": 0,
+  "ahead": 2,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2026-12-29",
+  "sec_hits": []
+ },
+ {
+  "repo": "prowler-cloud/prowler",
+  "fork": "trycompai/prowler",
+  "stars": 13,
+  "ahead": 25,
+  "files": 8,
+  "trunc": false,
+  "pushed": "2026-08-17",
+  "sec_hits": [
+   "api/src/backend/api/rbac/permissions.py"
+  ]
+ },
+ {
+  "repo": "prowler-cloud/prowler",
+  "fork": "bridgecrewio/prowler",
+  "stars": 12,
+  "ahead": 133,
+  "files": 48,
+  "trunc": false,
+  "pushed": "2022-02-10",
+  "sec_hits": []
+ },
+ {
+  "repo": "prowler-cloud/prowler",
+  "fork": "mberger/aws-cis-security-benchmark",
+  "stars": 4,
+  "ahead": 7,
+  "files": 159,
+  "trunc": false,
+  "pushed": "2019-10-29",
+  "sec_hits": []
+ },
+ {
+  "repo": "prowler-cloud/prowler",
+  "fork": "cr0hn/prowler",
+  "stars": 2,
+  "ahead": 1,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2024-11-07",
+  "sec_hits": [
+   "prowler/lib/utils/proxy.py",
+   "tests/lib/utils/test_client_proxy.py"
+  ]
+ },
+ {
+  "repo": "prowler-cloud/prowler",
+  "fork": "KushalVenkatesh/prowler",
+  "stars": 2,
+  "ahead": 25,
+  "files": 73,
+  "trunc": false,
+  "pushed": "2022-07-25",
+  "sec_hits": [
+   "groups/group4_networking",
+   "iam/prowler-additions-policy.json",
+   "include/securityhub_integration"
+  ]
+ },
+ {
+  "repo": "prowler-cloud/prowler",
+  "fork": "Jeevan-88/prowler",
+  "stars": 1,
+  "ahead": 11,
+  "files": 6,
+  "trunc": false,
+  "pushed": "2026-04-09",
+  "sec_hits": []
+ },
+ {
+  "repo": "prowler-cloud/prowler",
+  "fork": "Fortreum/prowler",
+  "stars": 1,
+  "ahead": 8,
+  "files": 2,
+  "trunc": false,
+  "pushed": "2025-03-12",
+  "sec_hits": []
+ },
+ {
+  "repo": "prowler-cloud/prowler",
+  "fork": "ksecai/prowler-fast",
+  "stars": 1,
+  "ahead": 412,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2025-01-10",
+  "sec_hits": [
+   "SECURITY.md",
+   "docs/developer-guide/security-compliance-framework.md",
+   "docs/security.md",
+   "docs/tutorials/aws/authentication.md",
+   "docs/tutorials/aws/securityhub.md",
+   "docs/tutorials/gcp/authentication.md",
+   "prowler/compliance/aws/aws_account_security_onboarding_aws.json",
+   "prowler/providers/aws/lib/policy_condition_parser/policy_condition_parser.py",
+   "prowler/providers/aws/lib/security_hub/security_hub.py",
+   "prowler/providers/aws/services/apigateway/apigateway_restapi_authorizers_enabled/apigateway_restapi_authorizers_enabled.metadata.json",
+   "prowler/providers/aws/services/apigateway/apigateway_restapi_authorizers_enabled/apigateway_restapi_authorizers_enabled.py"
+  ]
+ },
+ {
+  "repo": "semgrep/semgrep",
+  "fork": "aryx/osemgrep",
+  "stars": 4,
+  "ahead": 247,
+  "files": 300,
+  "trunc": true,
+  "pushed": "2026-11-24",
+  "sec_hits": [
+   "SECURITY.md",
+   "TCB/forbid_network.jsonnet"
+  ]
+ },
+ {
+  "repo": "semgrep/semgrep",
+  "fork": "vivekkhimani/semgrep",
+  "stars": 1,
+  "ahead": 45,
+  "files": 6,
+  "trunc": false,
+  "pushed": "2025-08-05",
+  "sec_hits": [
+   ".github/workflows/jit-security.yml"
+  ]
+ },
+ {
+  "repo": "semgrep/semgrep",
+  "fork": "ajinabraham/semgrep",
+  "stars": 1,
+  "ahead": 1,
+  "files": 1,
+  "trunc": false,
+  "pushed": "2021-04-05",
+  "sec_hits": []
+ }
+]
