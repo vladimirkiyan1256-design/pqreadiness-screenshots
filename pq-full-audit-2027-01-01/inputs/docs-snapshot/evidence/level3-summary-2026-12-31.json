@@ -1,0 +1,57 @@
+{
+ "forks": 60,
+ "commit_rows": 4127,
+ "merges": 783,
+ "nonmerge": 3344,
+ "dep_bumps": 284,
+ "classified": 3060,
+ "unique_shas": 4127,
+ "unique_other_msgs": 2791,
+ "groups": {
+  "sandbox/isolation": {
+   "commits": 83,
+   "forks": 15
+  },
+  "network/egress": {
+   "commits": 59,
+   "forks": 13
+  },
+  "gates/guard/scope/approval": {
+   "commits": 213,
+   "forks": 28
+  },
+  "evidence/findings/report": {
+   "commits": 151,
+   "forks": 23
+  },
+  "prompts/skills/instructions": {
+   "commits": 45,
+   "forks": 21
+  },
+  "detectors/rules/queries": {
+   "commits": 194,
+   "forks": 18
+  },
+  "auth/rbac/users": {
+   "commits": 112,
+   "forks": 23
+  },
+  "ci/build/docs/tests": {
+   "commits": 449,
+   "forks": 45
+  }
+ },
+ "unclassified": 1754,
+ "capped_250": [
+  "All-Hands-AI/OpenHands|SmartManoj/Kevin",
+  "All-Hands-AI/OpenHands|ParentSquare/OpenHands",
+  "BaaRai/ARTEX|linminer/ARTEX070",
+  "BaaRai/ARTEX|mkilijanek/ARTEX",
+  "BaaRai/ARTEX|wxcvm/ARTEX",
+  "OpenHands/software-agent-sdk|Pyromind-Dynamics/software-agent-sdk",
+  "github/codeql|microsoft/codeql",
+  "github/codeql|Vozec/codeql-php",
+  "prowler-cloud/prowler|ksecai/prowler-fast"
+ ],
+ "files_truncated": 22
+}

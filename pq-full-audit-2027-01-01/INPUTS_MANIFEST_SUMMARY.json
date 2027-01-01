@@ -1,0 +1,33 @@
+{
+  "generated_utc": "2027-01-01T11:39:23Z",
+  "algorithm": "sha256",
+  "base": "/tmp/pq-full-audit",
+  "trees": {
+    "inputs": {
+      "path": "/tmp/pq-full-audit/inputs",
+      "files": 39,
+      "bytes": 3503383
+    },
+    "ai-audit": {
+      "path": "/tmp/ai-audit",
+      "files": 167,
+      "bytes": 71087693
+    },
+    "stage6": {
+      "path": "/tmp/stage6",
+      "files": 831,
+      "bytes": 86059522
+    }
+  },
+  "manifest": {
+    "path": "/tmp/pq-full-audit/SHA256_INPUTS_2027-01-01.txt",
+    "files": 1037,
+    "bytes": 160650598,
+    "sha256": "d191abe24435c3e8aad2959d28f3eaa3f147a9aba815371e9785473481091cda"
+  },
+  "trees_by_label_files": {
+    "inputs": 39,
+    "ai-audit": 167,
+    "stage6": 831
+  }
+}

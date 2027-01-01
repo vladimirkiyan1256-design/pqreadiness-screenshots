@@ -1,0 +1,80 @@
+diff --git a/.mlai/CONVENTIONS.md b/.mlai/CONVENTIONS.md
+index ec82043..27de56f 100644
+--- a/.mlai/CONVENTIONS.md
++++ b/.mlai/CONVENTIONS.md
+@@ -10,3 +10,8 @@
+ - A hash-less OSV boundary (`fixed: 0.0.0-20260110031614`) cannot order a full Go pseudo-version at the same timestamp by strict SemVer: SemVer ranks any alphanumeric identifier (the commit hash) above any numeric one, so `0.0.0-20260110031614-9f31bd2bc3f3 < 0.0.0-20260110031614` and a vulnerable commit would be cleared. `ecosystems._semver_compare` orders the two shapes by their yyyymmddhhmmss stamps; equal stamps compare 0 and `Advisory.match` returns UNKNOWN with reason token `INCOMPLETE_PSEUDO_BOUNDARY` (both window sides are checked — introduced is inclusive, so the ambiguous-inside case is also a guess). Never "fix" this by inventing a hash or bending SemVer.
+ - Runtime dependencies (stdlib/toolchain from `pqreadiness/goruntime.py`) must carry NO `origin` on the `Dependency`: `deps.collect` routes any truthy `origin` into the git-fork bucket and never version-matches it. Reports distinguish a runtime component by `location` starting with `runtime:`.
+ - Cross-format counter identity in reports: SARIF rows = crypto findings + one row per dependency CVE (no `finding_id`, fingerprint `pqreadinessDependency` instead); CBOM components = crypto assets + one library per dependency *component* (vulnerable or not), which for Go projects now includes stdlib/toolchain from `result.go_runtime`. Count-pinning tests must use these shapes, not `len(findings)` alone.
++
++## Sandbox memory limit and real-bwrap acceptance (added after the 2026-12-31 review)
++- The command/program memory limit in `pqreadiness/harness.py` is `RLIMIT_AS` (virtual address space), not RSS; there is no cgroup/RSS limit. `MAX_COMMAND_MEMORY_MB = 4096` bounds only the requested override and an override can only raise the phase base (`harness.py:2593-2605`); the effective value is passed as `PQR_LIMIT_MEM` and applied as `RLIMIT_AS` (`harness.py:816`). Do not describe it as an RSS/memory cap.
++- Kernel-level bwrap guarantees are verified only where `tests/test_p1c_real_bwrap.py` runs (it is skipped via the `require_bwrap` fixture in `tests/conftest.py` when `harness.available()` is false; set `PQR_REQUIRE_BWRAP=1` on a bwrap-capable host/CI). On other hosts report "design verified", not "kernel verified".
++- The weak consent assertions in `tests/test_llm.py` (former backlog item N-3 at old line 161 and the substring check at old line 168, W-4) were fixed on 2027-01-01: `test_external_endpoint_runs_with_consent` and `test_local_endpoint_needs_no_consent` now assert `len(client.calls) == 1`, `items[0].source == "llm:..."` and `errors == []` (sensitivity-proved against a patched refusal in `_external_call_allowed`). No substring check on the word "consent" remains; do not reintroduce error-text greps as consent evidence.
+diff --git a/tests/test_llm.py b/tests/test_llm.py
+index 9273f05..93434fb 100644
+--- a/tests/test_llm.py
++++ b/tests/test_llm.py
+@@ -113,24 +113,26 @@ class LocalClient:
+     model = "local-1"
+     base_url = "http://127.0.0.1:11434/v1"
+ 
+-    def __init__(self):
++    def __init__(self, reply="[]"):
++        self.reply = reply
+         self.calls = []
+ 
+     def complete(self, system, prompt):
+         self.calls.append(prompt)
+-        return "[]"
++        return self.reply
+ 
+ 
+ class ExternalClient:
+     model = "external-1"
+     base_url = "http://203.0.113.10:8080/v1"
+ 
+-    def __init__(self):
++    def __init__(self, reply="[]"):
++        self.reply = reply
+         self.calls = []
+ 
+     def complete(self, system, prompt):
+         self.calls.append(prompt)
+-        return "[]"
++        return self.reply
+ 
+ 
+ class UndecidableClient:
+@@ -155,17 +157,25 @@ def test_external_endpoint_is_refused_without_consent():
+ 
+ 
+ def test_external_endpoint_runs_with_consent():
+-    client = ExternalClient()
++    reply = json.dumps([{"key": finding().key, "summary": "external answered", "patch": "p"}])
++    client = ExternalClient(reply)
+     items, errors = explain([finding()], client, allow_external=True)
+-    assert client.calls
+-    assert errors == [] or all("consent" not in message for message in errors)
++    assert len(client.calls) == 1
++    assert len(items) == 1
++    assert items[0].source == "llm:external-1"
++    assert "external answered" in items[0].summary
++    assert errors == []
+ 
+ 
+ def test_local_endpoint_needs_no_consent():
+-    client = LocalClient()
++    reply = json.dumps([{"key": finding().key, "summary": "local answered", "patch": "p"}])
++    client = LocalClient(reply)
+     items, errors = explain([finding()], client)
+-    assert client.calls
+-    assert not any("consent" in message for message in errors)
++    assert len(client.calls) == 1
++    assert len(items) == 1
++    assert items[0].source == "llm:local-1"
++    assert "local answered" in items[0].summary
++    assert errors == []
+ 
+ 
+ def test_undecidable_endpoint_fails_closed():

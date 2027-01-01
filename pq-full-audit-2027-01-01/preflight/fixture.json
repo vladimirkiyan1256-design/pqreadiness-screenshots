@@ -1,0 +1,784 @@
+{
+ "pin": {
+  "captured_utc": "2026-12-31T00:00:00Z",
+  "locator": "seed org/up1 pinned head",
+  "repo_key": "gh:100",
+  "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "source": "preflight-fixture"
+ },
+ "repos": {
+  "alice/f1": {
+   "canonical": "alice/f1",
+   "commits": [
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "4cb4854bf9d4ea6bf9cb31f4eda6b48b73b87992490f60aace407970d380db90",
+       "change_kind": "A",
+       "file_class": "source",
+       "path": "src/a.py",
+       "size": 120
+      }
+     ],
+     "hunks": [],
+     "parents": [],
+     "patch_id": "P-SHARED",
+     "patch_id_stable": 1,
+     "review": {
+      "status": "reviewed"
+     },
+     "sha": "5555555555555555555555555555555555555555",
+     "subject": "synthetic 55555555"
+    },
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "a4dab30e4474661f82484ed373e4232537ccc8725b07b9870954f4640d56305d",
+       "change_kind": "A",
+       "file_class": "source",
+       "path": "src/c.py",
+       "size": 90
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "5555555555555555555555555555555555555555"
+     ],
+     "patch_id": "P-F1-2",
+     "patch_id_stable": 1,
+     "review": {
+      "status": "reviewed"
+     },
+     "sha": "6666666666666666666666666666666666666666",
+     "subject": "synthetic 66666666"
+    }
+   ],
+   "fork_pages": [
+    []
+   ],
+   "id": 101,
+   "meta": {
+    "run1": {
+     "forks_count": 0,
+     "full_name": "alice/f1",
+     "head": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1"
+    },
+    "run2": {
+     "forks_count": 0,
+     "full_name": "alice/f1",
+     "head": "e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2"
+    }
+   }
+  },
+  "alice/f1-new": {
+   "alias_of": "alice/f1"
+  },
+  "bob/f2": {
+   "canonical": "bob/f2",
+   "commits": [
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "bd94a5f74fe24547f548b54f14534f96c2fa707e2a3e0d9347e3ccfa3fd72615",
+       "change_kind": "A",
+       "file_class": "source",
+       "path": "src/d.py",
+       "size": 70
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "0000000000000000000000000000000000000000"
+     ],
+     "patch_id": "P-F2",
+     "patch_id_stable": 1,
+     "review": {
+      "status": "reviewed"
+     },
+     "sha": "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
+     "subject": "synthetic 7a7a7a7a"
+    }
+   ],
+   "fork_pages": [
+    []
+   ],
+   "id": 102,
+   "meta": {
+    "run1": {
+     "forks_count": 0,
+     "full_name": "bob/f2",
+     "head": "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0"
+    },
+    "run2": {
+     "forks_count": 0,
+     "full_name": "bob/f2-renamed",
+     "head": "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0"
+    }
+   }
+  },
+  "bob/f2-renamed": {
+   "alias_of": "bob/f2"
+  },
+  "carol/f3": {
+   "canonical": "carol/f3",
+   "commits": [
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "6ecfd94d835672a8b7d66cf9645300ed71ad13333bcc963ee6db8f3982a05f21",
+       "change_kind": "A",
+       "file_class": "generated",
+       "path": "dist/bundle.js",
+       "size": 2048
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "0000000000000000000000000000000000000000"
+     ],
+     "patch_id": "P-F3",
+     "patch_id_stable": 1,
+     "review": {
+      "reason": "generated_only",
+      "status": "not_read"
+     },
+     "sha": "8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a",
+     "subject": "synthetic 8a8a8a8a"
+    }
+   ],
+   "fork_pages": [
+    []
+   ],
+   "id": 103,
+   "meta": {
+    "run1": {
+     "forks_count": 0,
+     "full_name": "carol/f3",
+     "head": "cacacacacacacacacacacacacacacacacacacaca"
+    },
+    "run2": {
+     "forks_count": 0,
+     "full_name": "carol/f3",
+     "head": "cacacacacacacacacacacacacacacacacacacaca"
+    }
+   }
+  },
+  "dave/f4": {
+   "canonical": "dave/f4",
+   "commits": [
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "b335630551682c19a781afebcf4d07bf978fb1f8ac04c6bf87428ed5106870f5",
+       "change_kind": "M",
+       "file_class": "docs",
+       "path": "README.md",
+       "size": 256
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "0000000000000000000000000000000000000000"
+     ],
+     "patch_id": "P-F4",
+     "patch_id_stable": 1,
+     "review": {
+      "reason": "docs_only",
+      "status": "not_read"
+     },
+     "sha": "9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a",
+     "subject": "synthetic 9a9a9a9a"
+    }
+   ],
+   "fork_pages": [
+    []
+   ],
+   "id": 104,
+   "meta": {
+    "run1": {
+     "forks_count": 0,
+     "full_name": "dave/f4",
+     "head": "cbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcb"
+    },
+    "run2": {
+     "forks_count": 0,
+     "full_name": "dave/f4",
+     "head": "cbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcb"
+    }
+   }
+  },
+  "eve/x1": {
+   "canonical": "eve/x1",
+   "commits": [],
+   "fork_pages": [],
+   "id": 108,
+   "meta": {}
+  },
+  "henry/h1": {
+   "canonical": "henry/h1",
+   "commits": [
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "90580d12fbd0edace7745ba49a090bc882d32c9f7d6bfa1345df935f7a6816d3",
+       "change_kind": "A",
+       "file_class": "binary",
+       "path": "assets/logo.png",
+       "size": 4096
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "0000000000000000000000000000000000000000"
+     ],
+     "patch_id": "P-H1",
+     "patch_id_stable": 1,
+     "review": {
+      "reason": "binary_only",
+      "status": "not_read"
+     },
+     "sha": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+     "subject": "synthetic b1b1b1b1"
+    }
+   ],
+   "fork_pages": [
+    []
+   ],
+   "id": 201,
+   "meta": {
+    "run1": {
+     "forks_count": 0,
+     "full_name": "henry/h1",
+     "head": "abababababababababababababababababababab"
+    },
+    "run2": {
+     "forks_count": 0,
+     "full_name": "henry/h1",
+     "head": "abababababababababababababababababababab"
+    }
+   }
+  },
+  "iris/h2": {
+   "canonical": "iris/h2",
+   "commits": [
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "c3da3bbd8ce091213a6f2b028ba11f16c4b2a367750028f14ee27ce41611255e",
+       "change_kind": "A",
+       "file_class": "source",
+       "path": "src/h.py",
+       "size": 32
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "0000000000000000000000000000000000000000"
+     ],
+     "patch_id": "P-H2",
+     "patch_id_stable": 1,
+     "review": {
+      "status": "pending"
+     },
+     "sha": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "subject": "synthetic b2b2b2b2"
+    }
+   ],
+   "fork_pages": [
+    []
+   ],
+   "id": 202,
+   "meta": {
+    "run1": {
+     "forks_count": 0,
+     "full_name": "iris/h2",
+     "head": "acacacacacacacacacacacacacacacacacacacac"
+    },
+    "run2": {
+     "forks_count": 0,
+     "full_name": "iris/h2",
+     "head": "acacacacacacacacacacacacacacacacacacacac"
+    }
+   }
+  },
+  "ivan/i1": {
+   "canonical": "ivan/i1",
+   "commits": [
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "306859d9b7bc0ed0d9d276d6e4c513f67317fd7b7cdb9846c62760651e82b615",
+       "change_kind": "A",
+       "file_class": "source",
+       "path": "src/k.py",
+       "size": 56
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "0000000000000000000000000000000000000000"
+     ],
+     "patch_id": "P-I1",
+     "patch_id_stable": 1,
+     "review": {
+      "status": "reviewed"
+     },
+     "sha": "cccccccccccccccccccccccccccccccccccccccc",
+     "subject": "synthetic cccccccc"
+    }
+   ],
+   "fork_pages": [
+    []
+   ],
+   "id": 301,
+   "meta": {
+    "run2": {
+     "forks_count": 0,
+     "full_name": "ivan/i1",
+     "head": "adadadadadadadadadadadadadadadadadadadad"
+    }
+   }
+  },
+  "judy/f5": {
+   "canonical": "judy/f5",
+   "commits": [
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "6dd86f4b1be5b59693b4f2bc6f4a128cdb692d3ea91b1d3b28e1601618f39157",
+       "change_kind": "A",
+       "file_class": "source",
+       "path": "src/e.py",
+       "size": 88
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "0000000000000000000000000000000000000000"
+     ],
+     "patch_id": "P-F5",
+     "patch_id_stable": 1,
+     "review": {
+      "status": "reviewed"
+     },
+     "sha": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+     "subject": "synthetic 5a5a5a5a"
+    }
+   ],
+   "fork_pages": [
+    [
+     {
+      "full_name": "ken/g5",
+      "id": 110
+     }
+    ],
+    []
+   ],
+   "id": 109,
+   "meta": {
+    "run1": {
+     "forks_count": 1,
+     "full_name": "judy/f5",
+     "head": "dcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdc"
+    },
+    "run2": {
+     "forks_count": 1,
+     "full_name": "judy/f5",
+     "head": "dcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdc"
+    }
+   }
+  },
+  "ken/g5": {
+   "canonical": "ken/g5",
+   "commits": [
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "eaafe7f28baabe5ebc063bcb342bf3f0f026e6503ea35ae55432410f29fefa19",
+       "change_kind": "A",
+       "file_class": "source",
+       "path": "src/f.py",
+       "size": 52
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "0000000000000000000000000000000000000000"
+     ],
+     "patch_id": "P-G5-1",
+     "patch_id_stable": 1,
+     "review": {
+      "status": "reviewed"
+     },
+     "sha": "6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a",
+     "subject": "synthetic 6a6a6a6a"
+    },
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "5d642f53d7fd32bcbc2096f38c411b73a77337c3b2c6bd8fb91f9c13026b716c",
+       "change_kind": "A",
+       "file_class": "source",
+       "path": "src/g.py",
+       "size": 44
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a"
+     ],
+     "patch_id": "P-G5-2",
+     "patch_id_stable": 1,
+     "review": {
+      "reason": "timeout",
+      "status": "not_read"
+     },
+     "sha": "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+     "subject": "synthetic 6b6b6b6b"
+    }
+   ],
+   "fork_pages": [
+    []
+   ],
+   "id": 110,
+   "meta": {
+    "run1": {
+     "forks_count": 0,
+     "full_name": "ken/g5",
+     "head": "edededededededededededededededededededed"
+    },
+    "run2": {
+     "forks_count": 0,
+     "full_name": "ken/g5",
+     "head": "edededededededededededededededededededed"
+    }
+   }
+  },
+  "org/late": {
+   "canonical": "org/late",
+   "commits": [
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "e753582e84ff06717d476f9f401eff488c82a5aee2cbca85adad5ca8d17c0d59",
+       "change_kind": "A",
+       "file_class": "source",
+       "path": "src/j.py",
+       "size": 48
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "0000000000000000000000000000000000000000"
+     ],
+     "patch_id": "P-LATE",
+     "patch_id_stable": 1,
+     "review": {
+      "status": "reviewed"
+     },
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "subject": "synthetic bbbbbbbb"
+    }
+   ],
+   "fork_pages": [
+    [
+     {
+      "full_name": "ivan/i1",
+      "id": 301
+     }
+    ],
+    []
+   ],
+   "id": 300,
+   "meta": {
+    "run2": {
+     "forks_count": 1,
+     "full_name": "org/late",
+     "head": "dddddddddddddddddddddddddddddddddddddddd"
+    }
+   }
+  },
+  "org/up1": {
+   "canonical": "org/up1",
+   "commits": [
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "4cb4854bf9d4ea6bf9cb31f4eda6b48b73b87992490f60aace407970d380db90",
+       "change_kind": "A",
+       "file_class": "source",
+       "path": "src/a.py",
+       "size": 120
+      }
+     ],
+     "hunks": [],
+     "parents": [],
+     "patch_id": "P-SHARED",
+     "patch_id_stable": 1,
+     "review": {
+      "status": "reviewed"
+     },
+     "sha": "1111111111111111111111111111111111111111",
+     "subject": "synthetic 11111111"
+    },
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "529cb0ce84517b1b261f4587d94c831b53897137bbf7f27d0e9641d29d6b4271",
+       "change_kind": "M",
+       "file_class": "source",
+       "path": "src/b.py",
+       "size": 80
+      }
+     ],
+     "hunks": [
+      {
+       "file_path": "src/b.py",
+       "hunk_sha256": "a317d9edf0924363d3c51826a1e0250c5522159ee8c1fca0a54c9d0ba39d4152",
+       "parents": [
+        "1111111111111111111111111111111111111111",
+        "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+       ],
+       "resolution": "kept both branches' guards"
+      }
+     ],
+     "parents": [
+      "1111111111111111111111111111111111111111",
+      "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+     ],
+     "patch_id": null,
+     "patch_id_stable": 0,
+     "review": {
+      "status": "reviewed"
+     },
+     "sha": "2222222222222222222222222222222222222222",
+     "subject": "synthetic 22222222"
+    },
+    {
+     "deps": [
+      {
+       "bump_subclass": "lockfile",
+       "change_kind": "bump",
+       "dep_name": "left-pad",
+       "ecosystem": "npm",
+       "is_crypto": 0,
+       "manifest_path": "package-lock.json",
+       "must_read": 0,
+       "new_version": "1.3.1",
+       "old_version": "1.3.0"
+      }
+     ],
+     "files": [
+      {
+       "blob_sha": "053150b640a7ce75eff69d1a22cae7f0f94ad64ce9a855db544dda0929316519",
+       "change_kind": "M",
+       "file_class": "lockfile",
+       "path": "package-lock.json",
+       "size": 4096
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "2222222222222222222222222222222222222222"
+     ],
+     "patch_id": "P-UP1-3",
+     "patch_id_stable": 1,
+     "review": {
+      "reason": "dependency_bump_non_crypto",
+      "status": "not_read"
+     },
+     "sha": "3333333333333333333333333333333333333333",
+     "subject": "synthetic 33333333"
+    },
+    {
+     "deps": [
+      {
+       "bump_subclass": "manifest",
+       "change_kind": "add",
+       "crypto_evidence": "crypto dependency added to manifest",
+       "dep_name": "cryptography",
+       "ecosystem": "pip",
+       "is_crypto": 1,
+       "manifest_path": "pyproject.toml",
+       "must_read": 1,
+       "new_version": "42.0.0",
+       "old_version": null
+      }
+     ],
+     "files": [
+      {
+       "blob_sha": "50c86b7ed8ac2cf95bd48334961bf0530cdc77b5a56f852c5c61b89d735fd711",
+       "change_kind": "M",
+       "file_class": "source",
+       "path": "pyproject.toml",
+       "size": 512
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "3333333333333333333333333333333333333333"
+     ],
+     "patch_id": "P-UP1-4",
+     "patch_id_stable": 1,
+     "review": {
+      "status": "reviewed"
+     },
+     "sha": "4444444444444444444444444444444444444444",
+     "subject": "synthetic 44444444"
+    }
+   ],
+   "fork_pages": [
+    [
+     {
+      "full_name": "alice/f1",
+      "id": 101
+     },
+     {
+      "full_name": "bob/f2",
+      "id": 102
+     },
+     {
+      "full_name": "carol/f3",
+      "id": 103
+     },
+     {
+      "full_name": "dave/f4",
+      "id": 104
+     }
+    ],
+    [
+     {
+      "full_name": "bob/f2",
+      "id": 102
+     },
+     {
+      "full_name": "alice/f1-new",
+      "id": 101
+     },
+     {
+      "full_name": "eve/x1",
+      "id": 108
+     },
+     {
+      "full_name": "judy/f5",
+      "id": 109
+     }
+    ],
+    [
+     {
+      "full_name": "ghost/absent",
+      "id": null
+     }
+    ],
+    []
+   ],
+   "id": 100,
+   "meta": {
+    "run1": {
+     "forks_count": 7,
+     "full_name": "org/up1",
+     "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "run2": {
+     "forks_count": 7,
+     "full_name": "org/up1",
+     "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+   }
+  },
+  "org/up1-old": {
+   "alias_of": "org/up1"
+  },
+  "org/up2": {
+   "canonical": "org/up2",
+   "commits": [
+    {
+     "deps": [],
+     "files": [
+      {
+       "blob_sha": "934b2b236820f35aa65b0201bcf93c3a4ab9ac6655137ec3fd8ec972b1cc2cf9",
+       "change_kind": "A",
+       "file_class": "source",
+       "path": "src/i.py",
+       "size": 64
+      }
+     ],
+     "hunks": [],
+     "parents": [
+      "0000000000000000000000000000000000000000"
+     ],
+     "patch_id": "P-UP2",
+     "patch_id_stable": 1,
+     "review": {
+      "status": "reviewed"
+     },
+     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "subject": "synthetic aaaaaaaa"
+    }
+   ],
+   "fork_pages": [
+    [
+     {
+      "full_name": "henry/h1",
+      "id": 201
+     },
+     {
+      "full_name": "iris/h2",
+      "id": 202
+     }
+    ],
+    []
+   ],
+   "id": 200,
+   "meta": {
+    "run1": {
+     "forks_count": 2,
+     "full_name": "org/up2",
+     "head": "cccccccccccccccccccccccccccccccccccccccc"
+    },
+    "run2": {
+     "forks_count": 2,
+     "full_name": "org/up2",
+     "head": "cccccccccccccccccccccccccccccccccccccccc"
+    }
+   }
+  }
+ },
+ "run_utc": {
+  "run1": "2027-01-01T00:00:00Z",
+  "run2": "2027-01-01T01:00:00Z",
+  "run3": "2027-01-01T02:00:00Z"
+ },
+ "seeds": [
+  {
+   "full_name": "org/up1",
+   "github_id": 100
+  },
+  {
+   "full_name": "org/up2",
+   "github_id": 200
+  },
+  {
+   "full_name": "org/late",
+   "github_id": 300
+  },
+  {
+   "full_name": "org/up1-old",
+   "github_id": null
+  }
+ ]
+}

@@ -1,0 +1,564 @@
+{
+ "finished_utc": "2027-01-01T13:13:49Z",
+ "duration_seconds": 1.1,
+ "manifest_sha256": "d191abe24435c3e8aad2959d28f3eaa3f147a9aba815371e9785473481091cda",
+ "preflight_db_sha256": "6f3241e16648c1afc42aa0a4307a3ee1de3e7f509f4f6f996a80bd69e0d5213e",
+ "checks_total": 103,
+ "checks_failed": 0,
+ "verdict": "PASS",
+ "checks": [
+  {
+   "name": "input_manifest_files_verified",
+   "ok": true,
+   "detail": "1037 files, 0 mismatches"
+  },
+  {
+   "name": "input_manifest_rows_loaded",
+   "ok": true,
+   "detail": "1037 rows"
+  },
+  {
+   "name": "manifest_sha_recorded",
+   "ok": true,
+   "detail": "d191abe24435c3e8aad2959d28f3eaa3f147a9aba815371e9785473481091cda"
+  },
+  {
+   "name": "run1_exit_137_crash",
+   "ok": true,
+   "detail": "exit=137"
+  },
+  {
+   "name": "wal_exists_after_crash_run1_P2",
+   "ok": true,
+   "detail": "wal size 1763392"
+  },
+  {
+   "name": "integrity_after_crash_run1_P2",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "journal_wal_after_crash_run1_P2",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "done_items_run1_P1",
+   "ok": true,
+   "detail": "expected 15, got 15"
+  },
+  {
+   "name": "done_items_run1_P2",
+   "ok": true,
+   "detail": "expected 3, got 3"
+  },
+  {
+   "name": "no_checkpoint_for_crashed_batch_run1_P2",
+   "ok": true,
+   "detail": "checkpoints for P2 batch 1 of run1: 0"
+  },
+  {
+   "name": "unlogged_crashed_rows_run1_P2",
+   "ok": true,
+   "detail": "expected {'raw_responses': 1, 'batch_items': 1}, got {'raw_responses': 1, 'batch_items': 1}"
+  },
+  {
+   "name": "run2_exit_137_crash",
+   "ok": true,
+   "detail": "exit=137"
+  },
+  {
+   "name": "wal_exists_after_crash_run2_P3",
+   "ok": true,
+   "detail": "wal size 2187752"
+  },
+  {
+   "name": "integrity_after_crash_run2_P3",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "journal_wal_after_crash_run2_P3",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "done_items_run2_P1_refresh",
+   "ok": true,
+   "detail": "expected 14, got 14"
+  },
+  {
+   "name": "done_items_run2_P2",
+   "ok": true,
+   "detail": "expected 12, got 12"
+  },
+  {
+   "name": "done_items_run2_P3",
+   "ok": true,
+   "detail": "expected 3, got 3"
+  },
+  {
+   "name": "no_checkpoint_for_crashed_batch_run2_P3",
+   "ok": true,
+   "detail": "checkpoints for P3 batch 1 of run2: 0"
+  },
+  {
+   "name": "unlogged_crashed_rows_run2_P3",
+   "ok": true,
+   "detail": "expected {'raw_responses': 3, 'batch_items': 1, 'commits': 1, 'patches': 1, 'patch_groups': 1, 'patch_group_members': 1, 'file_changes': 1}, got {'patches': 1, 'raw_responses': 3, 'patch_group_members': 1, 'commits': 1, 'file_changes': 1, 'patch_groups': 1, 'batch_items': 1}"
+  },
+  {
+   "name": "run3_exit_0",
+   "ok": true,
+   "detail": "exit=0"
+  },
+  {
+   "name": "final_integrity",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "final_foreign_key_check",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "final_journal_wal",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "expected_table_counts",
+   "ok": true,
+   "detail": "all 35 tables match the hand-derived model"
+  },
+  {
+   "name": "commit_coverage",
+   "ok": true,
+   "detail": "{'eligible_commits': 17, 'reviewed_commits': 11, 'allowed_not_read_commits': 4, 'unclassified_or_disallowed_commits': 1, 'pending_commits': 1, 'commit_review_coverage': 0.882353, 'commit_review_coverage_strict': 0.647059}"
+  },
+  {
+   "name": "patch_group_coverage",
+   "ok": true,
+   "detail": "{'eligible_patch_groups': 19, 'reviewed_patch_groups': 13, 'allowed_not_read_patch_groups': 4, 'pending_or_disallowed_patch_groups': 2, 'patch_review_coverage': 0.894737, 'patch_review_coverage_strict': 0.684211}"
+  },
+  {
+   "name": "patch_occurrence_coverage",
+   "ok": true,
+   "detail": "{'eligible_patch_occurrences': 20, 'reviewed_patch_occurrences': 14, 'allowed_not_read_patch_occurrences': 4, 'patch_occurrence_review_coverage': 0.9}"
+  },
+  {
+   "name": "availability_gate",
+   "ok": true,
+   "detail": "{'universe_nodes': 14, 'accessible_nodes': 12, 'inaccessible_or_unobserved_nodes': 2, 'incomplete_fork_inventories': 2, 'incomplete_upstreams_unknown_count': 2, 'possibly_unenumerated_forks': 0, 'all_accessible_nodes_complete': 0}"
+  },
+  {
+   "name": "coverage_by_upstream",
+   "ok": true,
+   "detail": "[('gh:100', 12, 8, 3, 0.916667), ('gh:200', 3, 1, 1, 0.666667), ('gh:300', 2, 2, 0, 1.0)]"
+  },
+  {
+   "name": "upstream_sum_equals_eligible",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "github_id_dedup_100",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "rename_canonical",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "rename_alias_row",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "placeholder_merged",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "repo_merges_row",
+   "ok": true,
+   "detail": "[('name:org/up1-old', 'gh:100', 'github_id')]"
+  },
+  {
+   "name": "alias_row_f1_new",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "fork_listing_up1",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "fork_listing_ghost_identity",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "fork_inventory_states",
+   "ok": true,
+   "detail": "{'gh:100': 'complete:7:7', 'gh:200': 'complete:2:2', 'gh:300': 'complete:1:1', 'gh:101': 'complete:0:0', 'gh:102': 'complete:0:0', 'gh:103': 'complete:0:0', 'gh:104': 'complete:0:0', 'gh:108': 'inaccessible::0', 'gh:109': 'complete:1:1', 'name:ghost/absent': 'inaccessible::0', 'gh:201': 'complete:0:0', 'gh:202': 'complete:0:0', 'gh:110': 'complete:0:0', 'gh:301': 'complete:0:0'}"
+  },
+  {
+   "name": "fork_head_latest_f1",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "fork_head_history_f1",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "upstream_head_pin_run2",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "late_transition",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "x1_still_not_found",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "rename_observation",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pin_reuse_entries",
+   "ok": true,
+   "detail": "[{'api_head': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'base_sha': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'matches': True, 'repo': 'org/up1', 'run_id': 'run1'}, {'api_head': 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'base_sha': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'matches': False, 'repo': 'org/up1', 'run_id': 'run2'}]"
+  },
+  {
+   "name": "pin_diverged_run2",
+   "ok": true,
+   "detail": "[{'api_head': 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'base_sha': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'matches': False, 'repo': 'org/up1', 'run_id': 'run2'}]"
+  },
+  {
+   "name": "pin_row_frozen",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "raw_up1_meta_two_bodies",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "raw_up1_refs_single_fetch",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "raw_x1_reused_404",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "raw_late_refs_only_run2",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "raw_f2_renamed_endpoint",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "raw_alias_endpoint_f1_new",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "raw_reuse_total",
+   "ok": true,
+   "detail": "35 entries {'run2': 26, 'run3': 9}"
+  },
+  {
+   "name": "raw_reuse_per_run",
+   "ok": true,
+   "detail": "{'run2': 26, 'run3': 9}"
+  },
+  {
+   "name": "batch_log_matches_counter_deltas",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "every_delta_batch_logged",
+   "ok": true,
+   "detail": "unlogged delta batches: set()"
+  },
+  {
+   "name": "crash_markers_present",
+   "ok": true,
+   "detail": "[{'batch_no': 1, 'crashed': True, 'item_key': 'P2:gh:102', 'new_items': 1, 'phase': 'P2', 'run_id': 'run1'}, {'batch_no': 1, 'crashed': True, 'item_key': 'P3:gh:102', 'new_items': 1, 'phase': 'P3', 'run_id': 'run2'}]"
+  },
+  {
+   "name": "global_row_reconciliation",
+   "ok": true,
+   "detail": "{}"
+  },
+  {
+   "name": "batch_items_per_phase",
+   "ok": true,
+   "detail": "{'P1': 15, 'P1_refresh': 14, 'P2': 12, 'P3': 12, 'P6': 17}"
+  },
+  {
+   "name": "batch_items_per_run_phase",
+   "ok": true,
+   "detail": "{'run1:P1': 15, 'run1:P2': 3, 'run2:P1_refresh': 14, 'run2:P2': 9, 'run2:P3': 3, 'run3:P3': 9, 'run3:P6': 17}"
+  },
+  {
+   "name": "no_duplicate_batch_items",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "runs_chain",
+   "ok": true,
+   "detail": "[('run1', None, 'initial'), ('run2', 'run1', 'refresh'), ('run3', 'run2', 'resume')]"
+  },
+  {
+   "name": "checkpoints_distribution",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "file_read_status_counts",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "commit_review_statuses",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "h2_pending_no_patch_reviews",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "merge_patch_units",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "shared_patch_group",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "neg_repos_name_key_unique",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: repos.name_key"
+  },
+  {
+   "name": "neg_repos_github_id_unique",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: repos.github_id"
+  },
+  {
+   "name": "neg_repos_seed_class_check",
+   "ok": true,
+   "detail": "CHECK constraint failed: seed_class IN ('seed','discovered_dependency','discovered_bfs','reference_only')"
+  },
+  {
+   "name": "neg_repos_merged_into_self_check",
+   "ok": true,
+   "detail": "CHECK constraint failed: merged_into IS NULL OR merged_into <> repo_key"
+  },
+  {
+   "name": "neg_repo_names_pk",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: repo_names.name_key"
+  },
+  {
+   "name": "neg_repo_names_fk",
+   "ok": true,
+   "detail": "FOREIGN KEY constraint failed"
+  },
+  {
+   "name": "neg_occurrences_unique_tuple",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: occurrences.subject_kind, occurrences.subject_key, occurrences.role, occurrences.source, occurrences.locator"
+  },
+  {
+   "name": "neg_observations_unique_tuple",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: observations.run_id, observations.repo_key, observations.kind, observations.value, observations.observed_utc"
+  },
+  {
+   "name": "neg_observations_no_update",
+   "ok": true,
+   "detail": "observations is append-only"
+  },
+  {
+   "name": "neg_observations_no_delete",
+   "ok": true,
+   "detail": "observations is append-only"
+  },
+  {
+   "name": "neg_repo_accessibility_unique_tuple",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: repo_accessibility.run_id, repo_accessibility.name_key, repo_accessibility.observed_utc"
+  },
+  {
+   "name": "neg_raw_responses_unique_tuple",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: raw_responses.campaign_id, raw_responses.endpoint, raw_responses.request_key, raw_responses.body_sha256"
+  },
+  {
+   "name": "neg_raw_responses_no_update",
+   "ok": true,
+   "detail": "raw_responses is append-only"
+  },
+  {
+   "name": "neg_batch_items_pk",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: batch_items.campaign_id, batch_items.phase, batch_items.item_key"
+  },
+  {
+   "name": "neg_batch_items_status_check",
+   "ok": true,
+   "detail": "CHECK constraint failed: status IN ('done','failed')"
+  },
+  {
+   "name": "neg_checkpoints_unique",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: checkpoints.campaign_id, checkpoints.phase, checkpoints.batch_no"
+  },
+  {
+   "name": "neg_runs_worktree_check",
+   "ok": true,
+   "detail": "CHECK constraint failed: worktree_status_entries = 31"
+  },
+  {
+   "name": "neg_patches_unique",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: patches.commit_key, patches.diff_kind, patches.parent_sha"
+  },
+  {
+   "name": "neg_commits_unique",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: commits.repo_key, commits.sha"
+  },
+  {
+   "name": "neg_patch_reviews_pk",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: patch_reviews.patch_key"
+  },
+  {
+   "name": "neg_file_changes_unique",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: file_changes.commit_key, file_changes.path, file_changes.change_kind"
+  },
+  {
+   "name": "neg_file_changes_not_read_reason_check",
+   "ok": true,
+   "detail": "CHECK constraint failed: read_status <> 'not_read' OR not_read_reason IS NOT NULL"
+  },
+  {
+   "name": "neg_dependency_changes_unique",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: dependency_changes.commit_key, dependency_changes.manifest_path, dependency_changes.dep_name, dependency_changes.change_kind"
+  },
+  {
+   "name": "neg_dependency_changes_must_read_check",
+   "ok": true,
+   "detail": "CHECK constraint failed: NOT (must_read = 0 AND is_crypto = 1)"
+  },
+  {
+   "name": "neg_fork_listing_entries_unique",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: fork_listing_entries.campaign_id, fork_listing_entries.upstream_key, fork_listing_entries.fork_identity"
+  },
+  {
+   "name": "neg_fork_inventory_unique",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: fork_inventory.campaign_id, fork_inventory.upstream_key"
+  },
+  {
+   "name": "neg_fork_inventory_status_check",
+   "ok": true,
+   "detail": "CHECK constraint failed: listing_status IN ('complete','truncated','inaccessible','pending')"
+  },
+  {
+   "name": "neg_conflict_hunks_unique",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: conflict_hunks.commit_key, conflict_hunks.file_path, conflict_hunks.hunk_sha256"
+  },
+  {
+   "name": "neg_pins_unique",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: pins.repo_key, pins.sha, pins.role, pins.source, pins.locator"
+  },
+  {
+   "name": "neg_mechanisms_title_norm_unique",
+   "ok": true,
+   "detail": "UNIQUE constraint failed: mechanisms.title_norm"
+  },
+  {
+   "name": "neg_input_manifest_no_update",
+   "ok": true,
+   "detail": "input_manifest is frozen"
+  },
+  {
+   "name": "neg_input_manifest_no_delete",
+   "ok": true,
+   "detail": "input_manifest is frozen"
+  }
+ ],
+ "expected_counts": {
+  "campaigns": 1,
+  "runs": 3,
+  "input_manifest": 1037,
+  "raw_responses": 80,
+  "checkpoints": 36,
+  "batch_items": 70,
+  "repos": 15,
+  "repo_names": 17,
+  "repo_merges": 1,
+  "repo_roles": 15,
+  "repo_upstream": 15,
+  "upstream_pins": 1,
+  "pins": 0,
+  "observations": 23,
+  "repo_accessibility": 29,
+  "fork_listing_entries": 11,
+  "fork_inventory": 14,
+  "occurrences": 0,
+  "mechanisms": 0,
+  "mechanism_legacy_ids": 0,
+  "mechanism_variants": 0,
+  "change_families": 0,
+  "decisions": 0,
+  "papers": 0,
+  "search_queries": 0,
+  "commits": 17,
+  "patches": 20,
+  "patch_groups": 19,
+  "patch_group_members": 20,
+  "conflict_hunks": 1,
+  "not_read_reasons": 15,
+  "patch_reviews": 19,
+  "commit_reviews": 17,
+  "file_changes": 17,
+  "dependency_changes": 2,
+  "mechanism_instances": 0
+ }
+}

@@ -1,0 +1,19 @@
+[run1] P1 batch 0 item P1:org/up1 done
+[run1] P1 batch 0 item P1:org/up2 done
+[run1] P1 batch 1 item P1:org/late done
+[run1] P1 batch 1 item P1:org/up1-old done
+[run1] P1 batch 2 item P1:alice/f1 done
+[run1] P1 batch 2 item P1:bob/f2 done
+[run1] P1 batch 3 item P1:carol/f3 done
+[run1] P1 batch 3 item P1:dave/f4 done
+[run1] P1 batch 4 item P1:alice/f1-new done
+[run1] P1 batch 4 item P1:eve/x1 done
+[run1] P1 batch 5 item P1:judy/f5 done
+[run1] P1 batch 5 item P1:ghost/absent done
+[run1] P1 batch 6 item P1:henry/h1 done
+[run1] P1 batch 6 item P1:iris/h2 done
+[run1] P1 batch 7 item P1:ken/g5 done
+[run1] P2 batch 0 item P2:gh:100 done
+[run1] P2 batch 0 item P2:gh:101 done
+[run1] P2 batch 1 item P2:gh:102 done
+[run1] simulated crash in P2 batch 1 after 1 item(s)

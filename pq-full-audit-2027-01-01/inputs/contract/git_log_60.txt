@@ -1,0 +1,60 @@
+d84d3dc5353162577ff93ffd6c8a4e0a5c6140b9 2026-12-30T22:01:33+00:00 Document historical exceptions in branch audit evidence
+e831dfb56102bb44c894c313659352f0293cb705 2026-12-30T21:00:26+00:00 Add bounty benchmark evidence
+19ecfa8c7bfef697e580b97475439d304e8f6a1f 2026-12-30T21:00:18+00:00 Add normalized branch audit evidence
+0d2cda30b2cd682c2f0396970246b09fed5d4adf 2026-12-30T18:19:20+00:00 Add end-to-end exploitability audit, doc-contract audit and review patch docs
+1635ee41791e2c5a703b537e442e072437c9627a 2026-12-30T18:19:20+00:00 Refresh full NVD CVE snapshot to generated 2026-12-29
+2e0c22040d8a5072c3df4fcaffdf7e4fc1724adf 2026-12-30T18:19:14+00:00 Publish Go runtime inventory through canonical scan, CBOM and CLI reports
+63452560b3f290902186b8054a7e4dccee41b28c 2026-12-30T18:19:14+00:00 OSV typed ranges, Go pseudo-version ordering and Go runtime inventory
+07742bd5fd511a5c2b5cbd56abe96b3c065b4c61 2026-12-30T18:19:13+00:00 Rebuild crypto corpus v2: PyMuPDF extraction, citations, retagging
+ed4aad487fb517c11b514949a7ced900cdfc9312 2026-12-30T18:19:08+00:00 LLM endpoint policy: loopback pinning, fail-closed consent, redirect refusal
+e1b0299bce02c5b46cc54a303e1000538fdd7080 2026-12-30T18:19:08+00:00 Mask secret-shaped evidence in findings, assets and identity literals
+42bfecda15aecb875877386126c4238007aa81f1 2026-12-30T18:19:04+00:00 Refresh benchmark dataset and reports for the new detector coverage
+e8d75acc8a7744f578f60a51f02d947b92af2f2c 2026-12-30T18:19:04+00:00 Legacy audit corpus fixtures and end-to-end regression test
+628ce7566109671968e77d2e81eddda4ea446922 2026-12-30T18:19:04+00:00 Manifest parsers: pom.xml groupId, single-line go.mod require, composer/lockfiles
+a5af89b3c8cb8fdcf6785109229e079551947734 2026-12-30T18:19:04+00:00 TLS probe: certificate/endpoint verification option and NULL-cipher result
+52be17b19f50e88818fcc6486c4e1621bd3a4f5d 2026-12-30T18:19:04+00:00 Detector rule pack 2026.12.2: legacy weak-crypto/TLS patterns, null-cipher entry
+d4899d3aadb983111ccb6f901083f1ab10dcafb3 2026-12-28T19:34:32+00:00 Refresh generated PQ readiness reports
+eb872281e4eca7ec68ea628663f68f941aae7d56 2026-12-28T18:59:57+00:00 Harden sandbox identity and git provenance
+de18d5104d03459cb3fb23514890123022c5a9c4 2026-12-28T02:28:09+00:00 Verify report history on synthetic PR merge
+27a09ee5de23b2d508979e80b40a34d7160bc4ec 2026-12-28T01:27:56+00:00 Fix P1-C symlink checks and canonical origin validation
+f4024fffeed28f7677302a146f09d2499dda7ca4 2026-12-27T19:37:55+00:00 fix: harden sandbox isolation and report history validation
+4e6d37fa22eb81d3c4e89edc7873ff616f3b5492 2026-12-24T16:02:45+00:00 fix: verify report commit against full source SHA prefix
+4c1a9bc50caeefa294f5e967db406b56aed33817 2026-12-24T15:45:43+00:00 fix: compare report commit against source revision instead of HEAD
+564d41af133da23a63b44b935b9a6108415cdfd0 2026-12-24T15:14:57+00:00 fix: use tracked benchmark fixtures and refresh scanner reports
+7159caf3be497365efe31ad2d9406fc38ad55dc9 2026-12-24T03:23:34+00:00 chore: refresh scanner reports after hardening fixes
+e470f59a96dd4286a156975d4ee510fd05db5d32 2026-12-24T03:21:14+00:00 fix: fail closed on supervisor hardening and align backlog suppression window
+16b696658a1c1141ec34390edf263e09400684b7 2026-12-24T00:53:07+00:00 chore: refresh scanner reports after launcher hardening
+8d5dd00ffbab52e9d2a4bddc60616b1140dba953 2026-12-24T00:50:34+00:00 fix: validate filter arch and fail closed on launcher limits
+7ee72433dd96a2f99d91252f71e583b503c69376 2026-12-23T23:56:39+00:00 fix: let probes cap their own limits and flag supervisor errors
+e238dd708e1187b1879605f9f5ae47ddd496164c 2026-12-23T23:21:16+00:00 chore: refresh scanner reports after trust boundary fixes
+414a9766fe9db5b994b3905957b8146e33d57b56 2026-12-23T23:17:38+00:00 fix: block prlimit64 in untrusted probe child
+6384a5415a8c4e0f30d7acb646739cfac94ef789 2026-12-23T23:17:37+00:00 fix: correct kotlin probe template escaping and catch clause
+196109ce5255d30f1c4cc7fee2758e9f056e7c9b 2026-12-23T21:42:19+00:00 fix: wire trusted relay into execution and compiler probes
+af4f993cf68d65f11759d1a6dcd70b5caa19e110 2026-12-23T21:42:12+00:00 fix: isolate Python verification probes behind trusted supervisor
+a4cadcf5d57903085ab9a5844b1bdf051cf4b1da 2026-12-23T17:31:39+00:00 chore: refresh stage 6 scanner reports
+18eaaa5013daaa06c71937b68a31bed5968ac680 2026-12-23T17:23:52+00:00 feat: complete stage 6 dependency reporting
+774dd1794eae4e1d9776a64684bb58df0b4fa27b 2026-12-23T15:41:47+00:00 chore: refresh committed scanner reports
+5c5a66a36127082c37361b23a0b1146f86a7b064 2026-12-23T14:40:06+00:00 fix: harden cargo advisories, untrusted verdicts and xmodule docs
+758983a01f5f7fcf6aed76d7f57b576f0d9d9643 2026-12-23T12:13:55+00:00 chore: regenerate committed reports for 0bc1815
+0bc1815fe4d950a7d5581aaa326919080b784335 2026-12-22T01:09:07+00:00 fix: build evidence dossier only for promoted findings
+681e84a2a8e2f9fe962bdc7571a8eaa86032d412 2026-12-21T22:50:12+00:00 chore: regenerate committed reports for 2c4fb51
+2c4fb5101f6b020b1a4aef8fb5efc4476cb93c61 2026-12-21T22:47:59+00:00 fix: preserve observation verdicts and pin trust boundary
+e2e6884f23d1db8ec2dc6a88142b312e29146306 2026-12-21T20:50:03+00:00 chore: regenerate committed reports for 76cd44c
+76cd44c415cfc8279b6c778c6edcffc0effc646c 2026-12-21T20:05:38+00:00 fix: collect probe results over framed stdout and keep worker observations advisory (AUD-01)
+2e39ffd6e1f9bb9707970fa5b926f77a0712d0ca 2026-12-21T16:35:42+00:00 chore: resync report artifacts with 136f9f3
+136f9f34fc4ead96002e41cfdd707176da16b573 2026-12-21T16:16:33+00:00 fix: read test-assisted records from hypotheses in CLI verify test
+86abe5ec2f83ccd9045ec90ce05e9e7beaa7c377 2026-12-21T16:02:51+00:00 chore: resync report artifacts with 50e51d4
+50e51d4e302eea9862795e739daddda5fdff03a0 2026-12-21T15:32:53+00:00 fix: repair CI verification failures (probe provenance, fuzzing records, language probe fixtures)
+836e17e2b07f39367b8616e86c4b4afe8a3b9021 2026-12-21T14:45:36+00:00 fix: bind trusted probe generators at decoration and require signed engine provenance
+060f6a051ca7aa4bddd357ad5c8b82edbea302e9 2026-12-21T11:42:47+00:00 chore: resync report artifacts with 6fdb5fe
+6fdb5fe7d8e5388422850bd2ca19aea70f3896f6 2026-12-21T11:40:33+00:00 fix: complete probe evidence v2 migration in sandbox paths and tests
+daf474573b3bd68db27f7f2e3015b845153a8542 2026-12-21T03:03:38+00:00 chore: resync report artifacts with d967099
+d9670991103c491f4e1fb8e6093ac02981fe25ed 2026-12-21T03:01:01+00:00 feat: structured probe evidence v2 with engine-side property verdicts
+1102d96a1b32297361e4d56f10ee48e93b3e5c62 2026-12-21T01:27:28+00:00 chore: resync report artifacts with a78d777
+a78d777823587fd9b52eb54f66006870b25048fb 2026-12-21T01:26:23+00:00 fix: correct Java probe fixture string literal
+dcb119b7c4d2f59288a70f8efbf07bb9b631c116 2026-12-21T01:18:31+00:00 chore: resync report artifacts with e16eb25
+e16eb253910fb491659bef2143872bf240ee4b20 2026-12-21T01:17:25+00:00 fix: unwrap Kotlin reflection errors and repair probe test fixtures
+cfc86199265220e563a1eeeebd9bb8616a059bb0 2026-12-21T00:44:00+00:00 test: fail missing language probe toolchain instead of skipping
+00c2403e2888a7950e8dd2e84a6754811785c920 2026-12-21T00:43:20+00:00 feat: cross-ecosystem benchmark matrix, language probe tests and runner hardening
+d0683505e31e7e0e9c05f5744b736d005221c81b 2026-12-20T22:34:55+00:00 chore: resync report artifacts with ff2547d
+ff2547d68e4d73a7742ed5e127e41db9634c933e 2026-12-20T22:21:00+00:00 feat: language program probes, TypeScript/Kotlin runners and TP/FP benchmark matrix

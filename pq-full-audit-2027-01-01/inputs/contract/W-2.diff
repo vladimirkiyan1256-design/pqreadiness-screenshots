@@ -1,0 +1,33 @@
+commit 2e0c22040d8a5072c3df4fcaffdf7e4fc1724adf
+Author: ML AI Code <workspace@code.ml.ai>
+Date:   Wed Dec 30 18:19:14 2026 +0000
+
+    Publish Go runtime inventory through canonical scan, CBOM and CLI reports
+    
+    canonical.py exposes dependency_unknowns and go_runtime_policy; cbom.py keeps
+    versionless Go runtime components as library components; cli.py wires TLS
+    verify, dependency unknowns and llm_allow_external; harness.py documents
+    MAX_COMMAND_MEMORY_MB semantics. .mlai/CONVENTIONS.md and README.md describe the
+    policy. Tests: test_goruntime.py, test_report_consistency.py, test_cbom_score.py.
+    Depends on C1, C2, C4 and C9.
+
+diff --git a/pqreadiness/harness.py b/pqreadiness/harness.py
+index 9e8e562..320deb5 100644
+--- a/pqreadiness/harness.py
++++ b/pqreadiness/harness.py
+@@ -2500,9 +2500,12 @@ def _execute_program(files: Mapping[str, str], commands: list[Mapping[str, Any]]
+     gets a larger budget for the build itself (``BUILD_TIMEOUT``, more memory)
+     because the caller's limits describe the probe run, not compilation.  The
+     run step uses ``limits.memory_mb`` as its base and the build step uses
+-    ``max(limits.memory_mb, MIN_BUILD_MEMORY_MB)``; a command ``memory_mb``
+-    may raise that base up to ``MAX_COMMAND_MEMORY_MB``.  Values above the
+-    ceiling are rejected by :func:`pqreadiness.verification.engine.program_probe`
++    ``max(limits.memory_mb, MIN_BUILD_MEMORY_MB)``.  A command ``memory_mb``
++    override can only raise that base, never lower it, and
++    ``MAX_COMMAND_MEMORY_MB`` caps only the requested override value, not
++    the effective memory limit: when the phase base already exceeds the cap
++    the effective limit stays at the base.  Override values above the cap are
++    rejected by :func:`pqreadiness.verification.engine.program_probe`
+     and clamped here for direct callers.  ``probe_sha256`` covers the
+     declared files and commands, so a provenance record names the exact
+     generated source that ran.

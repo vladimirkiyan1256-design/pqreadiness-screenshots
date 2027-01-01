@@ -1,0 +1,27 @@
+[run2] P1_refresh batch 0 item P1r:org/up1 done
+[run2] P1_refresh batch 0 item P1r:alice/f1 done
+[run2] P1_refresh batch 1 item P1r:bob/f2 done
+[run2] P1_refresh batch 1 item P1r:carol/f3 done
+[run2] P1_refresh batch 2 item P1r:dave/f4 done
+[run2] P1_refresh batch 2 item P1r:eve/x1 done
+[run2] P1_refresh batch 3 item P1r:judy/f5 done
+[run2] P1_refresh batch 3 item P1r:ken/g5 done
+[run2] P1_refresh batch 4 item P1r:org/up2 done
+[run2] P1_refresh batch 4 item P1r:henry/h1 done
+[run2] P1_refresh batch 5 item P1r:iris/h2 done
+[run2] P1_refresh batch 5 item P1r:org/late done
+[run2] P1_refresh batch 6 item P1r:ghost/absent done
+[run2] P1_refresh batch 6 item P1r:ivan/i1 done
+[run2] P2 batch 1 item P2:gh:103 done
+[run2] P2 batch 2 item P2:gh:104 done
+[run2] P2 batch 2 item P2:gh:109 done
+[run2] P2 batch 3 item P2:gh:110 done
+[run2] P2 batch 3 item P2:gh:200 done
+[run2] P2 batch 4 item P2:gh:201 done
+[run2] P2 batch 4 item P2:gh:202 done
+[run2] P2 batch 5 item P2:gh:300 done
+[run2] P2 batch 5 item P2:gh:301 done
+[run2] P3 batch 0 item P3:gh:100 done
+[run2] P3 batch 0 item P3:gh:101 done
+[run2] P3 batch 1 item P3:gh:102 done
+[run2] simulated crash in P3 batch 1 after 1 item(s)
