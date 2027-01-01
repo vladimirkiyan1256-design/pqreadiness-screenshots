@@ -108,7 +108,7 @@ append-only таблицами:
   `raw_responses`, `fork_listing_entries`, `fork_inventory`;
 * рабочие очереди: `queue_items` (единственный источник истины о том, что осталось
   сделать);
-* исполнение: `runs`, `worker_leases`, `batch_items`, `checkpoints`, `table_counters`;
+* исполнение: `runs`, `worker_leases`, `batch_items`, `checkpoints`, `sector_counters`;
 * учёт внешнего ресурса: `api_budget`, `api_calls`;
 * служебное: `campaigns` (с зафиксированными параметрами), `schema_migrations`.
 
@@ -129,8 +129,11 @@ append-only таблицами:
   репозитория, вычисляемый один раз (D2, D3) и защищённый триггером от UPDATE.
 * Очередь: композитный бизнес-ключ `PRIMARY KEY (campaign_id, phase, item_key)` —
   гарантия отсутствия дублей на уровне БД, а не в коде воркера.
-* Сырые ответы: `raw_responses.raw_id = sha256("raw\0" + endpoint + "\0" + body_sha256)`
-  (без `run_id` в идентификаторе и в пути файла; тело адресуется по содержимому).
+* Сырые ответы: `raw_responses.raw_id` сохраняет legacy-формулу текущего кода
+  `fetch_store` — `sha256("raw|" + endpoint + "|" + body_sha256)` (hex; разделитель —
+  `|`, без NUL-байтов). Формула не меняется и не пересчитывается ни в v1, ни в v2 —
+  иначе существующие строки перестанут совпадать с дедупликационным ключом. `run_id`
+  отсутствует в идентификаторе и в пути файла; тело адресуется по содержимому.
 * Наблюдения: `observation_id = sha256("obs", run_id, repo_key, kind, value)`.
 * Успеваемость: `access_id` должен включать монотонный/уникальный компонент, а не
   только секунду `observed_utc`, потому что `UNIQUE (run_id, name_key, observed_utc)`
@@ -207,7 +210,9 @@ CREATE TABLE schema_migrations (
   checksum      TEXT NOT NULL CHECK (length(checksum) = 64),
   applied_utc   TEXT NOT NULL
 );
--- PRAGMA user_version выставляется в той же транзакции, что и DDL/DML миграции.
+-- PRAGMA user_version выставляется СРАЗУ ПОСЛЕ COMMIT миграции на том же
+-- соединении (внутри явной транзакции он не участвует в rollback journal);
+-- идемпотентность обеспечивает проверка schema_migrations перед применением.
 
 -- Параметры кампании (неизменяемы после старта)
 CREATE TABLE campaign_params (
@@ -217,6 +222,10 @@ CREATE TABLE campaign_params (
   batch_size      INTEGER NOT NULL CHECK (batch_size > 0),
   n_tok           INTEGER NOT NULL CHECK (n_tok >= 1),
   target_minutes  INTEGER NOT NULL CHECK (target_minutes > 0),
+  lease_ttl_seconds  INTEGER NOT NULL DEFAULT 180 CHECK (lease_ttl_seconds > 0),
+  heartbeat_seconds  INTEGER NOT NULL DEFAULT 30 CHECK (heartbeat_seconds > 0),
+  max_attempts       INTEGER NOT NULL DEFAULT 3 CHECK (max_attempts >= 1),
+  reserve_floor      INTEGER NOT NULL DEFAULT 50 CHECK (reserve_floor >= 0),
   created_utc     TEXT NOT NULL
 );
 
@@ -231,7 +240,7 @@ CREATE TABLE queue_items (
   batch_no          INTEGER NOT NULL CHECK (batch_no >= 0),  -- sector_seq / batch_size
   state             TEXT NOT NULL CHECK (state IN ('pending','leased','done','failed','parked')),
   attempts          INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-  leased_by         TEXT,
+  leased_by         TEXT REFERENCES worker_leases(worker_id),
   lease_epoch       INTEGER NOT NULL DEFAULT 0 CHECK (lease_epoch >= 0),
   lease_expires_utc TEXT,
   last_error        TEXT,
@@ -241,9 +250,18 @@ CREATE TABLE queue_items (
   UNIQUE (campaign_id, sector, phase, sector_seq),
   CHECK ((state = 'leased') = (leased_by IS NOT NULL AND lease_expires_utc IS NOT NULL))
 );
+-- FK leased_by → worker_leases(worker_id): worker_leases создаётся ДО queue_items
+-- (SQLite не поддерживает отложенные ограничения DEFERRABLE — проверка FK strict
+-- на конце транзакции); порядок вставки внутри транзакции: сначала строка
+-- worker_leases, затем claim/fинализация с leased_by; NULL допустим во всех
+-- состояниях вне 'leased' (см. CHECK выше).
 -- Примечание: CHECK с подзапросом в SQLite запрещён, поэтому batch_no
 -- вычисляется приложением в той же транзакции, что и enqueue (из campaign_params.
 -- batch_size), а инвариант batch_no = sector_seq / batch_size проверяется тестом.
+-- FK leased_by → worker_leases(worker_id): worker_leases создаётся ДО queue_items;
+-- leased_by не-NULL только в состоянии 'leased' (см. CHECK выше) и вставляется
+-- только в активную строку worker_leases (state='active', lease не истёк);
+-- NULL допустим во всех состояниях вне 'leased'.
 
 -- Владение воркерами (один активный воркер на сектор)
 CREATE TABLE worker_leases (
@@ -286,6 +304,39 @@ CREATE TABLE api_calls (
   reset_after    INTEGER,
   called_utc     TEXT NOT NULL
 );
+
+-- Счётчик сектора: sector_seq и batch_no назначаются при enqueue
+CREATE TABLE sector_counters (
+  campaign_id  TEXT NOT NULL REFERENCES campaigns(campaign_id),
+  sector       INTEGER NOT NULL CHECK (sector BETWEEN 0 AND 31),
+  next_seq     INTEGER NOT NULL CHECK (next_seq >= 0),
+  updated_utc  TEXT NOT NULL,
+  PRIMARY KEY (campaign_id, sector)
+);
+
+-- Водяной знак backfill (пачки без долгого write-lock)
+CREATE TABLE backfill_state (
+  table_name     TEXT NOT NULL,
+  watermark_key  TEXT NOT NULL,
+  processed_rows INTEGER NOT NULL CHECK (processed_rows >= 0),
+  updated_utc    TEXT NOT NULL,
+  PRIMARY KEY (table_name, watermark_key)
+);
+
+-- Последний checkpoint по (campaign_id, phase, sector, batch_no)
+CREATE VIEW v_checkpoint_latest AS
+SELECT c.*
+FROM checkpoints c
+JOIN (
+  SELECT campaign_id, phase, sector, batch_no, MAX(checkpoint_seq) AS checkpoint_seq
+  FROM checkpoints
+  GROUP BY campaign_id, phase, sector, batch_no
+) last
+  ON  last.campaign_id   = c.campaign_id
+  AND last.phase         = c.phase
+  AND last.sector        = c.sector
+  AND last.batch_no      = c.batch_no
+  AND last.checkpoint_seq = c.checkpoint_seq;
 ```
 
 Изменяемые таблицы:
@@ -308,11 +359,16 @@ CREATE TABLE api_calls (
   checkpoint по `(campaign_id, phase, sector, batch_no)`).
 * `batch_items`: добавить `sector`, `batch_no`, `attempt` (или ссылку на `queue_items`);
   PK `(campaign_id, phase, item_key)` сохраняется.
-* `table_counters`: добавить `sector`, `checkpoint_seq`; уникальность с учётом сектора
+* Счётчики: `sector_counters` (выдаёт `sector_seq`, `batch_no` и `checkpoint_seq`
+  на сектор) — уникальность с учётом сектора; таблицы `table_counters` в v2 нет.
   и запуска.
 * `raw_responses`: путь хранения без `run_id`
   (`raw/<body_sha256[:2]>/<raw_id>.json.gz`); `run_id` остаётся атрибутом первой
-  записи; дедупликация по `raw_id`/`body_sha256` (см. F-09).
+  записи. Дедупликация — по естественному ключу
+  `(campaign_id, endpoint, request_key, body_sha256)`: до вставки выполняется
+  `SELECT` существующей строки, при конфликте UNIQUE — повторный `SELECT` по
+  естественному ключу; `raw_id` вычисляется только по legacy-формуле из раздела 3.1
+  и не пересчитывается (см. F-09).
 
 ---
 
@@ -373,12 +429,29 @@ CREATE TABLE api_calls (
 ### 5.1 Состояния элемента очереди
 
 `pending → leased → done`
-`leased → pending` (истёк lease или возврат по secondary 403 / временной ошибке;
-`attempts += 1`)
-`leased → failed` (неустранимая ошибка после `max_attempts`, например 3; элемент
-остаётся видимым, покрытие не считается 100%, пока не разобран)
+`leased → pending` (истёк lease, либо неустранимая на этом запуске ошибка
+обработки, например сетевой сбой; `attempts += 1`)
+`leased → pending` (secondary 403/429 или пауза лимитера; БЕЗ изменения
+`attempts` — пауза по квоте попыткой не считается)
+`leased → failed` (неустранимая ошибка; после очередного увеличения `attempts`,
+если `attempts >= max_attempts`, например 3, элемент переводится в `failed`;
+элемент остаётся видимым, покрытие не считается 100%, пока не разобран)
 `pending/leased → parked` (намеренно отложен, например отсутствующий upstream pin;
 виден в отчёте).
+
+Семантика `attempts` (единая для обоих документов):
+
+* `attempts` — число завершённых неуспешных попыток обработки элемента.
+* Claim `attempts` не увеличивает; успешная обработка не увеличивает; возврат по
+  secondary 403/429 или по паузе лимитера не увеличивает.
+* Retryable-ошибка обработки увеличивает `attempts` ровно один раз; истечение
+  lease увеличивает `attempts` ровно один раз (в reaper, защищено проверкой
+  состояния и epoch — повторный проход reaper по тому же событию не увеличивает).
+* После увеличения, если `attempts >= max_attempts`, состояние становится `failed`.
+  При `max_attempts = 3` допускаются до трёх неуспешных попыток; на границе
+  `attempts = max_attempts - 1` элемент ещё обрабатывается, `attempts =
+  max_attempts` — `failed`. Отдельного счётчика `rate_retries` нет: пауза по
+  квоте попытки не расходует.
 
 ### 5.2 Захват элемента (claim)
 
@@ -401,8 +474,7 @@ WHERE campaign_id = :campaign_id
     WHERE campaign_id = :campaign_id
       AND sector = :sector
       AND phase = :phase
-      AND (state = 'pending'
-           OR (state = 'leased' AND lease_expires_utc < :now))
+      AND state = 'pending'
     ORDER BY sector_seq
     LIMIT 1
   )
@@ -410,7 +482,26 @@ RETURNING item_key, repo_key, lease_epoch, batch_no;
 COMMIT;
 ```
 
-* `UNIQUE (campaign_id, phase, item_key)` + `WHERE rowid = (SELECT ... LIMIT 1)` под
+* Claim выбирает **исключительно** `state='pending'`. Просроченные `leased`
+  элементы захватом напрямую не берутся: их возвращает в `pending` (или `failed`)
+  только reaper (5.4) — сначала reaper, потом claim; в claim SQL нет условия
+  `OR (state='leased' AND lease_expires_utc < :now)`.
+* Перед `UPDATE` (в той же транзакции) claim проверяет актуальность worker lease
+  воркера: `SELECT ... FROM worker_leases WHERE worker_id=:worker_id AND
+  state='active' AND lease_expires_utc >= :now` — 0 строк = claim отклонён
+  (воркер сначала продлевает собственный lease).
+* Индекс под claim — намеренный частичный
+  `idx_queue_claim_pending (campaign_id, sector, phase, sector_seq)
+  WHERE state='pending'`; он согласован с фильтрацией по `campaign_id`, `sector`,
+  `phase` и порядком `sector_seq`. Обязательна приёмка `EXPLAIN QUERY PLAN`:
+  используется `idx_queue_claim_pending`, сканирования завершённых (`done`)
+  элементов нет.
+* Семантика ключей: `queue_items` имеет **PK** `(campaign_id, phase, item_key)`
+  (бизнес-ключ, защита от дублей постановки) и **отдельный** `UNIQUE`
+  `(campaign_id, sector, phase, sector_seq)` (детерминированная нумерация в
+  секторе). PK не является отдельным UNIQUE-индексом — это табличное ограничение;
+  не называть PK «UNIQUE-индексом».
+* `PK (campaign_id, phase, item_key)` + `WHERE rowid = (SELECT ... LIMIT 1)` под
   `BEGIN IMMEDIATE` гарантирует, что два воркера не получат один элемент.
 * Если `RETURNING` вернул 0 строк — очередь сектора пуста или все элементы заняты;
   воркер ждёт (poll с интервалом 1–2 с и джиттером, без удержания транзакции).
@@ -421,10 +512,13 @@ COMMIT;
 
 ### 5.3 Lease, heartbeat, fencing
 
-* `lease_ttl_seconds` — параметр кампании (например, 60 с; выбирается больше
-  максимального времени одного сетевого/git-вызова с запасом; при `git clone` с
-  таймаутом 900 с нужно либо увеличить TTL, либо продлевать lease во время долгой
-  операции — предпочтительно разбить долгие операции на шаги с продлением).
+* `lease_ttl_seconds`, `heartbeat_seconds`, `max_attempts`, `reserve_floor` —
+  параметры кампании, фиксированные в `campaign_params` на весь срок кампании
+  (изменяются только отдельным решением с новой кампанией).
+* `lease_ttl_seconds` выбирается больше максимального времени одного сетевого/git-вызова
+  с запасом; при `git clone` с таймаутом 900 с нужно либо увеличить TTL, либо продлевать
+  lease во время долгой операции — предпочтительно разбить долгие операции на шаги с
+  продлением.
 * Воркер каждые `heartbeat_seconds` (TTL/3, например 15–20 с) в отдельной короткой
   транзакции обновляет `worker_leases.heartbeat_utc` и `lease_expires_utc`
   (`WHERE worker_id=? AND lease_epoch=?`); если обновлено 0 строк — lease потерян,
@@ -437,17 +531,28 @@ COMMIT;
 
 ```sql
 BEGIN IMMEDIATE;
--- 1) проверить владение lease
+-- 1) fencing-проверка владения lease
 SELECT lease_epoch FROM queue_items
- WHERE campaign_id=? AND phase=? AND item_key=? AND leased_by=? AND state='leased';
+ WHERE campaign_id=? AND phase=? AND item_key=? AND leased_by=? AND state='leased'
+   AND lease_epoch=:claim_epoch;
+-- если 0 строк → ROLLBACK и выход: lease потерян или удерживается другим воркером
 -- 2) вставить результаты (INSERT OR IGNORE / UPSERT по PK)
 -- 3) закрыть элемент и batch_item
 UPDATE queue_items SET state='done', leased_by=NULL, lease_expires_utc=NULL,
-       updated_utc=? WHERE ... AND lease_epoch=?;
+       updated_utc=? WHERE ... AND lease_epoch=:claim_epoch;
 INSERT OR IGNORE INTO batch_items(...) VALUES(...);
 -- 4) при закрытии батча — checkpoint с items_done = COUNT(*) batch_items
 COMMIT;
 ```
+
+* Fencing-проверка (шаг 1) и соответствующие записи (шаги 2–4) выполняются
+  атомарно в одной транзакции `BEGIN IMMEDIATE` — между проверкой и записью не
+  может вклиниться другой воркер: write-lock удерживается до `COMMIT`. Обратный
+  порядок (сначала запись, потом проверка) запрещён.
+* Все result writes (`observations`, `repo_accessibility`, `batch_items`),
+  обновления очереди, checkpoints и финализация проходят через эту fencing-проверку
+  по `(leased_by, lease_epoch)`; продление lease (heartbeat) проверяет те же
+  колонки.
 
 Если lease потерян до финализации, транзакция откатывается; уже записанные
 идемпотентные результаты (raw-файлы, observations) безопасны и будут переиспользованы
@@ -458,12 +563,19 @@ COMMIT;
 
 * Любой воркер (или отдельный reaper в том же процессе, раз в `heartbeat_seconds`)
   в короткой транзакции:
-  1. находит `queue_items.state='leased' AND lease_expires_utc < now`;
-  2. переводит их в `pending`, увеличивает `attempts`, пишет `last_error='lease_expired'`;
-  3. помечает `worker_leases` просроченного воркера как `expired`, освобождая
-     уникальный слот сектора.
-* Если `attempts > max_attempts` (например, 3), элемент переводится в `failed`, чтобы
-  «отравленный» элемент не крутился бесконечно; такие элементы попадают в отчёт.
+  1. находит `queue_items.state='leased' AND lease_expires_utc < now` и
+     `queue_items.leased_by = worker_leases.worker_id AND worker_leases.lease_expires_utc < now`
+     (обе стороны — элемент и владеющий воркер — должны быть просрочены);
+  2. атомарно возвращает соответствующие элементы в `pending`, либо сразу в
+     `failed`, если очередной неудачей порог уже достигнут; увеличение `attempts`
+     — по семантике из 5.1 (ровно один раз на событие, защита проверкой
+     `lease_epoch`);
+  3. переводит истёкшие `worker_leases` в `expired`, освобождая уникальный слот
+     сектора.
+* Если `attempts >= max_attempts` (например, 3), элемент переводится в `failed`,
+  чтобы «отравленный» элемент не крутился бесконечно; такие элементы попадают в
+  отчёт. До порога — обычный перевод в `pending` с одним увеличением `attempts`
+  (см. 5.1).
 * Новый воркер того же сектора при старте делает ту же процедуру и только потом
   вставляет свою строку `worker_leases` (уникальный частичный индекс не даст двум
   активным воркерам работать в одном секторе).
@@ -481,23 +593,35 @@ COMMIT;
   переменной Vault (например, `GITHUB_TOKEN_2`), само значение токена никогда не
   пишется в БД, логи или документы.
 * До запроса воркер в короткой транзакции резервирует единицу:
-  * если `now < pause_until_epoch` или `reset_epoch <= now` и нужно подождать —
-    транзакция откатывается, ожидание выполняется вне транзакции;
-  * если `remaining <= reserve_floor` (например, 50) — ждать до `reset_epoch`;
+  * резерв только при `remaining > reserve_floor`; при `remaining <= reserve_floor`
+    (например, 50) — ждать до `max(pause_until_epoch, reset_epoch)`;
+  * ожидание (sleep) выполняется **вне транзакции** — транзакция откатывается,
+    воркер спит, затем повторяет попытку; удерживать write-lock на время сна
+    запрещено;
   * иначе `UPDATE api_budget SET remaining = remaining - 1, updated_utc = ? WHERE
     token_id = ? AND remaining > reserve_floor`; 0 строк = повторить выбор.
-* После ответа воркер обновляет строку по заголовкам: `remaining = MIN(remaining,
-  X-RateLimit-Remaining)`, `reset_epoch = X-RateLimit-Reset`, при `X-RateLimit-
-  Remaining: 0` — `pause_until_epoch = reset + 5`; пишет строку в `api_calls`
+* При достижении `reset_epoch` окно пополняется до подтверждённого сервером
+  `limit_per_hour` (первая же операция после reset сверяется с `GET /rate_limit`
+  или заголовками ответа; локальный счётчик — только оценка, не истина).
+* После ответа воркер обновляет строку по авторитетным серверным заголовкам:
+  `remaining = X-RateLimit-Remaining`, `reset_epoch = X-RateLimit-Reset`. Устаревший
+  локальный резерв не перезаписывает более новое серверное значение: `UPDATE ...
+  WHERE token_id = ? AND updated_utc <= :observed_utc` (compare-and-set по времени
+  наблюдения); при конфликте берётся серверное значение. При `X-RateLimit-
+  Remaining: 0` — `pause_until_epoch = reset + 5`; пишется строка в `api_calls`
   (класс эндпоинта, статус, условный ли запрос, заголовки, вычисленное списание).
+* Лимитер различает первичный и вторичный лимит (см. ниже), учитывает и
+  `Retry-After`, и `reset_epoch`; ожидание — до `max(pause_until_epoch, reset_epoch)`.
 * Первичное исчерпание (`403/429` с `X-RateLimit-Remaining: 0`) — ожидание до reset
   вне транзакции, элемент возвращается в `pending` и не теряется.
 * Вторичный лимит (`403/429` с `Retry-After` или сообщением про secondary rate
   limit/abuse) — записывается `pause_until_epoch = now + max(Retry-After, 60) +
-  random(0..30)`; элемент возвращается в `pending` (`attempts` не увеличивается или
-  увеличивается отдельный `rate_retries`), процесс НЕ падает. Это исправляет текущее
-  поведение `probe_handler` (`campaign.py:454-461`), которое превращает такой 403 в
-  `RuntimeError("transient 403")` и завершает run.
+  random(0..30)`; элемент возвращается в `pending`, `attempts` НЕ увеличивается
+  (отдельного счётчика `rate_retries` нет), процесс НЕ падает. Это исправляет
+  текущее поведение `probe_handler` (`campaign.py:454-461`), которое превращает
+  такой 403 в `RuntimeError("transient 403")` и завершает run. Требование
+  формулируется для всех воркеров: завершение run по secondary 403/429 запрещено;
+  элемент после паузы подхватывает тот же или другой воркер.
 * Выбор токена: среди настроенных токенов с `now >= pause_until_epoch` и
   `now >= reset_epoch | remaining максимален` (при равных — round-robin); один токен
   = один аккаунт, никакого шаринга между аккаунтами.
@@ -586,32 +710,47 @@ GROUP BY campaign_id;
 Основной запрос для fork-репозитория (fork сети upstream):
 
 ```
-GET /repos/{up_owner}/{up_repo}/compare/{up_default}...{fork_owner}:{fork_default_branch}
+GET /repos/{up_owner}/{up_repo}/compare/{up_default}...{fork_head_spec}
 ```
 
 * `up_default` берётся из `observations.kind='fork_meta'` корня сети
   (`default_branch`), а не из захардкоженного `'main'`;
 * `fork_default_branch` берётся из `fork_meta` самого форка (например, `master`);
-* владелец форка — `fork_owner`, а не `canonical_full_name` целиком (текущая ошибка
-  `campaign.py:718-724`: `f"/repos/{parent}/compare/{up_default or 'main'}...{name}"`,
-  где `name` — `owner/repo`, что даёт 404);
+* `fork_head_spec` — допустимый формат head-части GitHub Compare:
+  * для форка с тем же именем репозитория: `{fork_owner}:{fork_default_branch}`;
+  * для репозитория с другим именем (общий случай, не только форки):
+    `{fork_owner}:{fork_repo}:{fork_default_branch}` — форма `owner/repo` в head
+    НЕ поддерживается GitHub Compare и даёт 404/422;
+  * реальный кейс приёмки: `HackTricks-wiki/hacktricks` (default `master`) →
+    `steponeerror/hacktricks` — имена репозиториев совпадают, поэтому рабочая
+    форма — `owner:branch`:
+    `GET /repos/HackTricks-wiki/hacktricks/compare/master...steponeerror:master` → 200
+    (наблюдение 2027-01-01: `ahead_by` 1, `behind_by` 5832, `total_commits` 1);
+    форма `owner/repo` (`...master...steponeerror/hacktricks`) даёт 404, а
+    `owner:repo:branch` нужен только когда имя форка отличается от upstream;
+  * текущая ошибка `campaign.py:718-724`:
+    `f"/repos/{parent}/compare/{up_default or 'main'}...{name}"`, где `name` —
+    `owner/repo`, что даёт 404 — исправляется в F-02;
 * refs кодируются как сегменты пути (owner/repo — percent-encoding, двоеточие —
   разделитель, ветка с `/` — с корректным кодированием; проверить тестом на ветке с
   `/`).
 
 ### 8.2 Fallback при 404/422
 
-1. При 404/422 сначала проверить, что upstream pin известен (раздел 8.3); если нет —
-   получить pin (см. F-03) и повторить сравнение от SHA:
-   `GET /repos/{up_owner}/{up_repo}/compare/{up_sha}...{fork_owner}:{fork_default_branch}`.
+1. При 404/422 сначала проверить формат head-части (раздел 8.1): если использовалась
+   форма `{owner}:{branch}`, повторить с `{owner}:{repo}:{branch}`; затем проверить,
+   что upstream pin известен (раздел 8.3); если нет — получить pin (см. F-03) и
+   повторить сравнение от SHA:
+   `GET /repos/{up_owner}/{up_repo}/compare/{up_sha}...{fork_head_spec}`.
 2. Если и это 404/422 (например, нет общего предка, ветка переименована/удалена):
    * получить head форка (`git ls-remote` или `GET /repos/{fork_owner}/{fork_repo}/
      commits/{fork_default_branch}?per_page=100`);
    * выполнить локальный bare-clone/fetch обеих сторон и посчитать
      `git merge-base`, `git rev-list --left-right --count` (или `git log`), не
      выдавая отсутствие результата за «0 уникальных коммитов»;
-   * записать `observations` с kind `compare_fallback` (или расширенным `fork_meta`)
-     и полями `{method, http_status, reason, ahead_by, behind_by, base, head}`.
+   * записать `observations` с kind `fork_meta` (CHECK на `observations.kind`
+     расширять не требуется) и JSON-ключом `compare_fallback` со полями
+     `{method, http_status, reason, ahead_by, behind_by, captured_utc}`.
 3. Если ни один способ не дал результата — элемент получает `failed`/`parked` с
    причиной; покрытие не объявляется 100%, пока элемент не разобран.
 4. Ответ 422 не должен приводить к падению воркера; 5xx — retry с backoff.
@@ -670,14 +809,53 @@ sqlite3 backups/registry_baseline_2027-01-01T2140Z.sqlite3 "PRAGMA user_version;
 
 * Каждая миграция — отдельный обратимый SQL-файл (up/down) с номером версии и
   SHA-256; применяется одной транзакцией: `BEGIN IMMEDIATE; ... DDL/DML ...;
-  INSERT INTO schema_migrations(...); PRAGMA user_version = <N>; COMMIT;`.
-* SQLite DDL транзакционен; `PRAGMA user_version` меняется в той же транзакции.
-* После COMMIT: `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, проверка
-  `user_version`, повторный SHA-256 снимка до/после (для отчёта).
-* Обратимость: down-миграция возвращает схему v1 (drop новых таблиц/индексов, rebuild
-  изменённых таблиц), проверяется на свежей копии baseline; после появления новых
-  данных между up и down откат выполняется восстановлением baseline-снимка, а не
-  down-скриптом (это фиксируется в инструкции).
+  INSERT INTO schema_migrations(...); COMMIT;` и затем (после COMMIT)
+  `PRAGMA user_version = <N>;`.
+* SQLite DDL транзакционен; НО `PRAGMA user_version` в SQLite является no-op
+  внутри явной транзакции и не участвует в rollback journal для изменений внутри
+  неё — поэтому он выполняется сразу после COMMIT; при сбое между COMMIT и
+  `PRAGMA user_version` миграция повторяется идемпотентно (проверка
+  `schema_migrations` перед применением). `PRAGMA foreign_keys` вообще не
+  изменяется внутри транзакции (см. ниже).
+* `PRAGMA foreign_keys=OFF` перед rebuild-миграциями выполняется на выделенном
+  соединении ДО `BEGIN` — внутри активной транзакции это заявление не отключает
+  FK enforcement. Порядок: новое соединение → `PRAGMA foreign_keys=OFF;` →
+  `BEGIN IMMEDIATE;` → rebuild (создать новую таблицу, скопировать
+  `INSERT INTO ... SELECT`, дропнуть старую, переименовать) → `COMMIT;` →
+  `PRAGMA foreign_keys=ON;` → `PRAGMA foreign_key_check;` на этом же соединении.
+* После COMMIT: `PRAGMA integrity_check`, `PRAGMA foreign_key_check` (на
+  соединении с `foreign_keys=ON`), проверка `user_version`, повторный SHA-256
+  снимка до/после (для отчёта).
+* Обратимость: down-миграция возвращает схему v1, проверяется на свежей копии
+  baseline; после появления новых данных между up и down откат выполняется
+  восстановлением baseline-снимка, а не down-скриптом (это фиксируется в инструкции).
+* Точный down-порядок для каждого изменённого объекта (применяется в обратном
+  порядке относительно up):
+  1. Отключить приём новых задач; дождаться дренажа/остановки воркеров.
+  2. Новое соединение → `PRAGMA foreign_keys=OFF;` → `BEGIN IMMEDIATE;`.
+  3. Удалить объекты, созданные в up, в порядке «сначала зависимые»: view
+     `v_checkpoint_latest` → view-зависимости → индексы, созданные в up
+     (`idx_queue_claim_pending`, `uq_worker_active_sector` остаётся из v1) →
+     триггеры (если появятся в up) → таблицы, созданные в up: `sector_counters`,
+     `backfill_state` (порядок между ними не важен — взаимных FK нет; обе ссылаются
+     только на `campaigns`).
+  4. Rebuild-таблицы, изменённые в up (родительские и дочерние), возвращаются к
+     схеме v1 стандартным rebuild-циклом: создать v1-таблицу под временным именем →
+     `INSERT INTO ... SELECT` сохраняемых колонок (данные, добавленные в up,
+     отбрасываются осознанно: это колонки v2) → дропнуть v2-таблицу →
+     переименовать. Порядок rebuild — сначала родитель (`worker_leases`,
+     `campaign_params`, `runs`, `repos`), затем дочерние (`observations`,
+     `raw_responses`, `repo_accessibility`, `pins`, `upstream_pins`,
+     `checkpoints`, `batch_items`, `queue_items`, `api_budget`, `api_calls`).
+  5. Восстановить индексы/ограничения v1, удалённые ради rebuild.
+  6. `INSERT INTO schema_migrations` записи down; `COMMIT;`;
+     `PRAGMA foreign_keys=ON;`.
+  7. Проверки: `PRAGMA foreign_key_check` (пусто), `PRAGMA integrity_check` (=ok),
+     `PRAGMA user_version` — восстановить исходное значение v1 (сейчас 0);
+     сверить SHA-256 и row counts ключевых таблиц с baseline.
+  8. При любом нарушении — восстановить baseline-снимок целиком (копия файла при
+     остановленных писателях, удаление парных `-wal`/`-shm`), а не доводить down
+     до конца.
 * Backfill больших таблиц (например, заполнение `queue_items` для ~84 тыс. репозиториев
   и discovered_bfs): пачками по 1 000–5 000 строк в отдельных коротких транзакциях с
   фиксацией водяного знака (`backfill_state`), чтобы не держать write-lock; `CREATE
@@ -751,10 +929,12 @@ sqlite3 backups/registry_baseline_2027-01-01T2140Z.sqlite3 "PRAGMA user_version;
 ## 11. Хранение, архивирование и партиционирование (решение database engineer)
 
 * **Сырые ответы.** `raw/` — контентно-адресуемые файлы
-  `raw/<body_sha256[:2]>/<raw_id>.json.gz`; дедупликация по телу (SHA-256),
-  запись атомарная (временный файл в том же каталоге → fsync → `os.replace` →
-  проверка существования). `raw_responses` — append-only; не удалять строки, на
-  которые ссылаются `observations.raw_id` / `repo_accessibility.raw_id`.
+  `raw/<body_sha256[:2]>/<raw_id>.json.gz`; дедупликация по естественному ключу
+  `(campaign_id, endpoint, request_key, body_sha256)` — сначала `SELECT`, затем
+  запись файла и вставка (см. F-09 и раздел 3.1: `raw_id` по legacy-формуле, без
+  пересчёта); запись атомарная (временный файл в том же каталоге → fsync →
+  `os.replace` → проверка существования). `raw_responses` — append-only; не удалять
+  строки, на которые ссылаются `observations.raw_id` / `repo_accessibility.raw_id`.
 * **Срок хранения.** Все данные кампании хранятся до публикации отчёта и отдельного
   решения оператора; после публикации допускается архивирование кампании целиком
   (`VACUUM INTO archive/registry-<campaign>-<date>.sqlite3` + tar `raw/`), но не
@@ -774,7 +954,7 @@ sqlite3 backups/registry_baseline_2027-01-01T2140Z.sqlite3 "PRAGMA user_version;
   write-lock) — только в окне обслуживания после `.backup`/`VACUUM INTO`. Без
   смены режима периодически делается `VACUUM INTO` снимок; рабочий файл не
   переписывается на месте.
-* **Служебные журналы.** `checkpoints` и `table_counters` — append-only; после
+* **Служебные журналы.** `checkpoints` и `sector_counters` — append-only/служебные; после
   кампании архивируются вместе с основной БД; `api_calls` можно агрегировать
   (сводка по классам/часам) после завершения кампании, сохраняя сырые данные до
   публикации.
@@ -796,12 +976,14 @@ sqlite3 backups/registry_baseline_2027-01-01T2140Z.sqlite3 "PRAGMA user_version;
 | T6 | Отказ одного воркера (kill -9) при работающих остальных | Остальные продолжают; сектор отказавшего освобождается после TTL; кампания не завершается с ошибкой; в отчёте — инцидент и число потребованных retry |
 | T7 | Два воркера пытаются занять один сектор | Уникальный частичный индекс не даёт вставить второй активный lease; второй воркер завершается с понятной ошибкой (или ждёт) |
 | T8 | Гонка `raw_responses` с унаследованным путём (старый `run_id` в пути) | Существующая строка не дублируется; новый путь не ломает старую; проверка файла проходит |
-| T9 | Вторичный 403/429 от GitHub (мок) | Процесс не падает; `pause_until_epoch` записан; элемент возвращён в очередь; после паузы продолжает работу |
-| T10 | Проверка Compare fallback (мок 404/422 и реальный кейс) | 200 → фиксируется `ahead_by/behind_by`; 404/422 → используется fallback, записывается причина; нет молчаливого «0 коммитов» |
-| T11 | Миграция v2 на копии baseline: up → проверки → down/restore | `integrity_check=ok`, `foreign_key_check` пуст, `user_version` соответствует; down возвращает схему; данные не теряются |
+| T9 | Вторичный 403/429 от GitHub (мок) | Процесс не падает; `pause_until_epoch` записан; элемент возвращён в `pending`; `attempts` не изменён; после паузы продолжает работу |
+| T10 | Проверка Compare fallback (мок 404/422 и реальный кейс) | 200 → фиксируется `ahead_by/behind_by`; 404/422 → повтор с формой `owner:repo:branch`, затем fallback; наблюдение `fork_meta` с JSON-ключом `compare_fallback` (`method`, `http_status`, `reason`, `ahead_by`, `behind_by`, `captured_utc`); нет молчаливого «0 коммитов» |
+| T11 | Миграция v2 на копии baseline: up → проверки → down/restore | `integrity_check=ok`, `foreign_key_check` пуст, `user_version` соответствует; down выполняется в точном порядке раздела 9.3; данные не теряются |
+| T12 | Границы `attempts` (max_attempts=3): первый и второй retryable-сбои; третий | После первого и второго сбоя `attempts=1/2`, состояние `pending`; после третьего `attempts=3=max_attempts`, состояние `failed`; secondary 403/429 между ними не увеличивает `attempts` |
+| T13 | Зомби-воркер: владелец lease «оживает» после истечения и переобработки элемента другим воркером | Финализация зомби отклонена (0 строк по fencing `leased_by + lease_epoch`); результаты нового владельца записаны атомарно; дублей `batch_items`/`observations` нет |
 
 Критерий приёмки всего многопроцессного запуска: закрыты все восемь пунктов
-`P0_REMEDIATION_PLAN.md`, пройдены T1–T11, на копии с representative row counts
+`P0_REMEDIATION_PLAN.md`, пройдены T1–T13, на копии с representative row counts
 получены планы и тайминги `EXPLAIN QUERY PLAN`, выполнен пилот 2 → 4 воркеров с
 измерением скорости, ошибок, расхода квоты и целостности БД.
 

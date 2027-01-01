@@ -32,7 +32,7 @@
 | F-01 | исходный P0 | BFS-frontier только в памяти, `discovered_bfs` не опрашиваются | `campaign.py:950-975`, `:366-418`, `:887-930` | B1 (очередь), F-06, F-11 | полный охват, resume |
 | F-02 | исходный P0 | неверный Compare URL, 404 → `not_comparable` без fallback | `campaign.py:688-725` | F-03 (pin для fallback) | P3, покрытие |
 | F-03 | исходный P0 | `upstream_pins` не пишутся, head SHA не извлекаются | `campaign.py:420-470`, `:488-517` | B1 (схема) | P2/P3, Compare |
-| F-06 | обязательный блокер | сеть/git/sleep внутри write-транзакции | `campaign.py:887-930`, `:101-146`, `:366-418`, `:688-870` | B1, F-07, F-09 | многопроцессность |
+| F-06 | обязательный блокер | сеть/git/sleep внутри write-транзакции | `campaign.py:887-930`, `:101-146`, `:366-418`, `:688-870` | B1, F-09 | многопроцессность |
 | F-07 | обязательный блокер | rate limiter внутрипроцессный; вторичный 403 роняет run | `campaign.py:87-146`, `:454-461` | B1 | многопроцессность, устойчивость |
 | F-09 | обязательный блокер | `raw_responses` без атомарной записи и гонки файлов | `campaign.py:205-225`, `SCHEMA.sql:47-58` | B1 | многопроцессность |
 | F-11 | обязательный блокер | checkpoint перезаписывается, `items_done` из памяти, батчи от `--batch` | `campaign.py:180-192`, `:887-930`, `SCHEMA.sql:60-70` | F-06, B1 | resume/checkpoint |
@@ -58,7 +58,12 @@ done = 4 099, `raw_responses` = 8 168, `checkpoints` = 163, PID 2104 жив и �
 | B5 | F-11 | append-only checkpoints, `items_done` из БД, стабильные батчи | B3, B1 |
 | B6 | F-01 | персистентный BFS-frontier, сектор при enqueue | B1, B3, B5 |
 | B7 | F-03 + F-02 | pins/head SHA, Compare URL и fallback | B1, B3 |
-| B8 | Приёмочные проверки T1–T11, замер квоты, динамическая скорость, пилот 2 → 4 на копии | протокол приёмки; затем отдельное разрешение на миграцию/пилот | B2–B7 |
+| B8 | Приёмочные проверки T1–T13, замер квоты, динамическая скорость, пилот 2 → 4 на копии | протокол приёмки; затем отдельное разрешение на миграцию/пилот | B2–B7 |
+
+Технические предпосылки (для сведения, порядок работ не меняют): B4 (F-07) зависит
+от B1; зависимость B4 от B3 в таблице отражает общий порядок работ, но F-07 не
+является технической предпосылкой F-06 или F-09 — короткие транзакции и атомарный
+`fetch_store` (F-06/F-09) реализуемы и до межпроцессного лимитера.
 
 Почему такой порядок: F-12 блокирует запись любой новой строки `runs` (в текущем
 дереве только 31/2), поэтому исправляется первым среди кода; F-06/F-09 меняют путь
@@ -98,9 +103,15 @@ sqlite3 backups/registry_baseline_<UTC>.sqlite3 "PRAGMA user_version;"
 * Файлы `migrations/NNNN_<name>.up.sql` и `migrations/NNNN_<name>.down.sql`; номер
   совпадает с `PRAGMA user_version`; SHA-256 каждого файла пишется в
   `schema_migrations`.
-* Применение: `BEGIN IMMEDIATE; <DDL/DML>; INSERT INTO schema_migrations(...);
-  PRAGMA user_version = N; COMMIT;`. Ошибка на любом шаге откатывает всё.
-* После применения — `integrity_check`, `foreign_key_check`, сверка `user_version`.
+* Применение: новое соединение → (для rebuild-миграций) `PRAGMA foreign_keys=OFF;`
+  ДО `BEGIN` — внутри активной транзакции это заявление не отключает FK
+  enforcement → `BEGIN IMMEDIATE; <DDL/DML>; INSERT INTO schema_migrations(...);
+  COMMIT;`. Ошибка на любом шаге откатывает всё. `PRAGMA user_version = N`
+  выполняется СРАЗУ ПОСЛЕ COMMIT на том же соединении: внутри явной транзакции он
+  является no-op и не участвует в rollback journal; сбой между COMMIT и
+  `user_version` покрывается идемпотентной проверкой `schema_migrations`.
+* После применения — `integrity_check`, `foreign_key_check` (на соединении с
+  `foreign_keys=ON`), сверка `user_version`.
 * `down` проверяется на свежей копии baseline до применения на рабочей копии; после
   появления новых данных откат — восстановление baseline-снимка (описано в
   инструкции).
@@ -137,8 +148,16 @@ sqlite3 backups/registry_baseline_<UTC>.sqlite3 "PRAGMA user_version;"
   вставке.
 * Воркер P1 выбирает элементы своего сектора из БД (claim, раздел 5 архитектурного
   ТЗ) и после обработки переводит в `done`; перезапуск продолжает с места остановки.
-* `P1_bfs` обрабатывает `discovered_bfs` независимо от seed-очереди; `P1_refresh`
-  — повторный опрос upstream для листинга новых форков.
+* Семантика статусов (фиксируется явно во избежание путаницы):
+  * `discovered_bfs` — значение `repos.seed_class` (происхождение репозитория), а
+    не состояние очереди; оно не меняется при обработке;
+  * состояние обработки BFS-элемента хранится в `queue_items.state` для
+    `phase='P1_bfs'` (`pending/leased/done/...`);
+  * «обработан» для элемента BFS = `queue_items.state='done'` при
+    `phase='P1_bfs'`, а не `seed_class`.
+* `P1_bfs` обрабатывает элементы, у которых `repos.seed_class='discovered_bfs'`,
+  независимо от seed-очереди; `P1_refresh` — повторный опрос upstream для листинга
+  новых форков.
 
 **Схема.** `queue_items`, `sector_counters`, `repos.sector` (B1).
 
@@ -151,17 +170,20 @@ sqlite3 backups/registry_baseline_<UTC>.sqlite3 "PRAGMA user_version;"
    воркера, перезапуск → все N форков присутствуют в `queue_items` и обрабатываются;
    `SELECT COUNT(*) FROM (SELECT campaign_id, phase, item_key FROM queue_items GROUP BY
    1,2,3 HAVING COUNT(*)>1)` = 0.
-2. `discovered_bfs` со state `done` растёт после обработки `P1_bfs`; ни один
-   обнаруженный форк не теряется при рестарте.
+2. `discovered_bfs`: доля `queue_items` с `phase='P1_bfs'` в состоянии `done`
+   растёт после обработки; ни один обнаруженный форк не теряется при рестарте
+   (`repos.seed_class` при этом не меняется).
 3. Повторный запуск не создаёт дублей и не сбрасывает `sector`.
 
 ### 3.2 F-02 — Compare URL и fallback при 404/422
 
 **Текущее поведение.** `p3_handler` (`campaign.py:718-724`) строит
 `/repos/{parent}/compare/{up_default or 'main'}...{name}`, где `name` — `owner/repo`
-форка; корректный формат требует `fork_owner:fork_default_branch`. При 404
-записывается `{"compare": "not_comparable"}` и функция возвращает управление без
-fallback; при 422 — `raise RuntimeError("compare ...")` и падение run. Реальный кейс:
+форка; корректный формат head-части — `fork_owner:fork_default_branch` (или
+`fork_owner:fork_repo:fork_default_branch`, когда имя репозитория форка отличается
+от upstream). При 404 записывается `{"compare": "not_comparable"}` и функция
+возвращает управление без fallback; при 422 — `raise RuntimeError("compare ...")`
+и падение run. Реальный кейс:
 `GET /repos/HackTricks-wiki/hacktricks/compare/main...steponeerror/hacktricks` → 404;
 `GET /repos/steponeerror/hacktricks` → `default_branch: "master"`;
 `GET /repos/HackTricks-wiki/hacktricks/compare/master...steponeerror:master` → 200
@@ -170,20 +192,33 @@ fallback; при 422 — `raise RuntimeError("compare ...")` и падение r
 **Целевое поведение.**
 
 * Основной URL:
-  `GET /repos/{up_owner}/{up_repo}/compare/{up_default}...{fork_owner}:{fork_default_branch}`
-  (refs кодируются как сегменты пути; двоеточие — разделитель; тест на ветке с `/`).
+  `GET /repos/{up_owner}/{up_repo}/compare/{up_default}...{fork_head_spec}`, где
+  * `up_default` — из `fork_meta` корня сети (не захардкоженный `'main'`; в кейсе
+    HackTricks upstream default — `master`);
+  * `fork_head_spec` — `{fork_owner}:{fork_default_branch}`, а для репозитория с
+    именем, отличным от upstream, — `{fork_owner}:{fork_repo}:{fork_default_branch}`
+    (форма `owner/repo` в head-части GitHub Compare не поддерживается);
+  * refs кодируются как сегменты пути; двоеточие — разделитель; тест на ветке с `/`.
 * `up_default` и `fork_default_branch` берутся из `observations.kind='fork_meta'`
   (не хардкодить `main`).
 * При 404/422:
-  1. если есть `upstream_pins.sha` — повторить
-     `GET /repos/{up_owner}/{up_repo}/compare/{up_sha}...{fork_owner}:{fork_default_branch}`;
+  1. сначала проверить формат head-части (см. выше): если использовалась форма
+     `{owner}:{branch}` — повторить с `{owner}:{repo}:{branch}`;
+  2. если есть `upstream_pins.sha` — повторить
+     `GET /repos/{up_owner}/{up_repo}/compare/{up_sha}...{fork_head_spec}`;
   2. иначе/если снова 404/422 — получить head форка (`git ls-remote` или
      `GET /repos/{fork_owner}/{fork_repo}/commits/{branch}`), затем локальный
      bare-clone/fetch и `git merge-base` / `git rev-list --left-right --count`;
-  3. записать наблюдение `compare_fallback` с `{method, http_status, reason,
-     ahead_by, behind_by}`; при полной невозможности — `failed`/`parked` с причиной,
-     не выдавать «0 коммитов»;
-  4. 5xx — retry с backoff; 422 не роняет воркер.
+  3. повторить сравнение от pin SHA; если снова 404/422 — получить head форка
+     (`git ls-remote` или `GET /repos/{fork_owner}/{fork_repo}/commits/{branch}`),
+     затем локальный bare-clone/fetch и `git merge-base` /
+     `git rev-list --left-right --count`;
+  4. записать наблюдение kind `fork_meta` с JSON-ключом `compare_fallback`:
+     `{method, http_status, reason, ahead_by, behind_by, captured_utc}` (kind
+     `compare_fallback` в CHECK `observations.kind` не существует — расширять CHECK
+     не требуется); при полной невозможности — `failed`/`parked` с причиной, не
+     выдавать «0 коммитов»;
+  5. 5xx — retry с backoff; 422 не роняет воркер.
 * Требуется `upstream_pins` (F-03) для fallback по SHA.
 
 **Приёмка.**
@@ -248,13 +283,16 @@ fallback; при 422 — `raise RuntimeError("compare ...")` и падение r
      необходимости);
   4. сохранение результатов короткими транзакциями (raw-файл — атомарно вне
      транзакции, затем `INSERT OR IGNORE`); финализация элемента + `batch_items` +
-     checkpoint — одной короткой транзакцией с проверкой `lease_epoch`.
+     checkpoint — одной короткой транзакцией с fencing-проверкой
+     `(leased_by, lease_epoch)`: проверка владения lease и все записи результата
+     атомарны в одной транзакции `BEGIN IMMEDIATE` (см. архитектурное ТЗ, 5.3);
+     обратный порядок (сначала запись, потом проверка) запрещён.
 * В коде воркера нет `GH.request`, `subprocess`, `git`, `time.sleep`, файловых
   операций внутри блока между `BEGIN` и `COMMIT`.
 * `PRAGMA busy_timeout=5000`; обработка `SQLITE_BUSY` — повтор с backoff/джиттером;
   `BEGIN IMMEDIATE` для всех пишущих транзакций.
 * Долгие git-операции (`clone --bare`) — вне транзакции; lease продлевается или TTL
-  выбирается с запасом (см. архитектурное ТЗ, раздел 15).
+  выбирается с запасом (см. архитектурное ТЗ, раздел 5).
 
 **Приёмка.**
 1. Статическая проверка: в функции обработки нет сетевых/git/sleep вызовов между
@@ -282,7 +320,9 @@ fallback; при 422 — `raise RuntimeError("compare ...")` и падение r
   ожидание вне транзакции; первичное исчерпание — пауза до `reset_epoch`.
 * Вторичный 403/429 (`Retry-After` или сообщение про secondary rate limit/abuse) —
   `pause_until_epoch = now + max(Retry-After, 60) + jitter` для всех воркеров;
-  элемент возвращается в `pending`; процесс не падает.
+  элемент возвращается в `pending`; `attempts` НЕ увеличивается (отдельного
+  счётчика `rate_retries` нет — пауза по квоте попыткой не считается); процесс не
+  падает. Приёмкой служит T12 (secondary 403/429 без изменения `attempts`).
 * `N_tok` — параметр; выбор токена по доступному остатку; один токен = один аккаунт;
   имена токенов — имена переменных Vault, значения не логируются и не пишутся в БД.
 * `git ls-remote` не резервирует REST-единицу; условные запросы и GraphQL —
@@ -295,7 +335,7 @@ fallback; при 422 — `raise RuntimeError("compare ...")` и падение r
 1. Два процесса с общим `api_budget` и моком GitHub: суммарное число вызовов не
    превышает бюджет; при 0 — оба ждут до reset, не тратят запросы.
 2. Мок вторичного 403: процесс остаётся жив, `pause_until_epoch` записан, элемент
-   возвращён в `pending`, после паузы обрабатывается.
+   возвращён в `pending`, `attempts` не изменён, после паузы обрабатывается.
 3. Тест: `time.sleep`/ожидание не выполняется внутри транзакции (тот же хук, что в
    F-06); `api_calls` содержит `charged` по классам, замер воспроизводим.
 4. Конфигурация с `N_tok`, превышающим число доступных токенов, даёт явную ошибку
@@ -314,8 +354,12 @@ fallback; при 422 — `raise RuntimeError("compare ...")` и падение r
 **Целевое поведение.**
 
 * Канонический путь без `run_id`: `raw/<body_sha256[:2]>/<raw_id>.json.gz`;
-  `raw_id` остаётся детерминированным от endpoint+body (или v2-домена с явной
-  миграционной совместимостью; старые строки не переписываются).
+  `raw_id` сохраняет legacy-формулу текущего `fetch_store` —
+  `sha256("raw|" + endpoint + "|" + body_sha256)` — и не меняется ни в v1, ни в v2
+  (иначе существующие строки перестанут совпадать с дедупликационным ключом);
+  старые строки не переписываются. Дедупликация — по естественному ключу
+  `UNIQUE(campaign_id, endpoint, request_key, body_sha256)` (сначала `SELECT`,
+  при конфликте UNIQUE — повторный `SELECT` по естественному ключу).
 * Атомарная запись: временный файл в том же каталоге (`.tmp.<pid>.<uuid>`), запись,
   `flush` + `fsync`, `os.replace(tmp, final)`, проверка существования; при наличии
   файла — не перезаписывать (содержимое детерминировано: `zlib.compress` без
@@ -358,15 +402,18 @@ BATCH` (`campaign.py:895-896`) зависит от `--batch` и от числа 
   `SELECT COUNT(*) FROM batch_items WHERE campaign_id=? AND phase=? AND sector=?
   AND batch_no=? AND status='done'` (никакого счётчика процесса в памяти).
 * Checkpoint пишется: в конце батча, при дренаже воркера, при восстановлении
-  просроченного lease, в конце фазы; `table_counters` получает `sector` и
-  `checkpoint_seq`, чтобы не конфликтовать между секторами и запусками.
+  просроченного lease, в конце фазы. Уникальность между секторами и запусками
+  обеспечивает глобальный `checkpoints.checkpoint_seq` (AUTOINCREMENT,
+  технический PK — см. архитектурное ТЗ, 3.1); таблицы `table_counters` в v2 нет.
 * Останов в середине батча не теряет элементы: при resume новые `pending`/`leased`
   обрабатываются, закрытый батч получает checkpoint с фактическим числом `done`.
 
 **Приёмка.**
 1. Два последовательных run-а на копии: `v_checkpoint_latest.items_done` равен
    `COUNT(*)` `batch_items` этого батча; число строк `checkpoints` только растёт,
-   прежние `checkpoint_id`/`checkpoint_seq` не исчезают.
+   прежние значения `checkpoint_seq` (ключ.watermark новых схем; в v2
+   `checkpoint_id` не используется — идентификация по `(campaign_id, phase,
+   sector, batch_no, checkpoint_seq)`) не исчезают.
 2. `items_done` не зависит от того, сколько элементов было пропущено как `done` до
    старта; тест с `--batch`, отличным от зафиксированного, — ошибка старта.
 3. Убийство воркера в середине батча и перезапуск: checkpoint появляется с
@@ -469,9 +516,11 @@ BATCH` (`campaign.py:895-896`) зависит от `--batch` и от числа 
 | T6 | отказ одного воркера (kill -9) | остальные работают; сектор освобождается после TTL; кампания не падает |
 | T7 | два воркера на один сектор | уникальный частичный индекс не даёт второй активный lease |
 | T8 | гонка с legacy-путём raw | нет дубля строки, ссылка валидна |
-| T9 | вторичный 403/429 | пауза записана, элемент в очереди, процесс жив |
-| T10 | Compare: реальный кейс и мок 404/422 | 200 с корректными полями; fallback отработан и записан |
-| T11 | миграция v2 up/down на копии baseline | проверки зелёные, данные сохранены, `user_version` корректен |
+| T9 | вторичный 403/429 | пауза записана, элемент возвращён в `pending`, `attempts` не изменён, процесс жив |
+| T10 | Compare: реальный кейс и мок 404/422 | 200 с корректными полями; 404/422 → повтор с формой `owner:repo:branch`, затем fallback; наблюдение `fork_meta` с JSON-ключом `compare_fallback` записано |
+| T11 | миграция v2 up/down на копии baseline | проверки зелёные, данные сохранены, `user_version` корректен; down-порядок по разделу 9.3 ТЗ |
+| T12 | границы `attempts` (max_attempts=3) | после 1-го и 2-го retryable-сбоя `attempts=1/2`, состояние `pending`; после 3-го `attempts=3`, состояние `failed`; secondary 403/429 не увеличивает `attempts` |
+| T13 | зомби-воркер: финализация после истечения lease и переобработки | финализация зомби отклонена fencing-проверкой; результаты нового владельца записаны; дублей нет |
 
 Все проверки выполняются на копиях; живая БД, PID 2104 и кампания не затрагиваются.
 
@@ -483,7 +532,7 @@ BATCH` (`campaign.py:895-896`) зависит от `--batch` и от числа 
 
 1. закрытия всех восьми пунктов F-01, F-02, F-03, F-06, F-07, F-09, F-11, F-12 с
    приёмочными критериями разделов 3.1–3.8;
-2. прохождения T1–T11 на копиях;
+2. прохождения T1–T13 на копиях;
 3. протокола замера квоты по классам запросов и обоснованного `N_tok`;
 4. `EXPLAIN QUERY PLAN` и таймингов claim/expiry/checkpoint на копии с
    representative row counts;
@@ -504,7 +553,7 @@ BATCH` (`campaign.py:895-896`) зависит от `--batch` и от числа 
 | Потеря доказательств при VACUUM/удалении | Запрет удаления `raw/` и строк до публикации/разрешения; только архивные копии |
 | Неверная оценка `N_tok` | Замер фактического списания по классам; параметр, пересчёт после пилота; не фиксировать 8–16 как факт |
 | Конкуренция записи SQLite | Короткие транзакции, `busy_timeout`, retry; сравнение с БД на сектор только по замеру |
-| Двойная обработка после падения | `UNIQUE(campaign_id, phase, item_key)`, lease+epoch fencing, идемпотентные вставки |
+| Двойная обработка после падения | PK `(campaign_id, phase, item_key)` и UNIQUE `(campaign_id, sector, phase, sector_seq)`, lease+epoch fencing, идемпотентные вставки |
 | Неизвестный upstream pin при Compare | Сначала получить pin; fallback по SHA/локальному merge-base; `parked`/`failed` вместо ложного нуля |
 | Изменение рабочего дерева во время кампании | `runs` больше не ограничивает CHECK; снимок пишется информационно; расхождение — отдельный контроль |
 | Случайное смешивание с W-1–W-4 | Отдельная граница в плане и документах; W-1–W-4 не входят в восемь блокеров |
@@ -529,8 +578,8 @@ BATCH` (`campaign.py:895-896`) зависит от `--batch` и от числа 
 
 | Вопрос | Предлагаемое значение по умолчанию |
 |---|---|
-| Точные `lease_ttl_seconds`/`heartbeat_seconds`, включая долгие git-операции | TTL 90 с / heartbeat 15 с для сетевых шагов; TTL 180 с / heartbeat 30 с для git-шагов с продлением lease; уточнить замером |
-| `max_attempts` до `failed` | 3; для отсутствующего upstream pin — `parked` без сжигания попыток |
+| Точные `lease_ttl_seconds`/`heartbeat_seconds`, включая долгие git-операции | TTL и heartbeat — параметры кампании из `campaign_params`, фиксируются при старте (значения по умолчанию подбираются замером; ориентир: TTL 90 с / heartbeat 15 с для сетевых шагов, TTL 180 с / heartbeat 30 с для git-шагов с продлением lease — но `lease_ttl_seconds` один на кампанию, долгие git-шаги обязаны продлевать lease, а не ждать под индивидуальным TTL) |
+| `max_attempts` до `failed` | 3; `attempts` растёт только на retryable-сбоях и на истечении lease (ровно один раз на событие, по семантике 5.1 ТЗ); secondary 403/429 и пауза лимитера попытку не расходуют; для отсутствующего upstream pin — `parked` без сжигания попыток |
 | `batch_size` | Зафиксировать в `campaign_params` при старте (кандидат — 25, как сейчас); менять после старта нельзя; значение уточнить замером длительности транзакции |
 | `target_minutes` по умолчанию | 120 (параметр CLI/отчёта, не константа в коде) |
 | `N_tok` | Начать с 1 (доступен только `$GITHUB_TOKEN_2`); после замера списания и добавления токенов в Vault пересчитать по формуле; 8–16 — только гипотеза |
