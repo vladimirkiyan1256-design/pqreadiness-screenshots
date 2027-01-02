@@ -46,7 +46,7 @@ diff `HEAD -> рабочее дерево`.
   `eb87228`, `2e0c220`, `ed4aad4`.
 - `repo-state-at-export.txt` — `HEAD`, `git status`, `git diff --stat` на момент
   экспорта (в рабочем дереве на тот момент: 3 изменённых файла — `.mlai/CONVENTIONS.md`,
-  `docs/architecture-contract.md`, `tests/test_llm.py` — и 31 неотслеживаемая запись).
+  `docs/architecture-contract.md`, `tests/test_llm.py` — и 29 неотслеживаемых записей).
 
 ## Как читать
 
