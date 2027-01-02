@@ -1,0 +1,32 @@
+paths under /tmp/pq-full-audit/pilot-v2 at 2027-01-02 (read-only inventory)
+
+## top-level
+158K	baseline-v1
+69K	campaign.py
+546M	db
+83K	logs
+16K	manifests
+19K	migrate.py
+129K	p0v2
+137M	raw
+55K	schema
+77K	snapshot
+149K	tests
+70K	workers
+
+## data (excluded from sources archive)
+546M	db
+137M	raw
+migration-test.sqlite3 286027776 bytes
+registry.sqlite3 286027776 bytes
+raw files: 58403
+db files: 2
+
+## database sha256
+4276dc4f7930a1795bb40ca82667188347e03feb8d7f52ce44f1b0e6384eaac3  db/migration-test.sqlite3
+23cdae299aa7c26c1898118857feec06493ecd78b9451662b70c089db01062cc  db/registry.sqlite3
+db/migration-test.sqlite3 size=286027776 mtime_utc=2027-01-02 14:33:18.208208597 +0000
+db/registry.sqlite3 size=286027776 mtime_utc=2027-01-02 14:55:48.298224268 +0000
+
+## sources (included in archive)
+94

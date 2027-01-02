@@ -1,0 +1,41 @@
+exported_utc=2027-01-02T15:13:54Z
+repo_root=/vercel/sandbox/repo
+d84d3dc5353162577ff93ffd6c8a4e0a5c6140b9
+## git status --porcelain=v1 --untracked-files=all
+ M .mlai/CONVENTIONS.md
+ M docs/architecture-contract.md
+ M tests/test_llm.py
+?? benchmark/bounty-2026-12/stage-6-results/cosmos-sdk/report.pdf
+?? benchmark/bounty-2026-12/stage-6-results/sp1/report.pdf
+?? docs/ai-audit-2026-12/AI_AUDIT_ARCHITECTURE_DECISIONS.md
+?? docs/ai-audit-2026-12/AI_AUDIT_ECOSYSTEM_REVIEW.md
+?? docs/ai-audit-2026-12/AI_AUDIT_RUNTIME_ARCHITECTURE_SPEC.md
+?? docs/ai-audit-2026-12/AUDIT_STAGE_2_5_RESULTS_2026-12-31.md
+?? docs/ai-audit-2026-12/SOURCE_REVIEW_CHANGE_FAMILIES.md
+?? docs/ai-audit-2026-12/evidence/METHODS_NOTE.md
+?? docs/ai-audit-2026-12/evidence/README.md
+?? docs/ai-audit-2026-12/evidence/SHA256SUMS.txt
+?? docs/ai-audit-2026-12/evidence/advisories-artex-2026-12-31.json
+?? docs/ai-audit-2026-12/evidence/advisories-other-repos-2026-12-31.json
+?? docs/ai-audit-2026-12/evidence/catalog-2026-12-31.json
+?? docs/ai-audit-2026-12/evidence/fork-compare-2026-12-31.json
+?? docs/ai-audit-2026-12/evidence/fork-compare-ahead-2026-12-31.json
+?? docs/ai-audit-2026-12/evidence/fork-triage-2026-12-31.json
+?? docs/ai-audit-2026-12/evidence/head-commits-2026-12-31.json
+?? docs/ai-audit-2026-12/evidence/level3-compare-2026-12-31.json
+?? docs/ai-audit-2026-12/evidence/level3-summary-2026-12-31.json
+?? docs/ai-audit-2026-12/evidence/source-review-dedupe.json
+?? docs/ai-audit-2026-12/evidence/source-review-diffs.json
+?? docs/ai-audit-2026-12/evidence/source-review-screening.json
+?? docs/ai-audit-2026-12/fork-research-2027-01/FORK_ARCHITECTURE_REVIEWS.md
+?? docs/ai-audit-2026-12/fork-research-2027-01/FORK_RANKING_AND_SELECTION.md
+?? docs/ai-audit-2026-12/fork-research-2027-01/INTEGRATION_PLAN.md
+?? docs/ai-audit-2026-12/fork-research-2027-01/SPECIALIZED_CRYPTO_AND_AGENT_PROJECT_REVIEWS.md
+?? docs/ai-audit-2026-12/fork-research-2027-01/UNIFIED_ARCHITECTURE_MATRIX.md
+?? docs/audit-safe-2026-12-30.md
+?? examples/pqreadiness-out/report.html
+## git diff --stat
+ .mlai/CONVENTIONS.md          |  5 +++++
+ docs/architecture-contract.md | 14 ++++++++++++++
+ tests/test_llm.py             | 30 ++++++++++++++++++++----------
+ 3 files changed, 39 insertions(+), 10 deletions(-)

@@ -1,0 +1,274 @@
+{
+  "api": {
+    "budget": [
+      {
+        "limit_per_hour": 5000,
+        "pause_until_epoch": 0,
+        "remaining": 4907,
+        "reset_epoch": 1798904028,
+        "token_id": "GITHUB_TOKEN_2",
+        "updated_utc": "2027-01-02T14:35:42Z"
+      }
+    ],
+    "calls_by_worker": [
+      {
+        "calls": 2,
+        "charged": 2,
+        "error_calls": 0,
+        "last_called_utc": "2027-01-02T14:33:48Z",
+        "worker_id": "PILOT1-20270102T143347-s30:w"
+      },
+      {
+        "calls": 3,
+        "charged": 3,
+        "error_calls": 0,
+        "last_called_utc": "2027-01-02T14:34:52Z",
+        "worker_id": "PILOT1-20270102T143450-s22:w"
+      },
+      {
+        "calls": 3,
+        "charged": 3,
+        "error_calls": 0,
+        "last_called_utc": "2027-01-02T14:34:56Z",
+        "worker_id": "PILOT1-20270102T143454-s26:w"
+      }
+    ]
+  },
+  "batch_items_done": 9,
+  "campaign": {
+    "campaign_id": "pilot-v2-one",
+    "manifest_sha256": "3eb4c6481459565f4d0a07b70e3eef3d87dd905f267d88ebb667d81fe307e7cf",
+    "note": "pilot v2 one-worker sector 30 seed trailofbits/mrva",
+    "started_utc": "2027-01-02T14:33:42Z"
+  },
+  "checkpoints": {
+    "by_reason": [
+      {
+        "n": 3,
+        "phase": "P1",
+        "reason": "batch_end"
+      },
+      {
+        "n": 3,
+        "phase": "P1",
+        "reason": "phase_end"
+      },
+      {
+        "n": 3,
+        "phase": "P2",
+        "reason": "batch_end"
+      },
+      {
+        "n": 3,
+        "phase": "P2",
+        "reason": "phase_end"
+      },
+      {
+        "n": 3,
+        "phase": "P3",
+        "reason": "batch_end"
+      },
+      {
+        "n": 3,
+        "phase": "P3",
+        "reason": "phase_end"
+      }
+    ],
+    "latest_count": 9,
+    "total": 18
+  },
+  "db": {
+    "bytes": 286027776,
+    "path": "/tmp/pq-full-audit/pilot-v2/db/registry.sqlite3",
+    "user_version": 2
+  },
+  "failed_items": {
+    "items": [],
+    "total": 0
+  },
+  "fork_listing_entries": 2,
+  "observations": 12,
+  "ok": true,
+  "params": {
+    "batch_size": 2,
+    "campaign_id": "pilot-v2-one",
+    "created_utc": "2027-01-02T14:33:42Z",
+    "heartbeat_seconds": 20,
+    "lease_ttl_seconds": 120,
+    "max_attempts": 3,
+    "n_tok": 1,
+    "reserve_floor": 50,
+    "sector_count": 32,
+    "sector_salt": "sector-v1:",
+    "target_minutes": 30
+  },
+  "queue": {
+    "by_phase_state": {
+      "P1": {
+        "done": 3
+      },
+      "P2": {
+        "done": 3
+      },
+      "P3": {
+        "done": 3
+      }
+    },
+    "by_sector": [
+      {
+        "done": 3,
+        "failed": 0,
+        "leased": 0,
+        "parked": 0,
+        "pending": 0,
+        "sector": 22
+      },
+      {
+        "done": 3,
+        "failed": 0,
+        "leased": 0,
+        "parked": 0,
+        "pending": 0,
+        "sector": 26
+      },
+      {
+        "done": 3,
+        "failed": 0,
+        "leased": 0,
+        "parked": 0,
+        "pending": 0,
+        "sector": 30
+      }
+    ],
+    "leased": [],
+    "total": 9
+  },
+  "raw": {
+    "bytes_on_disk": 27495,
+    "files_missing": 0,
+    "missing_ids": [],
+    "rows": 7
+  },
+  "retry_items": [],
+  "runs": {
+    "recent": [
+      {
+        "ended_utc": "2027-01-02T14:34:57Z",
+        "manifest_sha256": "2d816c7a0e3aeb3ba049f101a79890fe579f442ed8bba02221bb78f10e56f07e",
+        "phase": "MW",
+        "run_id": "PILOT1-20270102T143454-s26",
+        "sector": 26,
+        "started_utc": "2027-01-02T14:34:54Z",
+        "worker_id": "PILOT1-20270102T143454-s26:w",
+        "worktree_diff_files": 3,
+        "worktree_head": "d84d3dc5353162577ff93ffd6c8a4e0a5c6140b9",
+        "worktree_status_entries": 32
+      },
+      {
+        "ended_utc": "2027-01-02T14:34:53Z",
+        "manifest_sha256": "5b5df61fec59a3c1effffafeb30fbec4605d0c35a22cc7af73c4c8651d93ac8b",
+        "phase": "MW",
+        "run_id": "PILOT1-20270102T143450-s22",
+        "sector": 22,
+        "started_utc": "2027-01-02T14:34:50Z",
+        "worker_id": "PILOT1-20270102T143450-s22:w",
+        "worktree_diff_files": 3,
+        "worktree_head": "d84d3dc5353162577ff93ffd6c8a4e0a5c6140b9",
+        "worktree_status_entries": 32
+      },
+      {
+        "ended_utc": "2027-01-02T14:33:49Z",
+        "manifest_sha256": "0ed6e235e3f94b2d69030aa6b198b4f0b6f3056801363419b8b93b8288924a37",
+        "phase": "MW",
+        "run_id": "PILOT1-20270102T143347-s30",
+        "sector": 30,
+        "started_utc": "2027-01-02T14:33:47Z",
+        "worker_id": "PILOT1-20270102T143347-s30:w",
+        "worktree_diff_files": 3,
+        "worktree_head": "d84d3dc5353162577ff93ffd6c8a4e0a5c6140b9",
+        "worktree_status_entries": 32
+      }
+    ],
+    "total": 3
+  },
+  "workers": [
+    {
+      "alive": false,
+      "expired_active": false,
+      "heartbeat_utc": "2027-01-02T14:33:49Z",
+      "lease_expires_utc": "2027-01-02T14:35:47Z",
+      "meta_present": true,
+      "pid": 4657,
+      "run_id": "PILOT1-20270102T143347-s30",
+      "sector": 30,
+      "started_utc": "2027-01-02T14:33:47Z",
+      "state": "stopped",
+      "stats": {
+        "checkpoints": 6,
+        "duration_seconds": 2.3641,
+        "items_done": 3,
+        "items_failed": 0,
+        "items_retry": 0,
+        "lease_lost": 0,
+        "rate_limited": 0,
+        "recovered": 0,
+        "released_on_stop": 0,
+        "stopped": null
+      },
+      "stopped_utc": "2027-01-02T14:33:49Z",
+      "worker_id": "PILOT1-20270102T143347-s30:w"
+    },
+    {
+      "alive": false,
+      "expired_active": false,
+      "heartbeat_utc": "2027-01-02T14:34:53Z",
+      "lease_expires_utc": "2027-01-02T14:36:50Z",
+      "meta_present": true,
+      "pid": 4865,
+      "run_id": "PILOT1-20270102T143450-s22",
+      "sector": 22,
+      "started_utc": "2027-01-02T14:34:50Z",
+      "state": "stopped",
+      "stats": {
+        "checkpoints": 6,
+        "duration_seconds": 3.2331,
+        "items_done": 3,
+        "items_failed": 0,
+        "items_retry": 0,
+        "lease_lost": 0,
+        "rate_limited": 0,
+        "recovered": 0,
+        "released_on_stop": 0,
+        "stopped": null
+      },
+      "stopped_utc": "2027-01-02T14:34:53Z",
+      "worker_id": "PILOT1-20270102T143450-s22:w"
+    },
+    {
+      "alive": false,
+      "expired_active": false,
+      "heartbeat_utc": "2027-01-02T14:34:57Z",
+      "lease_expires_utc": "2027-01-02T14:36:54Z",
+      "meta_present": true,
+      "pid": 4881,
+      "run_id": "PILOT1-20270102T143454-s26",
+      "sector": 26,
+      "started_utc": "2027-01-02T14:34:54Z",
+      "state": "stopped",
+      "stats": {
+        "checkpoints": 6,
+        "duration_seconds": 2.4128,
+        "items_done": 3,
+        "items_failed": 0,
+        "items_retry": 0,
+        "lease_lost": 0,
+        "rate_limited": 0,
+        "recovered": 0,
+        "released_on_stop": 0,
+        "stopped": null
+      },
+      "stopped_utc": "2027-01-02T14:34:57Z",
+      "worker_id": "PILOT1-20270102T143454-s26:w"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+Commands run for this handover (all read-only with respect to repo, live DB and old campaign):
+  tar --exclude='pilot-v2/db' --exclude='pilot-v2/raw' -czf ... pilot-v2      (in /tmp/pq-full-audit)
+  sha256sum db/registry.sqlite3 db/migration-test.sqlite3                     (before and after)
+  python -B campaign.py --db db/registry.sqlite3 verify --campaign pilot-v2-one
+  python -B campaign.py --db db/registry.sqlite3 verify --campaign pilot-v2-two
+  python -B campaign.py --db db/registry.sqlite3 status --campaign pilot-v2-one
+  python -B campaign.py --db db/registry.sqlite3 status --campaign pilot-v2-two
+  sqlite3 read-only (file:...?mode=ro): PRAGMA user_version/integrity_check/foreign_key_check,
+    counts per table, pilot-v2-db-summary.json
+  git -C /vercel/sandbox/repo show/diff (read-only export of 4 files, commits, contract docs)
+
+No test suite was run for this handover; no file in the repository, the live DB
+/tmp/pq-full-audit/registry.sqlite3, or the old campaign was modified.

@@ -1,0 +1,28 @@
+2027-01-02 ~15:12 UTC — read-only verify/status on the pilot-v2 copy DB
+(/tmp/pq-full-audit/pilot-v2/db/registry.sqlite3). The live DB was not opened.
+
+Commands (cwd=/tmp/pq-full-audit/pilot-v2, PYTHONDONTWRITEBYTECODE=1, python -B):
+  python -B campaign.py --db db/registry.sqlite3 verify --campaign pilot-v2-one   -> rc=0 ok=true pass=true checks 16/16
+  python -B campaign.py --db db/registry.sqlite3 verify --campaign pilot-v2-two   -> rc=0 ok=true pass=true checks 16/16
+  python -B campaign.py --db db/registry.sqlite3 status --campaign pilot-v2-one   -> rc=0
+  python -B campaign.py --db db/registry.sqlite3 status --campaign pilot-v2-two   -> rc=0
+
+pilot-v2-one: runs=3 queue_total=9 queue_by_state={done:9} api_calls=8 batch_items=9
+              checkpoints=18 observations=12 fork_listing_entries=2 raw_responses=7
+pilot-v2-two: runs=8 queue_total=22 queue_by_state={done:22} api_calls=20 batch_items=22
+              checkpoints=44 observations=28 fork_listing_entries=6 raw_responses=19
+
+verify check names (all true in both):
+  schema_v2, sqlite_integrity, foreign_keys, sectors_formula, p5_excluded,
+  workers_closed, queue_no_leased, queue_no_pending, queue_no_failed,
+  queue_batch_items_consistent, checkpoints_complete, checkpoints_monotonic,
+  raw_files_present, fork_coverage, chain_coverage, results_present
+
+PRAGMA checks (read-only connection):
+  user_version=2, integrity_check=[ok], foreign_key_check=[]
+  runs.ended_utc IS NULL in pilot-v2-one/pilot-v2-two: 0
+  runs.ended_utc IS NULL in baseline-2027-01-01 (registry load, not a pilot): 17
+
+DB sha256 before and after the verify/status runs (identical):
+  23cdae299aa7c26c1898118857feec06493ecd78b9451662b70c089db01062cc  db/registry.sqlite3
+  4276dc4f7930a1795bb40ca82667188347e03feb8d7f52ce44f1b0e6384eaac3  db/migration-test.sqlite3

@@ -1,0 +1,99 @@
+diff --git a/tests/test_llm.py b/tests/test_llm.py
+index 6fb12d7..9273f05 100644
+--- a/tests/test_llm.py
++++ b/tests/test_llm.py
+@@ -32,6 +32,7 @@ def finding(algorithm="MD5", location="server.go", line=4, surface="source",
+ 
+ class FakeClient:
+     model = "fake-1"
++    base_url = "http://127.0.0.1:11434/v1"
+ 
+     def __init__(self, reply):
+         self.reply = reply
+@@ -108,6 +109,86 @@ def test_client_requires_key(monkeypatch):
+         OpenAICompatibleClient(api_key="").complete("s", "p")
+ 
+ 
++class LocalClient:
++    model = "local-1"
++    base_url = "http://127.0.0.1:11434/v1"
++
++    def __init__(self):
++        self.calls = []
++
++    def complete(self, system, prompt):
++        self.calls.append(prompt)
++        return "[]"
++
++
++class ExternalClient:
++    model = "external-1"
++    base_url = "http://203.0.113.10:8080/v1"
++
++    def __init__(self):
++        self.calls = []
++
++    def complete(self, system, prompt):
++        self.calls.append(prompt)
++        return "[]"
++
++
++class UndecidableClient:
++    model = "undecidable-1"
++    base_url = "not-a-url"
++
++    def __init__(self):
++        self.calls = []
++
++    def complete(self, system, prompt):
++        self.calls.append(prompt)
++        return "[]"
++
++
++def test_external_endpoint_is_refused_without_consent():
++    client = ExternalClient()
++    items, errors = explain([finding()], client)
++    assert client.calls == []
++    assert all(item.source == "rule" for item in items)
++    assert len(errors) == 1
++    assert "--llm-allow-external" in errors[0]
++
++
++def test_external_endpoint_runs_with_consent():
++    client = ExternalClient()
++    items, errors = explain([finding()], client, allow_external=True)
++    assert client.calls
++    assert errors == [] or all("consent" not in message for message in errors)
++
++
++def test_local_endpoint_needs_no_consent():
++    client = LocalClient()
++    items, errors = explain([finding()], client)
++    assert client.calls
++    assert not any("consent" in message for message in errors)
++
++
++def test_undecidable_endpoint_fails_closed():
++    client = UndecidableClient()
++    items, errors = explain([finding()], client)
++    assert client.calls == []
++    assert all(item.source == "rule" for item in items)
++    assert any("consent" in message for message in errors)
++
++
++def test_payload_evidence_is_masked_even_with_consent():
++    # Built from parts: never write a credential-shaped literal into the repo.
++    secret = "gh" + "p_" + "a" * 36
++    item = finding(evidence=f'token = "{secret}"')
++    assert secret in item.evidence
++    client = ExternalClient()
++    explain([item], client, allow_external=True)
++    assert client.calls
++    prompt = client.calls[0]
++    assert secret not in prompt
++    assert f"<masked {len(secret)} chars>" in prompt
++
++
+ def test_client_reads_env(monkeypatch):
+     monkeypatch.setenv("PQREADINESS_LLM_API_KEY", "test-key")
+     monkeypatch.setenv("PQREADINESS_LLM_MODEL", "test-model")

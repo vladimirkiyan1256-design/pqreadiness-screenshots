@@ -1,0 +1,166 @@
+{
+  "campaign": "pilot-v2-one",
+  "checks": [
+    {
+      "details": {
+        "user_version": 2
+      },
+      "name": "schema_v2",
+      "passed": true
+    },
+    {
+      "details": {
+        "quick_check": [
+          "ok"
+        ]
+      },
+      "name": "sqlite_integrity",
+      "passed": true
+    },
+    {
+      "details": {
+        "examples": [],
+        "violations": 0
+      },
+      "name": "foreign_keys",
+      "passed": true
+    },
+    {
+      "details": {
+        "checked": 157313,
+        "examples": [],
+        "mismatches_shown": 0,
+        "repository_count": 157313
+      },
+      "name": "sectors_formula",
+      "passed": true
+    },
+    {
+      "details": {
+        "p5_queue_items": 0
+      },
+      "name": "p5_excluded",
+      "passed": true
+    },
+    {
+      "details": {
+        "active_leases": 0,
+        "examples": []
+      },
+      "name": "workers_closed",
+      "passed": true
+    },
+    {
+      "details": {
+        "leased": 0
+      },
+      "name": "queue_no_leased",
+      "passed": true
+    },
+    {
+      "details": {
+        "allowed_by_flag": false,
+        "pending": 0
+      },
+      "name": "queue_no_pending",
+      "passed": true
+    },
+    {
+      "details": {
+        "allowed_by_flag": false,
+        "failed": 0
+      },
+      "name": "queue_no_failed",
+      "passed": true
+    },
+    {
+      "details": {
+        "bad_examples": [],
+        "bad_rows_shown": 0,
+        "batch_items_rows": 9,
+        "done_without_batch_item": 0,
+        "queue_done": 9
+      },
+      "name": "queue_batch_items_consistent",
+      "passed": true
+    },
+    {
+      "details": {
+        "bad_key_examples": [],
+        "checkpoint_run_not_in_campaign": 0,
+        "closed_batches": 9,
+        "items_done_mismatch": 0,
+        "last_item_key_not_in_batch": 0,
+        "mismatch_examples": [],
+        "missing": 0,
+        "missing_examples": [],
+        "run_examples": []
+      },
+      "name": "checkpoints_complete",
+      "passed": true
+    },
+    {
+      "details": {
+        "examples": [],
+        "groups": 9,
+        "violations_shown": 0
+      },
+      "name": "checkpoints_monotonic",
+      "passed": true
+    },
+    {
+      "details": {
+        "corrupt": 0,
+        "corrupt_examples": [],
+        "missing": 0,
+        "missing_examples": [],
+        "rows": 7
+      },
+      "name": "raw_files_present",
+      "passed": true
+    },
+    {
+      "details": {
+        "examples": [],
+        "listing_entries": 2,
+        "without_queue_item": 0
+      },
+      "name": "fork_coverage",
+      "passed": true
+    },
+    {
+      "details": {
+        "accessible_p1_done": 3,
+        "examples": [],
+        "without_p2_or_p3": 0
+      },
+      "name": "chain_coverage",
+      "passed": true
+    },
+    {
+      "details": {
+        "examples": [],
+        "missing": 0
+      },
+      "name": "results_present",
+      "passed": true
+    }
+  ],
+  "ok": true,
+  "pass": true,
+  "summary": {
+    "api_calls": 8,
+    "batch_items": 9,
+    "campaign_id": "pilot-v2-one",
+    "checkpoints": 18,
+    "failed_checks": [],
+    "fork_listing_entries": 2,
+    "observations": 12,
+    "queue_by_state": {
+      "done": 9
+    },
+    "queue_total": 9,
+    "raw_responses": 7,
+    "runs": 3
+  }
+}

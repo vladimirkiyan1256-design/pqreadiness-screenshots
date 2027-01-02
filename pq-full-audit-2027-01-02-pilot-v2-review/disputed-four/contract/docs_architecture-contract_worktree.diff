@@ -1,0 +1,25 @@
+diff --git a/docs/architecture-contract.md b/docs/architecture-contract.md
+index 3c17487..3272d37 100644
+--- a/docs/architecture-contract.md
++++ b/docs/architecture-contract.md
+@@ -266,6 +266,20 @@ untrusted-цель. Один и тот же механизм используе
+   `--uid/--gid` не используются, поэтому права владельца `workdir` и
+   trusted-каталога не меняются.
+ 
++Защита файловых дескрипторов доверенного relay. Защищаемый актив — сами
++дескрипторы relay, в особенности seccomp USER_NOTIF listener, а не номера
++этих дескрипторов. Untrusted probe не должен иметь возможности получить цель
++чужого FD, открыть соответствующий ресурс или получить дубликат
++дескриптора. Доступ к `/proc/<relay>/fd/<n>` для чтения цели или открытия FD
++должен блокироваться проверками доступа к процессу; получение FD через
++`pidfd_getfd` также должно быть запрещено. Для root внутри user namespace
++допускается перечисление имён `/proc/<relay>/fd`: совпадение UID 0 с
++владельцем каталога может разрешать `readdir`, но само по себе не
++предоставляет доступ к целям или дескрипторам. Запрет перечисления имён не
++является частью этого security-контракта. Проверяющие тесты:
++`tests/test_p1c_real_bwrap.py::test_real_bwrap_target_cannot_open_relay_proc_fds`,
++`tests/test_p1c_real_bwrap.py::test_real_bwrap_target_pidfd_getfd_denied`.
++
+ ### Build phase: отдельная threat model
+ 
+ Фаза `build` в `_execute_program` намеренно **не** использует seccomp

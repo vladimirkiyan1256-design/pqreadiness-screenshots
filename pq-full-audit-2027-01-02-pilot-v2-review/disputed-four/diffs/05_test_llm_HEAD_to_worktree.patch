@@ -1,0 +1,67 @@
+diff --git a/tests/test_llm.py b/tests/test_llm.py
+index 9273f05..93434fb 100644
+--- a/tests/test_llm.py
++++ b/tests/test_llm.py
+@@ -113,24 +113,26 @@ class LocalClient:
+     model = "local-1"
+     base_url = "http://127.0.0.1:11434/v1"
+ 
+-    def __init__(self):
++    def __init__(self, reply="[]"):
++        self.reply = reply
+         self.calls = []
+ 
+     def complete(self, system, prompt):
+         self.calls.append(prompt)
+-        return "[]"
++        return self.reply
+ 
+ 
+ class ExternalClient:
+     model = "external-1"
+     base_url = "http://203.0.113.10:8080/v1"
+ 
+-    def __init__(self):
++    def __init__(self, reply="[]"):
++        self.reply = reply
+         self.calls = []
+ 
+     def complete(self, system, prompt):
+         self.calls.append(prompt)
+-        return "[]"
++        return self.reply
+ 
+ 
+ class UndecidableClient:
+@@ -155,17 +157,25 @@ def test_external_endpoint_is_refused_without_consent():
+ 
+ 
+ def test_external_endpoint_runs_with_consent():
+-    client = ExternalClient()
++    reply = json.dumps([{"key": finding().key, "summary": "external answered", "patch": "p"}])
++    client = ExternalClient(reply)
+     items, errors = explain([finding()], client, allow_external=True)
+-    assert client.calls
+-    assert errors == [] or all("consent" not in message for message in errors)
++    assert len(client.calls) == 1
++    assert len(items) == 1
++    assert items[0].source == "llm:external-1"
++    assert "external answered" in items[0].summary
++    assert errors == []
+ 
+ 
+ def test_local_endpoint_needs_no_consent():
+-    client = LocalClient()
++    reply = json.dumps([{"key": finding().key, "summary": "local answered", "patch": "p"}])
++    client = LocalClient(reply)
+     items, errors = explain([finding()], client)
+-    assert client.calls
+-    assert not any("consent" in message for message in errors)
++    assert len(client.calls) == 1
++    assert len(items) == 1
++    assert items[0].source == "llm:local-1"
++    assert "local answered" in items[0].summary
++    assert errors == []
+ 
+ 
+ def test_undecidable_endpoint_fails_closed():

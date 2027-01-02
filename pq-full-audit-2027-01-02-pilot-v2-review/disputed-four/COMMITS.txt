@@ -1,0 +1,65 @@
+# Commit context for the four disputed files (read-only export 2027-01-02)
+repo HEAD: d84d3dc5353162577ff93ffd6c8a4e0a5c6140b9
+branch: feat/stage6-dependency-reporting
+
+## tests/test_p1c_process_isolation.py
+eb872281e4eca7ec68ea628663f68f941aae7d56 2026-12-28 18:59:57 +0000 Harden sandbox identity and git provenance
+f4024fffeed28f7677302a146f09d2499dda7ca4 2026-12-27 19:37:55 +0000 fix: harden sandbox isolation and report history validation
+
+## pqreadiness/harness.py
+2e0c22040d8a5072c3df4fcaffdf7e4fc1724adf 2026-12-30 18:19:14 +0000 Publish Go runtime inventory through canonical scan, CBOM and CLI reports
+eb872281e4eca7ec68ea628663f68f941aae7d56 2026-12-28 18:59:57 +0000 Harden sandbox identity and git provenance
+f4024fffeed28f7677302a146f09d2499dda7ca4 2026-12-27 19:37:55 +0000 fix: harden sandbox isolation and report history validation
+e470f59a96dd4286a156975d4ee510fd05db5d32 2026-12-24 03:21:14 +0000 fix: fail closed on supervisor hardening and align backlog suppression window
+
+## tests/test_git.py
+eb872281e4eca7ec68ea628663f68f941aae7d56 2026-12-28 18:59:57 +0000 Harden sandbox identity and git provenance
+a46204e40ccd2f6c599aed506709e0dc5ce54302 2026-12-19 21:54:33 +0000 fix: exclude benchmark report commits from source_commit
+2ea5d83edd6db47d0efad4441c8e30c494ee6d3a 2026-12-19 21:22:27 +0000 fix: attribute report manifests to the source revision, not report-only commits
+d6290c7d1d06465072cbbb759351b40173995ff7 2026-12-04 14:17:46 +0000 pqreadiness: сканер постквантовой готовности
+
+## tests/test_llm.py
+ed4aad487fb517c11b514949a7ced900cdfc9312 2026-12-30 18:19:08 +0000 LLM endpoint policy: loopback pinning, fail-closed consent, redirect refusal
+d6290c7d1d06465072cbbb759351b40173995ff7 2026-12-04 14:17:46 +0000 pqreadiness: сканер постквантовой готовности
+
+## Commits referenced by the diffs
+### eb87228
+eb872281e4eca7ec68ea628663f68f941aae7d56 2026-12-28 18:59:57 +0000 Harden sandbox identity and git provenance
+- bwrap: always pass --unshare-user --cap-drop ALL; root-aware isolation
+  tests in tests/test_p1c_real_bwrap.py and skipif removal in
+  tests/test_phase7_verification.py
+- git provenance: introduced_commit searches HEAD-reachable history only,
+  scan-base handling for multi-target scans (models.py, cli.py, git.py)
+- docs/architecture-contract.md and README.md updated
+
+
+ pqreadiness/harness.py              |  60 +++++++++++++++---
+ tests/test_git.py                   | 116 ++++++++++++++++++++++++++++++++++
+ tests/test_p1c_process_isolation.py | 123 +++++++++++++++++++++++++++++++++++-
+ 3 files changed, 287 insertions(+), 12 deletions(-)
+
+### 2e0c220
+2e0c22040d8a5072c3df4fcaffdf7e4fc1724adf 2026-12-30 18:19:14 +0000 Publish Go runtime inventory through canonical scan, CBOM and CLI reports
+canonical.py exposes dependency_unknowns and go_runtime_policy; cbom.py keeps
+versionless Go runtime components as library components; cli.py wires TLS
+verify, dependency unknowns and llm_allow_external; harness.py documents
+MAX_COMMAND_MEMORY_MB semantics. .mlai/CONVENTIONS.md and README.md describe the
+policy. Tests: test_goruntime.py, test_report_consistency.py, test_cbom_score.py.
+Depends on C1, C2, C4 and C9.
+
+
+ pqreadiness/harness.py | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+### ed4aad4
+ed4aad487fb517c11b514949a7ced900cdfc9312 2026-12-30 18:19:08 +0000 LLM endpoint policy: loopback pinning, fail-closed consent, redirect refusal
+llm/client.py, discovery.py, evals.py, explain.py and the agents package classify
+local endpoints strictly, refuse consent-by-default for external calls, refuse
+redirects to other hosts and mask LLM payloads. Tests: test_llm.py,
+test_llm_discovery.py, test_phase6_llm.py, test_stage3_llm.py,
+test_aud02_endpoint_policy.py, test_integration_smoke.py. Depends on C1.
+
+
+ tests/test_llm.py | 81 +++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 81 insertions(+)
+
